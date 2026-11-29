@@ -6,7 +6,9 @@ services:
     image: __image__
     container_name: huruf-deploy-__environment__
     ports:
-      - "8000:8000"
+      # This machine only: the public reaches the app through nginx (HTTPS),
+      # never port 8000 directly, where X-Forwarded-For could be forged.
+      - "127.0.0.1:8000:8000"
     env_file:
       - .env
     environment:
