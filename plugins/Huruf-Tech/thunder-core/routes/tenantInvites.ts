@@ -10,6 +10,7 @@ import { withAuthGuard } from "../utils/withAuthGuard.ts";
 import { Mailer } from "../lib/mailer.ts";
 import { ObjectId } from "mongodb";
 import { handlebarsRender } from "@/core/utils/textRender.ts";
+import { Response } from "@/core/http/response.ts";
 
 export default new Router("/api", function tenantInvites(router) {
   createCRUD({
@@ -28,17 +29,26 @@ export default new Router("/api", function tenantInvites(router) {
     },
     hooks: {
       async beforeCreate({ data }, req) {
+        // An unverified inviter could spam invites from (or impersonate) an
+        // email they do not control. `withTenant` is memoized per request, so
+        // this reuses the lookup `isolationFields` already does.
+        const { user } = await withTenant(req);
+
+        if (!user.emailVerified) {
+          throw Response.forbidden("Verify your email before inviting members");
+        }
+
         const { subRoles } = await withAuthGuard(req);
 
         if (!subRoles.includes(data.role)) {
-          throw new Error("Invalid sub-role selected");
+          throw Response.badRequest("Invalid sub-role selected");
         }
 
         if (
           data.membershipExpiresAt &&
           data.membershipExpiresAt.getTime() <= Date.now()
         ) {
-          throw new Error("Membership expiry must be in the future");
+          throw Response.badRequest("Membership expiry must be in the future");
         }
 
         data._id = new ObjectId();

@@ -89,6 +89,30 @@ export const betterAuthConfig = {
       secure: Env.is(EnvType.PRODUCTION),
       httpOnly: Env.is(EnvType.PRODUCTION),
     },
+    ipAddress: {
+      // Rate limiting keys on the client IP. Behind a proxy/load balancer the
+      // real client sits in `x-forwarded-for`, but better-auth only trusts it
+      // when the proxy hops are listed here. Without this a multi-hop header
+      // collapses every client into one shared bucket (locking everyone out
+      // together) and a single-hop header is spoofable to evade per-IP limits.
+      // Set BETTER_AUTH_TRUSTED_PROXIES to the proxy IP/CIDR(s) per deployment.
+      trustedProxies: Env.listSync("BETTER_AUTH_TRUSTED_PROXIES"),
+    },
+  },
+  rateLimit: {
+    // Brute-force protection. Default-on: better-auth otherwise disables rate
+    // limiting outside production, which leaves staging and any non-prod
+    // deployment wide open. Turn off only with BETTER_AUTH_RATE_LIMIT=false.
+    enabled: Env.getSync("BETTER_AUTH_RATE_LIMIT", true) !== "false",
+    // Cross-instance and restart-proof: the app runs on several servers, so the
+    // default per-process memory store would let an attacker spread attempts
+    // across instances and reset counters on every deploy. This uses the Mongo
+    // adapter already configured (collection `rateLimits`). Built-in rules
+    // already cap /sign-in, /sign-up, password reset and /two-factor/* at a few
+    // attempts per window; this just makes them actually apply, everywhere.
+    // ponytail: switch to secondary-storage (Redis) if the extra write per
+    // auth request ever becomes a throughput problem.
+    storage: "database",
   },
   emailAndPassword: {
     enabled: capabilities.includes("email"),

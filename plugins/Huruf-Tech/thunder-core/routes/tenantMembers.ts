@@ -11,6 +11,7 @@ import { mongodb } from "@/database.ts";
 import { tenantInviteModel } from "../schemas/tenantInvite.ts";
 import { withTenant } from "../utils/withTenant.ts";
 import { withAuthGuard } from "../utils/withAuthGuard.ts";
+import { Response } from "@/core/http/response.ts";
 
 export default new Router("/api", function tenantMembers(router) {
   const tenantMemberInputSchema = z.object({
@@ -44,7 +45,7 @@ export default new Router("/api", function tenantMembers(router) {
         const { subRoles } = await withAuthGuard(req);
 
         if (!subRoles.includes(data.role)) {
-          throw new Error("Invalid sub-role selected");
+          throw Response.badRequest("Invalid sub-role selected");
         }
       },
     },
