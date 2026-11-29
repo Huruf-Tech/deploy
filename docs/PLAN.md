@@ -1682,6 +1682,7 @@ After the 2026-11-28 security report. One phase, reviewed as a whole; nothing st
   - over-limit slow-poll enforcement (§22.5)
 - Every in-memory cache is bounded (§20.4).
 - **Attack mode, tripwires and fresh 2FA** for shells and secret reveals (§31, Phase 21).
+- **`/.well-known/security.txt`** (RFC 9116, `hooks/securityTxt.ts`): `SECURITY_CONTACT` (an email or URL, comma separated; unset means no file) and an optional `SECURITY_POLICY_URL`, both read from the process environment only. Expires is always 180 days ahead, so the file never goes stale.
 
 ---
 
