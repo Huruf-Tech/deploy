@@ -11,6 +11,8 @@ export type TAppBranding = {
   icon?: string;
   logo?: string;
   homepageURL?: string;
+  /** "Back" target on the account page when no return URL is given. */
+  dashboardURL?: string;
   termsURL?: string;
   privacyURL?: string;
   supportEmail?: string;

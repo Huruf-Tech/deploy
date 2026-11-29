@@ -10,6 +10,7 @@ import { withAuthSession } from "../utils/withAuthSession.ts";
 import { mongodb } from "@/database.ts";
 import { tenantInviteModel } from "../schemas/tenantInvite.ts";
 import { withTenant } from "../utils/withTenant.ts";
+import { withAuthGuard } from "../utils/withAuthGuard.ts";
 
 export default new Router("/api", function tenantMembers(router) {
   const tenantMemberInputSchema = z.object({
@@ -28,6 +29,24 @@ export default new Router("/api", function tenantMembers(router) {
   }, {
     disable: {
       create: true,
+    },
+    hooks: {
+      // A member's role is an authority level: the RBAC cascade in
+      // `withAuthGuard` resolves an invitee's effective role from their
+      // inviter's and their own member role. Without this gate the free-form
+      // `role` lets a tenant owner set their own (and their invitees') member
+      // role to `admin`, whose policy is `root ["*"]`, escalating to full
+      // access. Same check `tenantInvites` already applies on create: a role
+      // may only be set to one the caller is allowed to delegate.
+      async beforeUpdate({ data }, req) {
+        if (data.role === undefined) return;
+
+        const { subRoles } = await withAuthGuard(req);
+
+        if (!subRoles.includes(data.role)) {
+          throw new Error("Invalid sub-role selected");
+        }
+      },
     },
     isolationFields: async (req) => {
       const { tenant, user } = await withTenant(req);

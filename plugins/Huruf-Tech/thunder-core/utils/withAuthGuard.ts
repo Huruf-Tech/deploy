@@ -97,6 +97,36 @@ const _withAuthGuard: TWithAuthGuard = async (req) => {
 
   const { acs, policyById, policyByName } = await getACS();
 
+  // RBAC cascade hardening (request time): an invited member only inherits a
+  // role its parent is actually allowed to delegate. A `childRole` that is not
+  // one of the parent role's subRoles is refused outright. This catches three
+  // things the write-time guards cannot reach because the value is already
+  // stored on the membership:
+  //   - a privilege-bearing role such as `admin`/`root` (a member must never
+  //     resolve to root through the cascade — that role comes from the global
+  //     user role, never a tenant membership);
+  //   - an arbitrary string, which would otherwise match no AC and silently
+  //     fall through to the parent's own policies;
+  //   - a legacy/tampered value left over from before the write-time guards.
+  if (childRole !== undefined) {
+    const parentSubRoles = acs.find((ac) => ac.role === role)?.subRoles ?? [];
+    const childAc = acs.find((ac) => ac.role === childRole);
+    const childGrantsRoot = !!childAc?.policies.some((policy) =>
+      policy.name === "root" || policy.permissions.includes("*")
+    );
+
+    if (!parentSubRoles.includes(childRole) || childGrantsRoot) {
+      return {
+        role: childRole,
+        subRoles: [],
+        policies: [],
+        allow() {
+          return false;
+        },
+      };
+    }
+  }
+
   const acForRoles = acs.filter((ac) => [role, childRole].includes(ac.role));
   const acForIntersection = acForRoles.length > 1
     ? acForRoles.filter((ac) => !ac.skipIntersection)

@@ -114,11 +114,36 @@ export default new Router("/api", function users(router) {
     };
   });
 
+  router.post("/unban/:id", function unban() {
+    const $params = z.object({
+      id: $objectId,
+    });
+
+    return {
+      shape: () => ({
+        params: $params,
+      }),
+      handler: async (req: Request) => {
+        const params = $params.parse(paramsAsJson(req));
+
+        await auth.api.unbanUser({
+          body: {
+            userId: params.id,
+          },
+          // This endpoint requires session cookies.
+          headers: req.headers,
+        });
+
+        return Response.ok();
+      },
+    };
+  });
+
   router.post("/add/fcm-token", function addFcmToken() {
     const $body = z.object({
       token: z.string(),
     });
-    
+
     const $return = z.object({
       id: $objectId,
     });
@@ -161,16 +186,21 @@ export default new Router("/api", function users(router) {
       handler: async (req: Request) => {
         const params = $params.parse(paramsAsJson(req));
         await withAuthSession(req);
-        
+
         // Find all memberships for this user
-        const memberships = await tenantMemberModel.find({ user: params.id }).toArray();
-        const tenantIds = memberships.map(m => m.tenant);
-        
+        const memberships = await tenantMemberModel.find({ user: params.id })
+          .toArray();
+        const tenantIds = memberships.map((m) => m.tenant);
+
         // Find all tenants corresponding to those memberships
-        const tenants = await tenantModel.find({ _id: { $in: tenantIds } }).toArray();
-        
+        const tenants = await tenantModel.find({ _id: { $in: tenantIds } })
+          .toArray();
+
         return Response.json(
-          tenants.map(t => ({ _id: t._id.toString(), name: t.name })) satisfies z.output<typeof $return>
+          tenants.map((t) => ({
+            _id: t._id.toString(),
+            name: t.name,
+          })) satisfies z.output<typeof $return>,
         );
       },
     };

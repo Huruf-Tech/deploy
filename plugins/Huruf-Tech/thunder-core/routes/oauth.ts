@@ -1,5 +1,5 @@
 import { Router } from "@/core/http/router.ts";
-import { bodyAsJson, parseBasicAuth, queryAsJson } from "@/core/http/utils.ts";
+import { bodyAsJson, queryAsJson } from "@/core/http/utils.ts";
 import z from "zod";
 import { withAuthSession } from "@/utils/withAuthSession.ts";
 import { Response } from "@/core/http/response.ts";
@@ -78,6 +78,9 @@ export default new Router("/", function oauth(router) {
             version: OAuth2.sessionVersion(consent, sid) ?? consent.version,
             sid,
             nonce: query.nonce,
+            // The real authentication time, for the `auth_time` claim. Read
+            // here because this is the only point that sees the session.
+            authTime: Math.floor(session.session.createdAt.getTime() / 1000),
           });
 
           const redirectUrl = new URL(redirect_uri);
@@ -170,7 +173,7 @@ export default new Router("/", function oauth(router) {
 
         await OAuth2.validateConfidentialClient(
           body.client_id,
-          parseBasicAuth(req),
+          OAuth2.basicCredentials(req),
         );
 
         return Response.json(
@@ -202,7 +205,7 @@ export default new Router("/", function oauth(router) {
 
         await OAuth2.validateConfidentialClient(
           body.client_id,
-          parseBasicAuth(req),
+          OAuth2.basicCredentials(req),
         );
 
         await OAuth2.revoke({
@@ -211,6 +214,53 @@ export default new Router("/", function oauth(router) {
         });
 
         return Response.ok();
+      },
+    };
+  });
+
+  router.all("/userinfo", function userinfo() {
+    return {
+      handler: async (req: Request) => {
+        // No token at all is ours to answer: the shared 401 carries no OIDC
+        // error code, and `invalid_request` is the right one here.
+        if (!/^Bearer\s+\S/i.test(req.headers.get("authorization") ?? "")) {
+          return Response.unauthorized(
+            "A bearer access token is required.",
+            {
+              status: 401,
+              headers: {
+                "WWW-Authenticate":
+                  'Bearer error="invalid_request", error_description="A bearer access token is required."',
+              },
+            },
+          );
+        }
+
+        // A token IS present, so this endpoint does require it to work: ask
+        // non-silently and let `withAuthSession` raise the RFC 6750
+        // `invalid_token` challenge. The guard hook has already verified and
+        // loaded everything for this request, so this reuses that memoized
+        // result rather than repeating a JWT verify and two queries.
+        const session = await withAuthSession(req);
+
+        // Only an OAuth token carries scopes; a cookie session or an API key
+        // has none, and userinfo is an OpenID endpoint.
+        if (!session.scopes?.includes("openid")) {
+          return Response.forbidden(
+            "The openid scope is required to read userinfo.",
+            {
+              status: 403,
+              headers: {
+                "WWW-Authenticate":
+                  'Bearer error="insufficient_scope", scope="openid"',
+              },
+            },
+          );
+        }
+
+        return Response.json(
+          OAuth2.userClaims(session.user, session.scopes),
+        );
       },
     };
   });

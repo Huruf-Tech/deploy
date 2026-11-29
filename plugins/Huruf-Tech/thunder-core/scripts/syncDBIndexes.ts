@@ -2,6 +2,7 @@ import { accessControlModel } from "../schemas/accessControl.ts";
 import { accessControlPolicyModel } from "../schemas/accessControlPolicy.ts";
 import { tenantInviteModel } from "../schemas/tenantInvite.ts";
 import { tenantMemberModel } from "../schemas/tenantMember.ts";
+import { tenantModel } from "../schemas/tenant.ts";
 import { envModel } from "../schemas/env.ts";
 import { oauthConsentModel } from "../schemas/oauthConsent.ts";
 import { jwkModel } from "../schemas/jwk.ts";
@@ -34,6 +35,14 @@ export const syncDBIndexes = async () => {
       name: "uniqueMember",
       background: true,
       unique: true,
+    }),
+    // The tenants CRUD is isolated by `createdBy`, and the creation gate
+    // counts by it, so every one of those was a collection scan.
+    tenantModel.createIndex({
+      createdBy: 1,
+    }, {
+      name: "tenantsByCreator",
+      background: true,
     }),
     oauthConsentModel.createIndex({
       client: 1,

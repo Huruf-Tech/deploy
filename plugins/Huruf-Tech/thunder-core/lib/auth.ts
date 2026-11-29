@@ -4,6 +4,8 @@ import { z } from "zod";
 import { Env, EnvType } from "@/core/utils/env.ts";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { mongodb } from "@/database.ts";
+import { bearer } from "better-auth/plugins";
+import { bridgeAuthApi } from "@/lib/authBridge.ts";
 import { admin, magicLink, multiSession, twoFactor } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { Mailer } from "./mailer.ts";
@@ -111,7 +113,7 @@ export const betterAuthConfig = {
         subject: "Verify your email address",
         html: `
         <p>Click the following link to verify your email:</p>
-        <a href="${url}">Reset now!</a>
+        <a href="${url}">Verify</a>
         `,
         url,
       });
@@ -144,6 +146,11 @@ export const betterAuthConfig = {
       : {}),
   },
   plugins: [
+    // Accepts `Authorization: Bearer <session token>` and turns it into the
+    // session cookie internally, which is how `lib/authBridge.ts` makes
+    // `auth.api.*` work for bearer-authenticated requests without us
+    // replicating better-auth's cookie format.
+    bearer(),
     admin(),
     passkey(),
     twoFactor({
@@ -178,4 +185,12 @@ export const betterAuthConfig = {
   ],
 } satisfies BetterAuthOptions;
 
-export const auth = betterAuth(betterAuthConfig);
+const instance = betterAuth(betterAuthConfig);
+
+export const auth: typeof instance = {
+  ...instance,
+  // Substitutes session-backed headers when the caller used a bearer token,
+  // so `auth.api.x({ headers: req.headers })` works for all credential types.
+  // Lazy: nothing happens until a method is actually called.
+  api: bridgeAuthApi(instance.api),
+};

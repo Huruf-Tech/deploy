@@ -6,6 +6,7 @@ import PoweredBy from "@/components/PoweredBy";
 import { PreferenceControls } from "@/components/Preferences";
 import { Button } from "@/components/ui/button";
 import { LegalLinks } from "@/components/layout/AuthLayout";
+import { useAppBranding } from "@/hooks/useAppBranding";
 import { cn } from "@/lib/utils";
 
 export type TNavItem = {
@@ -31,6 +32,8 @@ export function AccountLayout({
   children: React.ReactNode;
 }) {
   const { t } = useTranslation();
+  const { app } = useAppBranding();
+  const backUrl = returnUrl || app?.dashboardURL;
   const mobileNavRef = React.useRef<HTMLElement>(null);
 
   // Keep the active pill visible in the horizontally scrolling mobile nav.
@@ -44,13 +47,13 @@ export function AccountLayout({
     <div className="flex min-h-svh flex-col">
       <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur-xl supports-backdrop-filter:bg-background/65">
         <div className="mx-auto flex h-15 max-w-6xl items-center gap-3 px-4 sm:px-6">
-          {returnUrl && (
+          {backUrl && (
             <Button
               variant="ghost"
               size="icon-sm"
               aria-label={t("Back to app")}
               title={t("Back to app")}
-              render={<a href={returnUrl} />}
+              render={<a href={backUrl} />}
             >
               <ArrowLeftIcon className="rtl:rotate-180" />
             </Button>

@@ -86,6 +86,7 @@ backend:
   "logo": "https://…/logo.png", // header, consent screen and favicon
   "icon": "https://…/icon.png", // used only when `logo` is missing
   "homepageURL": "https://acme.example",
+  "dashboardURL": "https://app.acme.example", // account "Back" button when no returnUri
   "termsURL": "https://acme.example/terms", // legal links appear only when set
   "privacyURL": "https://acme.example/privacy",
   "supportEmail": "support@acme.example",

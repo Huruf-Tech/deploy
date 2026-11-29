@@ -2,7 +2,6 @@ import { Router } from "@/core/http/router.ts";
 import { bodyAsJson, paramsAsJson } from "@/core/http/utils.ts";
 import z from "zod";
 import { ObjectId } from "mongodb";
-import { mongodb } from "@/database.ts";
 import { createCRUD } from "@/core/utils/createCRUD.ts";
 import { Response } from "@/core/http/response.ts";
 import {
@@ -10,11 +9,8 @@ import {
   tenantModel,
   tenantSchema,
 } from "@/schemas/tenant.ts";
-import {
-  tenantMemberModel,
-  tenantMemberSchema,
-} from "../schemas/tenantMember.ts";
 import { withAuthSession } from "../utils/withAuthSession.ts";
+import { Tenant } from "@/lib/tenant.ts";
 
 export default new Router("/api", function tenants(router) {
   createCRUD({
@@ -23,8 +19,12 @@ export default new Router("/api", function tenants(router) {
     insertSchema: tenantInputSchema,
     model: tenantModel,
   }, {
+    // Every mutation goes through the `Tenant` class instead, so the owner
+    // member and the creation gate can never be bypassed. Only reads are
+    // generated here.
     disable: {
       create: true,
+      update: true,
       del: true,
     },
     isolationFields: async (req) => {
@@ -53,34 +53,41 @@ export default new Router("/api", function tenants(router) {
 
         const { user } = await withAuthSession(req);
 
-        const results = await mongodb.withSession((session) =>
-          session.withTransaction(async () => {
-            const { insertedId: tenantId } = await tenantModel.insertOne(
-              tenantSchema.strictParse({
-                ...body,
-                createdBy: user._id,
-              }),
-              { session },
-            );
-
-            const { insertedId: memberId } = await tenantMemberModel.insertOne(
-              tenantMemberSchema.strictParse({
-                tenant: tenantId,
-                user: user._id,
-                isOwner: true,
-                createdBy: user._id,
-              }),
-              { session },
-            );
-
-            return {
-              tenantId,
-              memberId,
-            };
-          })
-        );
+        const results = await Tenant.create({ input: body, user, req });
 
         return Response.json(results satisfies z.output<typeof $return>);
+      },
+    };
+  });
+
+  router.patch("/:id", function update() {
+    const $params = z.object({
+      id: z.string(),
+    });
+
+    const $body = tenantInputSchema.partial();
+
+    return {
+      shape: () => ({
+        params: $params,
+        body: $body,
+      }),
+      handler: async (req: Request) => {
+        const params = $params.parse(paramsAsJson(req));
+        const body = $body.parse(await bodyAsJson(req));
+
+        const { user } = await withAuthSession(req);
+
+        const { modifiedCount } = await Tenant.update({
+          tenant: new ObjectId(params.id),
+          input: body,
+          createdBy: user._id,
+        });
+
+        // Same contract the generated handler had.
+        if (!modifiedCount) throw new Error("No record updated!");
+
+        return Response.ok();
       },
     };
   });
@@ -99,26 +106,9 @@ export default new Router("/api", function tenants(router) {
 
         const { user } = await withAuthSession(req);
 
-        const tenantId = new ObjectId(params.id);
-
-        await mongodb.withSession(async (session) => {
-          await tenantModel.deleteOne({
-            _id: tenantId,
-            createdBy: user._id,
-          }, {
-            session,
-          });
-
-          await tenantMemberModel
-            .deleteOne({
-              tenant: tenantId,
-              $or: [
-                { user: user._id },
-                { createdBy: user._id },
-              ],
-            }, {
-              session,
-            });
+        await Tenant.del({
+          tenant: new ObjectId(params.id),
+          createdBy: user._id,
         });
 
         return Response.ok();

@@ -17,6 +17,8 @@ import {
   oauthConsentSchema,
 } from "../schemas/oauthConsent.ts";
 import { jwkModel, jwkSchema } from "../schemas/jwk.ts";
+import { userModel, userSchema } from "../schemas/user.ts";
+import { parseBasicAuth } from "@/core/http/utils.ts";
 
 export type TAuthTokenPayload = {
   clientId: string;
@@ -28,6 +30,17 @@ export type TAuthTokenPayload = {
   redirectUri: string;
   version: number;
   nonce?: string;
+
+  /**
+   * When the user actually authenticated, in epoch seconds — the session's
+   * `createdAt`, captured at `/authorize`.
+   *
+   * Carried through the token chain rather than looked up, so it stays the
+   * authentication time instead of drifting to "now" on every refresh. It is
+   * emitted as the OIDC `auth_time` claim. Optional: tokens minted before
+   * this existed do not have it, and it is then omitted rather than guessed.
+   */
+  authTime?: number;
 };
 
 export type TJwks = {
@@ -141,23 +154,40 @@ export class OAuth2 {
         "authorization_code",
         "refresh_token",
       ],
+      userinfo_endpoint: `${authUrl}/userinfo`,
       jwks_uri: `${authUrl}/jwks`,
       response_types_supported: ["code"],
       subject_types_supported: ["public"],
       id_token_signing_alg_values_supported: ["RS256"],
-      scopes_supported: ["openid", "offline_access"],
+      scopes_supported: [
+        "openid",
+        "offline_access",
+        "profile",
+        "email",
+        "phone",
+      ],
       token_endpoint_auth_methods_supported: [
         "client_secret_basic",
         "none",
       ],
+      // The standard claims this provider can supply. Which of them a token
+      // actually carries depends on the granted scopes — see `userClaims`.
       claims_supported: [
         "sub",
         "iss",
         "aud",
         "exp",
         "iat",
+        "auth_time",
         "nonce",
         "sid",
+        "name",
+        "picture",
+        "updated_at",
+        "email",
+        "email_verified",
+        "phone_number",
+        "phone_number_verified",
       ],
       code_challenge_methods_supported: ["S256"],
     };
@@ -190,6 +220,28 @@ export class OAuth2 {
     }
 
     return client;
+  }
+
+  /**
+   * The HTTP Basic client credentials on a request, or null if there are none.
+   *
+   * Wraps `parseBasicAuth` from core, which strips `Basic ` with a replace
+   * that leaves a non-matching header intact: handed a `Bearer` header it
+   * passes the whole thing to `atob` and throws, turning a wrong-scheme
+   * request into a 500. A header that is not Basic, or will not decode, means
+   * "no credentials" - let `validateConfidentialClient` decide whether that
+   * is fatal.
+   */
+  static basicCredentials(req: Request) {
+    const authorization = req.headers?.get("authorization");
+
+    if (!authorization || !/^Basic\s+/i.test(authorization)) return null;
+
+    try {
+      return parseBasicAuth(req);
+    } catch {
+      return null;
+    }
   }
 
   static async validateConfidentialClient(
@@ -262,6 +314,45 @@ export class OAuth2 {
     });
   }
 
+  /**
+   * A user as OIDC standard claims, filtered by the granted scopes.
+   *
+   * One definition shared by the ID token and the userinfo endpoint, so the
+   * two can never disagree about what a scope entitles the client to. Note
+   * the snake_case: these are wire names from OIDC Core, not our field names.
+   */
+  static userClaims(
+    user: WithId<z.infer<typeof userSchema>>,
+    scopes: string[],
+  ): Record<string, unknown> {
+    // `sub` is unconditional - it is what identifies the user at all.
+    const claims: Record<string, unknown> = { sub: user._id.toString() };
+
+    if (scopes.includes("profile")) {
+      claims.name = user.name;
+
+      if (user.image) claims.picture = user.image;
+
+      if (user.updatedAt) {
+        claims.updated_at = Math.floor(user.updatedAt.getTime() / 1000);
+      }
+    }
+
+    if (scopes.includes("email")) {
+      claims.email = user.email;
+      claims.email_verified = user.emailVerified;
+    }
+
+    // Only when there is a number to report; an absent phone must not look
+    // like an unverified one.
+    if (scopes.includes("phone") && user.phoneNumber) {
+      claims.phone_number = user.phoneNumber;
+      claims.phone_number_verified = user.phoneNumberVerified ?? false;
+    }
+
+    return claims;
+  }
+
   static async signIdToken(
     payload: JWTPayload,
     cfg: {
@@ -274,10 +365,9 @@ export class OAuth2 {
     const now = Math.floor(Date.now() / 1000);
     const jwks = await this.resolveJWKs();
 
-    return await new SignJWT({
-      ...payload,
-      authTime: now,
-    })
+    // `auth_time` is the caller's to supply: it must be when the user
+    // authenticated, which is not when this token was signed.
+    return await new SignJWT(payload)
       .setProtectedHeader({ alg: "RS256", typ: "JWT", kid: jwks.kid })
       .setSubject(cfg.subject)
       .setIssuer(cfg.issuer)
@@ -489,6 +579,7 @@ export class OAuth2 {
       consentId: payload.consentId,
       version: consumed.version,
       nonce: payload.nonce,
+      authTime: payload.authTime,
     };
 
     const baseCfg = {
@@ -525,9 +616,21 @@ export class OAuth2 {
     let idToken: string | undefined;
 
     if (consent.scopes.includes("openid")) {
+      const user = await userModel.findOne({
+        _id: new ObjectId(payload.userId),
+      });
+
+      if (!user) throw new Error("User not found");
+
+      // Deliberately not `basePayload`: an ID token goes to the client, and
+      // `consentId`/`version` are our bookkeeping, not their business. What
+      // they do get is a usable identity.
       idToken = await this.signIdToken({
         type: "id_token",
-        ...basePayload,
+        sid: payload.sid,
+        nonce: payload.nonce,
+        ...(payload.authTime ? { auth_time: payload.authTime } : {}),
+        ...this.userClaims(user, consent.scopes),
       }, {
         ...baseCfg,
         audience: payload.clientId,

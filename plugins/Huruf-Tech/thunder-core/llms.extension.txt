@@ -2,8 +2,9 @@
 
 thunder-core is the official Thunder plugin that adds authentication, an OAuth2 /
 OpenID Connect provider, role-based access control (RBAC), multi-tenancy, a
-double-entry wallet/ledger, API keys, transactional email, ImageKit upload auth, and
-database-backed environment variables. It is installed like any other Thunder plugin:
+double-entry wallet/ledger (amounts in cents, as with Stripe), API keys,
+transactional email, ImageKit upload auth, and database-backed environment
+variables. It is installed like any other Thunder plugin:
 
 ```bash
 deno task add:plugin -n Huruf-Tech/thunder-core
@@ -124,6 +125,7 @@ APP_DISPLAY_NAME=My App        # Optional; falls back to "Thunder"
 APP_DESCRIPTION=...            # Optional
 APP_LOGO=https://.../logo.png  # Optional
 APP_HOMEPAGE_URL=https://...   # Optional
+APP_DASHBOARD_URL=https://...  # Optional; account page "Back" target when no returnUri
 APP_TERMS_URL=https://...      # Optional
 APP_PRIVACY_URL=https://...    # Optional
 APP_THEME=primary:#000&bg:#fff # Parsed via Env.params() into a key/value record
@@ -161,6 +163,18 @@ AVAILABLE_CURRENCIES=pkr,usd,eur   # Comma list surfaced by the wallet metadata 
 WALLET_TOPUP_TENANT=<objectId>     # Tenant that funds gateway top-ups (see "Low-balance fallback")
 ```
 
+### better-auth bridge
+
+```bash
+AUTH_HEADER_BRIDGE=false   # Disables the bridge below; on by default
+```
+
+### CORS
+
+```bash
+CORS_ALLOWED_HEADERS=X-Acme-Access-Token   # Extra request headers a browser may send
+```
+
 ### RBAC behavior
 
 ```bash
@@ -172,9 +186,25 @@ RBAC_NO_CASCADE=false  # If true, a tenant member's role does NOT cascade from t
 The `essentials` hook (`hooks/essentials.ts`) installs `Env.onGetFailed`, so any env var
 not found in the process environment is looked up in the `envs` MongoDB collection
 (`{ key, value }`). This lets you manage secrets/config at runtime through the envs CRUD
-route instead of redeploying. The same hook also handles CORS (preflight + response
-headers, allowing the `X-TENANT-ID`, `X-API-KEY` and `X-PAYLOAD-SIGNATURE` headers). Its
-`corsHeaders` record is exported, so your own hooks/routes can reuse it.
+route instead of redeploying. The same hook also handles CORS, both the preflight answer and the response headers. The
+request headers it allows are `Content-Type`, `Authorization`, `X-TENANT-ID`, `X-API-KEY`
+and `X-PAYLOAD-SIGNATURE` (exported as `DEFAULT_ALLOWED_HEADERS`), plus whatever
+`CORS_ALLOWED_HEADERS` adds:
+
+```bash
+CORS_ALLOWED_HEADERS=X-Acme-Access-Token,X-Acme-Trace
+```
+
+Add your own header there or a browser cannot send it at all — without it the only way
+through is to move the value into the request body, which is what projects ended up doing.
+The list is merged with the defaults and de-duplicated, and the resolved set is on the
+exported `corsHeaders` record for your own hooks and routes to reuse.
+
+It is read from `.env` **synchronously**, so it is not resolvable from the `envs`
+collection and a change needs a restart. That is deliberate: a preflight is answered in
+`pre` before this hook installs the database env fallback, and a value that applied to
+responses but not to the `OPTIONS` answer would be worse than useless — the `OPTIONS`
+answer is the one the browser enforces.
 
 ## Authentication (better-auth)
 
@@ -198,7 +228,9 @@ result per-request:
 
 1. **OAuth2 Bearer token** (`Authorization: Bearer <access_token>`) — verified via
    `OAuth2.verifyAccessToken`; scopes come from the consent (optionally narrowed per
-   tenant via the consent's `resourceGrant[tenantId]`).
+   tenant via the consent's `resourceGrant[tenantId]`). The scheme is **required**: the
+   header is matched as `Bearer <token>`, not stripped, so a bare token with no scheme is
+   ignored and an `Authorization` header belonging to another scheme is left alone.
 2. **API key** (`X-Api-Key: <secret>`) — resolved via `APIKey.resolve`; scopes from the
    key (optionally narrowed per tenant via `resourceGrant`).
 3. **Session cookie** — resolved via `auth.api.getSession(req)`.
@@ -210,6 +242,29 @@ const { user, session, tenantId, scopes, auth } = await withAuthSession(req);
 // Pass `true` for silent mode (returns `undefined` instead of throwing 401):
 const maybe = await withAuthSession(req, true);
 ```
+
+**Silent mode means "tell me who this is if you can, otherwise nobody" — including for
+credentials that fail.** An `Authorization: Bearer` token this app did not issue, or an
+unknown `X-API-KEY`, resolves to `undefined`, not a 401.
+
+That matters because `hooks/guard.ts` resolves **every** request in silent mode. Rejecting
+there would 401 routes that never asked for a user — public ones included — and would
+leave a host project unable to use its own bearer tokens anywhere in the app: an admin API
+token, an app's own session token, anything another plugin issues. thunder-core does not
+own the `Authorization` header.
+
+Non-silent `withAuthSession(req)` is the opposite: the caller requires a user, so an
+unusable bearer token raises 401 with an RFC 6750 `WWW-Authenticate: Bearer
+error="invalid_token"` challenge. So:
+
+| Route | Foreign bearer token |
+| ----- | -------------------- |
+| Needs no user (`wellKnown`, `home`, …) | Served, as a guest |
+| Permission-gated | Guest role decides — usually 403 `missing permission ...` |
+| Calls `withAuthSession(req)` (`me.get`, …) | 401 `invalid_token` |
+
+If you need your own tokens *recognised* rather than merely ignored, read the header in
+your own route handler — the guard has already let the request through as a guest.
 
 `tenantId` is read from the `X-TENANT-ID` request header (ObjectId). Throws
 `Response.unauthorized()` on failure unless `silent` is true. See `utils/withAuthSession.ts`
@@ -241,14 +296,120 @@ non-owner members it also returns `owner` (the tenant creator) and a lazy
 `getParentMember()` (the inviter's membership) used for RBAC role cascading.
 
 Tenancy-related routes (read each file for endpoints and exact behavior):
-- `routes/tenants.ts` — tenants; creating one atomically creates an owner member, deleting
-  one removes its members.
+- `routes/tenants.ts` — a thin HTTP layer over the `Tenant` class (below). `createCRUD`
+  provides only the reads; create, update and delete are custom handlers that delegate.
 - `routes/tenantMembers.ts` — members; the create handler consumes a `tenantInvite`.
   `update` may change a member's `role` and `expiresAt`.
 - `routes/tenantInvites.ts` — invites; validates the invited role against the caller's
   `subRoles` and the optional `membershipExpiresAt`, renders the invite URL, and emails it.
+  The URL is a template interpolated with the invite's id, e.g.
+  `https://app.com/invite/{{_id}}` or `https://app.com/join?invite={{_id}}`.
+
+  > `tenantInviteSchema` declares `_id` on purpose. The route mints the id in
+  > `beforeCreate` so the URL can embed it, and `createCRUD` then runs `schema.parse`,
+  > which **strips anything the schema does not declare**. Without that field the id was
+  > dropped, MongoDB generated a different one, and every emailed link pointed at an
+  > invite that did not exist — while the id returned by the API was the real one, so it
+  > looked correct from the API and only broke for the person clicking the link. Any hook
+  > that injects a field has the same requirement: declare it, or lose it.
 - `routes/tenantMemberships.ts` — lists the current user's memberships with the joined
   tenant document.
+
+### `Tenant` — `lib/tenant.ts`
+
+**Always go through the `Tenant` class for anything that reads or writes tenant records.
+Never touch `tenantModel` directly.** Three invariants live in these methods and nothing
+enforces them if you bypass them:
+
+- a tenant is useless without its owner membership, and the two must be written in one
+  transaction;
+- deleting a tenant has to take every membership with it;
+- the creation gate has to run.
+
+| Method | Does |
+| ------ | ---- |
+| `Tenant.create({ input, user, req?, databaseSession? })` | Runs the gate, then writes the tenant and its owner member in one transaction. Returns `{ tenantId, memberId }`. |
+| `Tenant.update({ tenant, input, createdBy?, databaseSession? })` | Updates a tenant's own fields and stamps `updatedAt`. Returns the Mongo result. |
+| `Tenant.del({ tenant, createdBy?, databaseSession? })` | Deletes the tenant and every membership pointing at it, in one transaction. Returns `{ tenants, members }`. |
+
+`createdBy` scopes a write to the tenant's creator — the HTTP routes always pass it, so
+one user cannot rename or delete another's tenant. Omit it for an administrative
+operation. A refused write is a **no-op, not an error**: the counts come back zero and
+nothing is thrown, so check them if it matters. `Tenant.del` only clears memberships once
+the tenant itself was deleted, so a refused delete cannot strip a live tenant's members.
+
+All three take an optional `databaseSession`, to create or delete a tenant atomically with
+your own writes:
+
+```typescript
+await mongodb.withSession((s) =>
+  s.withTransaction(async (session) => {
+    const { tenantId } = await Tenant.create({
+      input,
+      user,
+      databaseSession: session,
+    });
+
+    await entitlementsModel.insertOne(planFor(tenantId), { session });
+  })
+);
+```
+
+> `utils/withTenant.ts` stays separate and is still the right tool for resolving the
+> **active** tenant of a request from `X-TENANT-ID`. That is a request concern; `Tenant`
+> is for data operations. "Use the `Tenant` class" does not mean stop using `withTenant`.
+
+#### Limiting tenant creation — `Tenant.beforeCreate`
+
+**Nothing caps tenant creation by default.** The `tenants.create` permission answers
+"may this user create tenants at all", not "how many" — so a user who holds it can create
+unlimited tenants. If you need a quota, set the gate:
+
+```typescript
+import { Tenant } from "@/plugins/Huruf-Tech/thunder-core/lib/tenant.ts";
+
+Tenant.beforeCreate = async ({ user, input, getOwnedCount, req }) => {
+  const limit = await companyLimitFor(user);
+
+  if (await getOwnedCount() >= limit) {
+    throw Response.forbidden(
+      `Your plan allows ${limit} companies. Upgrade to add more.`,
+    );
+  }
+};
+```
+
+Set it once at boot — it is a static hook, global to the process, like
+`Wallet.onInsufficientBalance` and `Mailer.onSendMail`.
+
+It receives `{ user, input, getOwnedCount, req }`:
+
+- `user` — the authenticated creator, who becomes the tenant's owner.
+- `input` — the validated body (`name`, `logo`).
+- `getOwnedCount()` — how many tenants this user has already created. **Lazy and
+  memoized for the call**, so a gate that decides on a plan flag instead costs no query.
+- `req` — the request, when the creation came from one. Absent when `Tenant.create` is
+  called from a script, so treat it as optional.
+
+Rejecting:
+
+| Return | Result |
+| ------ | ------ |
+| throw | Your error reaches the caller. Use this for a quota — the message is the useful part. |
+| `false` | Rejected with a generic `You are not allowed to create another tenant!`. |
+| anything else (incl. `undefined`) | Creation proceeds. |
+
+It runs **before** the creation transaction opens, so a billing lookup inside it is safe,
+and a rejection writes nothing at all. Because it lives in `Tenant.create`, it covers
+every caller — the HTTP route, your own code, a script — not just the endpoint.
+
+One exception to the ordering: if you pass `databaseSession` to `Tenant.create`, the gate
+runs **inside your transaction**. It is never skipped (silently dropping a quota check
+would be worse), so keep the gate cheap in that case, or create without a session.
+
+> `tenantsByCreator` (an index on `tenants.createdBy`) backs both `getOwnedCount()` and
+> the tenants CRUD, which is isolated by `createdBy`. Both were collection scans before
+> it; re-run setup to pick it up.
 
 ### Temporary memberships (expiry)
 
@@ -325,8 +486,28 @@ Behaviors worth knowing:
 
 - The whole access-control + policy set is loaded once and **cached for 30 seconds** (via
   `core/utils/cache.ts`). Policy/role edits take up to 30s to take effect.
+- **An OAuth/API-key scope is a policy NAME.** This is the single most surprising thing
+  about the RBAC model. `scopes` are not a separate namespace: they are matched against
+  `accessControlPolicy.name`, and a token's permissions become the intersection of its
+  role's policies and the policies its scopes name. A scope matching no policy therefore
+  contributes nothing — and a token whose scopes match *no* policy at all gets an empty
+  policy set, so it is denied **every** route, not just the one it asked for.
+
+  ```
+  scopes                          -> policies            -> oauth.userinfo  me.get
+  ["openid","profile","email"]       ["openid"]              allowed         denied
+  ["public"]                         ["public"]              allowed         allowed
+  ["full_access"]                    (all role policies)     allowed         allowed
+  ```
+
+  So anything you want a scope to unlock must exist as a policy. That is why
+  `scripts/syncAccessControl.ts` seeds an `openid` policy granting
+  `oauth.userinfo`: without it a standards-compliant OIDC client asking for
+  `openid profile email` matches nothing and is refused. `profile`, `email` and `phone`
+  need no policy — they only gate which claims come back, which the handler reads from
+  the consent.
 - Scope narrowing by name: when the resolved role holds the `root` policy (`["*"]`), the
-  requested `scopes` are treated as policy *names* and resolved directly, so a root role
+  requested `scopes` are treated as policy names and resolved directly, so a root role
   with `scopes: ["iam"]` gets exactly the `iam` policy. For non-root roles the scopes only
   filter the policies the role already has.
 
@@ -347,12 +528,13 @@ for the current, authoritative list. At the time of writing:
 | `developer` | `oauthClients`, `apiKeys` |
 | `iam`       | `tenants`, `tenantMembers`, `tenantInvites`, `tenantMemberships.get`, `accessControlPolicies.myPolicies`, `accessControlPolicies.get` |
 | `media`     | `imageKit.auth` |
+| `openid`    | `oauth.userinfo` — exists so an OIDC scope maps to a policy; see above |
 | `root`      | `*` |
 
 | Role    | Policies | Notes |
 | ------- | -------- | ----- |
 | `guest` | `public` | |
-| `user`  | `public`, `developer`, `iam`, `media` | |
+| `user`  | `public`, `developer`, `iam`, `media`, `openid` | |
 | `admin` | `root`   | `skipIntersection: true` — an admin's invitee inherits the admin policy set (narrowed by their own scopes) instead of the intersection |
 
 ### Access-Control Manager — `lib/accessControlManager.ts`
@@ -448,11 +630,122 @@ Concepts not obvious from method names:
   cross-verified.
 
 Routes (read for exact request/response shapes):
-- `routes/.well-known.ts` — OAuth2 / OpenID discovery metadata.
-- `routes/oauth.ts` — authorize, consent, token, revoke, and JWKS endpoints.
+- `routes/.well-known.ts` — OAuth2 / OpenID discovery metadata, served at both
+  `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server`.
+- `routes/oauth.ts` — authorize, consent, token, revoke, userinfo and JWKS endpoints.
+  Its router prefix is `/`, so these sit at `/oauth/token`, `/oauth/userinfo` and so on —
+  which is what discovery advertises.
 - `routes/oauthClients.ts` — CRUD over registered OAuth clients (the `secret` is hidden in
   responses; confidential clients authenticate via HTTP Basic at the token/revoke
   endpoints). See `schemas/oauthClient.ts` and `schemas/oauthConsent.ts`.
+
+#### Confidential client authentication
+
+A confidential client sends `Authorization: Basic base64(client_id:client_secret)` to
+`/oauth/token` and `/oauth/revoke`. `OAuth2.basicCredentials(req)` extracts it and
+`validateConfidentialClient` checks it; a public client sends no header and relies on
+PKCE.
+
+Two things make this fragile enough to be worth stating:
+
+- **The guard hook sees the header first.** `hooks/guard.ts` runs `withAuthSession` on
+  every request, so anything it does with `Authorization` happens before the token
+  endpoint is reached. It therefore matches `Bearer <token>` exactly and ignores other
+  schemes — an earlier version stripped the prefix with a `replace`, which returns the
+  string untouched when it does not match, so `Basic <creds>` became the "access token",
+  failed JWT verification and threw 401 from the guard. A confidential client could never
+  authenticate; the workaround was to register the client as public.
+- **`basicCredentials` never throws.** A non-Basic or undecodable header counts as *no*
+  credentials, which `validateConfidentialClient` rejects as such. It wraps
+  `parseBasicAuth` from core, which strips `Basic ` the same unsafe way and hands a
+  `Bearer` header straight to `atob` — an exception, surfacing as a 500 rather than a 401.
+  Call `OAuth2.basicCredentials`, not `parseBasicAuth`.
+
+### OpenID Connect claims
+
+ID tokens are issued from the token endpoint whenever the consent includes `openid`,
+signed RS256 with the key published at `/oauth/jwks` (`kid` in the header). `aud` is the
+**client id**, `iss` is `BASE_URL`, `sub` is the user id, and the `nonce` from
+`/authorize` is carried through so a client can detect replay.
+
+#### `auth_time`
+
+`auth_time` is the session's `createdAt` — when the user actually signed in — captured at
+`/authorize` and carried through the token chain in the payload's `authTime` field. It is
+deliberately not looked up per exchange: that would make it drift to "now" on every
+refresh, which is what the old implementation did (and under the non-standard name
+`authTime`, so clients never found it). A token minted before this existed has no
+`authTime`, and the claim is then omitted rather than guessed.
+
+#### Scope-gated claims
+
+`OAuth2.userClaims(user, scopes)` is the single mapping from a user to OIDC claims, shared
+by the ID token and the userinfo endpoint so the two can never disagree:
+
+| Scope | Claims |
+| ----- | ------ |
+| *(always)* | `sub` |
+| `profile` | `name`, `picture`, `updated_at` |
+| `email` | `email`, `email_verified` |
+| `phone` | `phone_number`, `phone_number_verified` |
+
+Note the snake_case — these are OIDC wire names, not the field names in
+`schemas/user.ts`. A user with no `phoneNumber` gets neither phone claim, so an absent
+number can never be mistaken for an unverified one. A client must be allowed the scope in
+`client.allowedScopes` before it can request it.
+
+The ID token carries only identity: `sub`, `sid`, `nonce`, `auth_time` and the scoped
+claims. It does **not** carry `consentId` or `version` — those are internal bookkeeping,
+and nothing on the client side has any use for them.
+
+#### `/oauth/userinfo`
+
+Takes the access token as a bearer token (`GET` or `POST`) and returns the same claims as
+JSON. It requires `openid`:
+
+```
+GET /oauth/userinfo
+Authorization: Bearer <access_token>
+
+200 { "sub": "...", "name": "...", "email": "...", "email_verified": true }
+```
+
+It requires the **`openid` policy**, which the seeded `user` role has — see the scope/
+policy note under "RBAC / Access Control". An existing deployment must re-run
+`deno task sync:ac:prod` (idempotent) or OIDC clients get a 403 from the guard.
+
+The handler does not verify the token itself: the guard hook already ran
+`withAuthSession` for the request, so it reuses that memoized result — no second JWT
+verify, no second user query. It only checks that the resolved scopes include `openid`,
+which also rejects a cookie session or an API key, neither of which carries scopes.
+
+Failures use `WWW-Authenticate`, which is how a compliant client tells a missing token
+from an expired one:
+
+| Case | Status | `error` |
+| ---- | ------ | ------- |
+| No credentials | 401 | `invalid_request` |
+| Invalid or expired token, dead session, deleted user | 401 | `invalid_token` |
+| Valid token without `openid` | 403 | `insufficient_scope` |
+
+The `invalid_token` challenge comes from `withAuthSession`, not this handler — it throws
+for a presented-but-bad bearer token **even in silent mode**, because a bad token is an
+error rather than an anonymous request. That makes every bearer-protected route answer
+with a compliant challenge, not just userinfo.
+
+> `GET /me/api` also accepts an OAuth bearer token, but it is **not** a userinfo
+> endpoint — it returns the raw user document keyed by `_id`, with no `sub`. Point OIDC
+> clients at `/oauth/userinfo`.
+
+#### Still missing
+
+- **No `at_hash`.** Only RECOMMENDED when the ID token comes from the authorization
+  endpoint, which it never does here (`response_types_supported` is `["code"]` — there is
+  no implicit or hybrid flow by design).
+- **`max_age` and essential claims are not honoured.** `auth_time` is reported but no
+  request parameter can force re-authentication.
+- **An ID token is not revoked by a rotation**, the same as an access token; it simply
+  expires after an hour.
 
 ## API Keys
 
@@ -474,7 +767,15 @@ MongoDB transaction. Read `lib/wallet.ts`, `schemas/wallet.ts`, and
 > ### Every amount is an integer in minor units
 >
 > Cents, paisa, fils — **never** a decimal currency unit. `$5.00` is `500`, not `5` and
-> not `5.00`. This applies to every number the wallet touches: `amount`, `balance`,
+> not `5.00`. **This is the same convention as Stripe**, so the amount you would hand
+> to Stripe is the amount you hand the wallet.
+>
+> A float is **rejected, not rounded** — `Wallet.transfer({ amount: 5.5 })` throws
+> rather than quietly becoming `5` or `6`. Passing `5` when you meant `$5.00` is the
+> other common slip: it is valid input worth five cents, so nothing can catch it for
+> you.
+>
+> This applies to every number the wallet touches: `amount`, `balance`,
 > `previousBalance`, `overdraftLimit`, fees, and top-ups.
 >
 > It is enforced, not just documented. `assertCents(amount, label, min?)` (exported from
@@ -885,14 +1186,13 @@ is no insufficiency involved.
 #### Testing the top-up paths
 
 The money-critical behaviour here is atomic claims, unique indexes and transactions —
-mocking those would test the mocks. `lib/wallet.integration_test.ts` runs against a real
-MongoDB instead and covers settling, duplicate webhook delivery, a webhook that lands
-while the fallback is still running, recovery from `paid`, stale-claim takeover, key
-reuse, transfer replay, derived-key collisions and `abandonTopup`.
+mocking those would test the mocks, so cover it against a real MongoDB instead. The paths
+worth pinning: settling, duplicate webhook delivery, a webhook that lands while the
+fallback is still running, recovery from `paid`, stale-claim takeover, key reuse,
+transfer replay, derived-key collisions and `abandonTopup`.
 
-The suite runs `syncDBIndexes()` on the throwaway database before the first test. Skip
-that and the unique indexes are absent, so every idempotency assertion passes for the
-wrong reason — worth remembering when adding cases.
+Run `syncDBIndexes()` on the throwaway database before the first test. Without it the
+unique indexes are absent and every idempotency assertion passes for the wrong reason.
 
 ```bash
 docker run -d --name thunder-wallet-test-mongo -p 27018:27017 \
@@ -906,9 +1206,15 @@ deno task test:integration
 A **replica set** is required — the ledger writes its pairs in transactions. `.env.test`
 is gitignored.
 
-`lib/oauth2.integration_test.ts` uses the same harness for token rotation: parallel
+**All tests live in `test/`**, named `*_test.ts`. Nothing test-related belongs beside the
+code it covers. `test/` is also outside the plugin installer's copy list, so suites are
+never shipped into a host project.
+
+`test/oauth2.integration_test.ts` uses the same harness for token rotation: parallel
 refreshes, two devices on one consent, the grace window expiring, authorization-code
 replay, per-session and all-session revocation, and concurrent JWK cold starts.
+`test/tenant.integration_test.ts` covers the `Tenant` class: the owner member, the
+creation gate, and that deleting a tenant takes its memberships with it.
 
 The suite **skips itself** unless `ENV_TYPE=test` *and* the resolved `DATABASE_URL`
 points at localhost. These tests delete collections, and the project's `.env` points at
@@ -1002,6 +1308,187 @@ the exact path and response shape.
 - `hooks/guard.ts` (very high priority) — RBAC enforcement on every route via
   `withAuthGuard`.
 - `hooks/requestLogs.ts` (lowest priority) — logs every response at the appropriate level.
+
+## `auth.api.*` and non-cookie credentials
+
+better-auth only understands its own signed cookie. thunder-core accepts three
+credentials, so `auth.api.*` called the obvious way used to return `null` for every
+bearer-authenticated request:
+
+```typescript
+// in a host project's route
+const session = await auth.api.getSession({ headers: req.headers });
+// bearer request -> null, silently. The handler concludes nobody is logged in.
+```
+
+**That now works unchanged.** `lib/authBridge.ts` wraps the exported `auth.api` so a call
+whose headers belong to a bearer-authenticated request is given headers better-auth can
+read. Nothing in a consuming project has to change.
+
+How it works, because the indirection is worth knowing about:
+
+1. `withAuthSession` resolves the request and records the better-auth session token
+   against `req.headers` in a `WeakMap`. `req.headers` is one stable object per request
+   and is also what handlers pass to `auth.api.*`, which makes it the shared handle.
+2. On an `auth.api.*` call, the wrapper looks for a recorded token. If there is none —
+   a cookie request, an unknown token, no credentials — the **original** `Headers` object
+   is passed straight through.
+3. If there is one, it hands better-auth `Authorization: Bearer <session token>`, and
+   better-auth's own `bearer()` plugin signs, verifies and converts it into the session
+   cookie internally.
+
+### What it costs
+
+Nothing, until something calls `auth.api.*`:
+
+| Situation | Added cost |
+| --------- | ---------- |
+| Route never calls `auth.api.*` | none — the wrapper never runs |
+| Cookie request | none — headers passed through untouched |
+| Bearer request calling `auth.api.*` | one HMAC inside better-auth; **no extra query** |
+
+There is no extra query because `withAuthSession` has already loaded the session row to
+find the user, so the token is in hand. The bridged `Headers` is memoized per request, so
+ten `auth.api.*` calls in one handler convert once.
+
+### Deliberate limits
+
+- **API keys are not bridged.** There is no better-auth session behind an API key, so
+  bridging would mean *creating* a session on the request path — a write, for a request
+  that may not need it. `auth.api.*` therefore sees an API-key caller as unauthenticated,
+  as it always has. If you need it, create the session once per key and persist the token
+  on the key document, so the cost amortises to zero rather than repeating per request.
+- **Scopes do not cross the boundary.** better-auth knows nothing about OAuth or API-key
+  scopes, so inside `auth.api.*` a narrowly-scoped token acts as its user's full
+  better-auth role. Route-level RBAC still gates reaching the route at all, so the guard
+  has already approved the operation; the gap is a host calling better-auth from a route
+  whose permission does not correspond to what it does.
+- **Not a method whitelist.** The wrapper is a `Proxy`, so it names no better-auth
+  endpoint: methods added, renamed or removed by an upgrade need no change here. Its one
+  assumption is that server-side calls take `{ headers }`; a method that did not would
+  pass through unbridged, which is the behaviour before the bridge existed.
+- `AUTH_HEADER_BRIDGE=false` turns it off and restores the previous behaviour.
+
+### Why the `bearer()` plugin is enabled
+
+It is the mechanism above, and it means we replicate **none** of better-auth's cookie
+format. Minting the cookie by hand is possible — the value is
+`token.base64(hmac(secret, token))`, percent-encoded — but none of that is public API, and
+it is exactly the sort of detail a minor release changes silently. Handing better-auth a
+raw session token and letting it do the signing keeps us on supported ground.
+
+The plugin has one side effect we suppress: its after-hook advertises `set-auth-token`
+through `Access-Control-Expose-Headers`, which would let browser JavaScript read the raw
+session token — an XSS there exfiltrates a long-lived session. `routes/auth.ts` strips
+that header and its expose entry from every better-auth response, since the plugin is
+enabled only for server-side use.
+
+> `tests/authBridge.integration_test.ts` ends with a **canary**: it hands better-auth a
+> raw session token and asserts a session comes back. It is the only thing standing
+> between a better-auth upgrade and `auth.api.*` silently returning `null` again. If it
+> fails, fix the bridge — do not delete the test.
+
+## Static hooks and duplicate module instances
+
+Every extension point in this plugin is a static property set once at boot —
+`Wallet.onInsufficientBalance`, `Wallet.onTopupWebhook`, `Wallet.beforeTransferApproval`,
+`Wallet.onCalculateFee`, `Mailer.onSendMail`, `SMS.onSendSms`, `Tenant.beforeCreate`.
+That only works while your boot code and the route handlers share **one** copy of the
+class.
+
+They can fail to. Route modules are loaded by `core/http/routes.ts` with
+`import(toFileUrl(join(Deno.cwd(), "routes", ...)).href)`, so their URLs come from
+`Deno.cwd()`. If that string differs from how the import map resolves the same file —
+even only in case — Deno loads the file twice and each copy gets its own statics. A hook
+set on one copy is invisible to the other, and it fails **silently**: mail goes out over
+SMTP as though `onSendMail` were never set.
+
+On Windows this is easy to hit, because the drive letter's case depends on where the
+process was started from:
+
+```
+Deno.cwd()                 d:\Deno\Repositories\thunder-core
+import.meta.url            file:///D:/Deno/Repositories/thunder-core/...
+toFileUrl(Deno.cwd())      file:///d:/Deno/Repositories/thunder-core/...
+
+same Mailer class?         false
+hook visible to the route? false
+```
+
+Linux is unaffected — no drive letter, and a case-sensitive filesystem means the two
+resolutions agree.
+
+If a hook you have set is being ignored, check this before anything else: log
+`Deno.cwd()` and `import.meta.url` and compare their casing, and start the process from a
+path whose case matches. The real fix belongs in core's loader (normalising the cwd it
+builds module URLs from), which `deno task update:core` would overwrite, so it has to go
+upstream.
+
+Note that *collection handles* are not affected the same way: two copies of
+`schemas/*.ts` produce two handles onto the same database, so queries behave identically.
+Only in-memory state — exactly these hooks — diverges.
+
+## Entry-point contract: `core/bootstrap.ts` must load first
+
+**Any entry point must import `@/core/bootstrap.ts` before anything that builds a Zod
+schema.** `serve.base.ts` does this on its first line, so the normal server is fine. A
+custom entry point — a test server, a one-off script, a `deno test` that imports a route
+or a schema — must do the same, or schema methods silently go missing:
+
+```typescript
+import "@/core/bootstrap.ts";   // FIRST, before any schema or route is imported
+import "@/database.ts";
+
+import { discover } from "@/core/http/discover.ts";
+```
+
+Symptom when it is missed:
+
+```
+TypeError: tenantSchema.strictParse is not a function
+```
+
+It surfaces at the route that calls it (`POST /tenants/api`, for instance), not at boot,
+and `deno check` cannot catch it — the method's type comes from `base.d.ts` whether or
+not the runtime patch landed.
+
+### Why the order matters
+
+`core/bootstrap.ts` adds `strictParse` to `ZodType.prototype`. It is a `parse` whose
+input is typed as `core.input<this>` rather than `unknown`; the runtime behaviour is
+identical, and the whole value is the compile-time check.
+
+Zod v4 does **not** inherit through the prototype chain the way this patch assumes. A
+schema's chain is `ZodObject -> Object`, with `ZodType.prototype` nowhere on it, and
+parent members are copied onto a schema when it is **constructed**. So the patch reaches
+only schemas constructed after it ran:
+
+```typescript
+const early = z.object({ a: z.string() });   // built first
+ZodType.prototype.strictParse = fn;          // bootstrap runs
+const late = z.object({ a: z.string() });
+
+early.strictParse   // undefined  <- "strictParse is not a function"
+late.strictParse    // function
+```
+
+Schemas are module-level constants (`export const tenantSchema = z.object({...})`), and
+a module's imports are all evaluated before its body. So the question is only ever
+whether `core/bootstrap.ts` sits earlier in the import graph than the schema module. It
+is not a race and not intermittent: for a given entry point it either always works or
+always fails.
+
+### Where this bites
+
+- A **test server or harness** that calls `discover()` (or imports a router) directly
+  instead of going through `serve.ts`.
+- A **script** under `scripts/` run via `deno run`/`deno task`. The shipped ones
+  (`syncDBIndexes`, `syncAccessControl`) never call `strictParse`, so they are fine —
+  but add the import if you write one that builds documents.
+- A **`deno test`** that imports a schema, a route, or `lib/wallet.ts`.
+
+Anything calling `Wallet.transfer`, `Wallet.resolve` or the tenant/consent routes is
+affected, since those build documents with `strictParse`.
 
 ## Schemas / Collections
 

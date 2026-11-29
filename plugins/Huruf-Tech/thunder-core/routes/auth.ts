@@ -15,6 +15,7 @@ export default new Router(function auth({ all, get }) {
       heroImage: z.string().optional(),
       heroTitle: z.string().max(255).optional(),
       homepageURL: z.string().optional(),
+      dashboardURL: z.string().optional(),
       termsURL: z.string().optional(),
       privacyURL: z.string().optional(),
       theme: z.record(z.string(), z.string()),
@@ -34,6 +35,7 @@ export default new Router(function auth({ all, get }) {
             heroImage: await Env.get("APP_HERO_IMAGE", true),
             heroTitle: await Env.get("APP_HERO_TITLE", true),
             homepageURL: await Env.get("APP_HOMEPAGE_URL", true),
+            dashboardURL: await Env.get("APP_DASHBOARD_URL", true),
             termsURL: await Env.get("APP_TERMS_URL", true),
             privacyURL: await Env.get("APP_PRIVACY_URL", true),
             theme: await Env.params("APP_THEME", true),
@@ -68,7 +70,39 @@ export default new Router(function auth({ all, get }) {
       shape: () => ({
         params: $params,
       }),
-      handler: (req: Request) => betterAuth.handler(req),
+      handler: async (req: Request) => {
+        const res = await betterAuth.handler(req);
+
+        // The `bearer()` plugin advertises `set-auth-token` through
+        // Access-Control-Expose-Headers, which hands browser JS the raw
+        // session token - an XSS there would exfiltrate a long-lived session.
+        // The plugin is enabled only so `lib/authBridge.ts` can talk to
+        // better-auth server-side, so the header never needs to leave here.
+        if (!res.headers.has("set-auth-token")) return res;
+
+        const headers = new Headers(res.headers);
+
+        headers.delete("set-auth-token");
+
+        const exposed = (headers.get("access-control-expose-headers") ?? "")
+          .split(",")
+          .map((header) => header.trim())
+          .filter((header) =>
+            header && header.toLowerCase() !== "set-auth-token"
+          );
+
+        if (exposed.length) {
+          headers.set("access-control-expose-headers", exposed.join(", "));
+        } else {
+          headers.delete("access-control-expose-headers");
+        }
+
+        return new Response(res.body, {
+          status: res.status,
+          statusText: res.statusText,
+          headers,
+        });
+      },
     };
   });
 

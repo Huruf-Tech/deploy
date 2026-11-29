@@ -26,6 +26,17 @@ export const syncAccessControl = async () => {
     "accessControlPolicies.get",
   ]);
   const mediaPolicy = await ACManager.resolvePolicy("media", ["imageKit.auth"]);
+
+  // An OAuth token's scopes are matched against POLICY NAMES by
+  // `withAuthGuard`, so a standards-compliant client asking for
+  // `openid profile email` would otherwise match no policy and be denied
+  // every route. `openid` has to exist as a policy for the OIDC userinfo
+  // endpoint to be reachable. `profile`/`email`/`phone` need no policy: they
+  // only gate which claims come back, which the handler reads from the
+  // consent, and an unmatched scope name is simply ignored.
+  const openidPolicy = await ACManager.resolvePolicy("openid", [
+    "oauth.userinfo",
+  ]);
   const rootPolicy = await ACManager.resolvePolicy("root", ["*"]);
 
   // Attach access control policies with roles
@@ -35,6 +46,7 @@ export const syncAccessControl = async () => {
     developerPolicy,
     iamPolicy,
     mediaPolicy,
+    openidPolicy,
   ]);
   await ACManager.resolveRole("admin", [rootPolicy], {
     skipIntersection: true, // If Admin invites a member, the member should get Admin's policies (Limited) instead of intersected policies

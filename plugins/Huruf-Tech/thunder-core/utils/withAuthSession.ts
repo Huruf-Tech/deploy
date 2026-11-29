@@ -7,6 +7,7 @@ import { sessionModel, sessionSchema } from "@/schemas/session.ts";
 import { userModel, userSchema } from "@/schemas/user.ts";
 import { OAuth2 } from "@/lib/oauth2.ts";
 import { withCachedOnRequest } from "./withCachedOnRequest.ts";
+import { rememberSessionToken } from "@/lib/authBridge.ts";
 import { APIKey } from "@/lib/apiKey.ts";
 
 export type TAuthSession = {
@@ -25,7 +26,13 @@ export type TWithAuthSession = {
 // @ts-expect-error overrides
 const _withAuthSession: TWithAuthSession = async (req, silent) => {
   const authorization = req.headers?.get("authorization");
-  const accessToken = authorization?.replace(/^Bearer\s+/i, "");
+
+  // Match, never strip. `replace` returns the string untouched when the
+  // pattern does not match, so `Basic <creds>` used to become the "access
+  // token" and fail JWT verification - throwing 401 from the guard hook
+  // before any handler ran, which made it impossible for a confidential
+  // client to authenticate at /oauth/token.
+  const accessToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
   const xApiKey = req.headers?.get("x-api-key");
 
   const tenantIdKey = "X-TENANT-ID";
@@ -34,10 +41,46 @@ const _withAuthSession: TWithAuthSession = async (req, silent) => {
     : undefined;
 
   if (accessToken) {
-    const { payload, consent } = await OAuth2.verifyAccessToken(accessToken)
-      .catch(() => {
-        throw Response.unauthorized();
+    // RFC 6750: a 401 from a protected resource carries WWW-Authenticate, so
+    // a client can tell an expired token from a missing one. Only raised for
+    // a caller that actually requires a user - see `silent` below.
+    const invalidToken = (description: string) =>
+      Response.unauthorized(description, {
+        status: 401,
+        headers: {
+          "WWW-Authenticate":
+            `Bearer error="invalid_token", error_description="${description}"`,
+        },
       });
+
+    /**
+     * A bearer token we did not issue is not ours to reject.
+     *
+     * The guard hook resolves EVERY request in silent mode, so failing here
+     * used to 401 routes that never asked for a user - including public ones -
+     * and left a host project unable to use its own bearer tokens (an admin
+     * API token, an app's own session token) anywhere in the app. Silent means
+     * "tell me who this is if you can, otherwise nobody", so an
+     * unrecognised token resolves to a guest and the route decides.
+     *
+     * A caller that passes no `silent` does require a user, and still gets the
+     * 401 challenge.
+     */
+    const reject = (description: string) => {
+      if (silent) return undefined;
+
+      throw invalidToken(description);
+    };
+
+    const verified = await OAuth2.verifyAccessToken(accessToken).catch(() =>
+      null
+    );
+
+    if (!verified) {
+      return reject("The access token is invalid or has expired.");
+    }
+
+    const { payload, consent } = verified;
 
     const scopes = tenantId
       ? (consent.resourceGrant[tenantId.toString()] ?? consent.scopes)
@@ -45,11 +88,16 @@ const _withAuthSession: TWithAuthSession = async (req, silent) => {
 
     const session = await sessionModel.findOne(new ObjectId(payload.sid));
 
-    if (!session) throw Response.unauthorized();
+    if (!session) return reject("The session behind this token has ended.");
 
     const user = await userModel.findOne(new ObjectId(session?.userId));
 
-    if (!user) throw Response.unauthorized();
+    if (!user) return reject("The user behind this token no longer exists.");
+
+    // Lets `auth.api.*` see this request as a session. Free: the session row
+    // is already loaded, and nothing happens unless better-auth is called.
+    // See `lib/authBridge.ts`.
+    rememberSessionToken(req.headers, session.token);
 
     return {
       tenantId,
@@ -63,7 +111,13 @@ const _withAuthSession: TWithAuthSession = async (req, silent) => {
   if (xApiKey) {
     const apiKey = await APIKey.resolve(xApiKey);
 
-    if (!apiKey) throw Response.unauthorized();
+    // Same reasoning as the bearer branch: an X-API-KEY we do not recognise
+    // belongs to someone else, and must not 401 a route that wants no user.
+    if (!apiKey) {
+      if (silent) return;
+
+      throw Response.unauthorized("The API key is invalid.");
+    }
 
     const scopes = tenantId
       ? (apiKey.resourceGrant[tenantId.toString()] ?? apiKey.scopes)
@@ -71,7 +125,11 @@ const _withAuthSession: TWithAuthSession = async (req, silent) => {
 
     const user = await userModel.findOne(new ObjectId(apiKey.createdBy));
 
-    if (!user) throw Response.unauthorized();
+    if (!user) {
+      if (silent) return;
+
+      throw Response.unauthorized("The API key's owner no longer exists.");
+    }
 
     return {
       tenantId,
