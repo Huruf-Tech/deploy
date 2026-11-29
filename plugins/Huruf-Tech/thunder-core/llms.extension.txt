@@ -98,6 +98,7 @@ BETTER_AUTH_CAPABILITIES=email,signup    # Comma list enabling auth features (se
 - `google`   - enable Google social provider (requires GOOGLE_* vars)
 - `facebook` - enable Facebook social provider (requires FACEBOOK_* vars)
 - `multiSession` - allow multiple concurrent sessions per user
+- `impersonate` - allow admin impersonation (`POST /auth/api/admin/impersonate-user`); OFF by default
 
 ### Auth / Session (optional)
 

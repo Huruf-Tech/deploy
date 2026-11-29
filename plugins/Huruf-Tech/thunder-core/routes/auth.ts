@@ -71,6 +71,27 @@ export default new Router(function auth({ all, get }) {
         params: $params,
       }),
       handler: async (req: Request) => {
+        // Impersonation (`POST /admin/impersonate-user`) is break-glass: it
+        // mints a session as any user. better-auth gates it only by the admin
+        // `impersonate` permission, which a privilege-escalation bug can
+        // reach, so it is additionally disabled here unless the `impersonate`
+        // capability is explicitly enabled — off by default. The HTTP boundary
+        // blocks every caller regardless of role. `/admin/stop-impersonating`
+        // is never blocked, so an active impersonation can always be exited.
+        if (new URL(req.url).pathname.endsWith("/admin/impersonate-user")) {
+          const caps = await Env.list("BETTER_AUTH_CAPABILITIES");
+
+          if (!caps.includes("impersonate")) {
+            return Response.json(
+              {
+                message: "Impersonation is disabled",
+                code: "IMPERSONATION_DISABLED",
+              },
+              { status: 403 },
+            );
+          }
+        }
+
         const res = await betterAuth.handler(req);
 
         // The `bearer()` plugin advertises `set-auth-token` through
