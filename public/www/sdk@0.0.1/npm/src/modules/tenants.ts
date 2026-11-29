@@ -29,6 +29,14 @@ export type get$return = {
         _id: string;
     }[];
 };
+export type create$body = {
+    name: string;
+    logo?: string | undefined;
+};
+export type create$return = {
+    tenantId: unknown;
+    memberId: unknown;
+};
 export type update$params = {
     id: string;
 };
@@ -39,14 +47,6 @@ export type update$body = {
 export type del$params = {
     id: string;
 };
-export type create$body = {
-    name: string;
-    logo?: string | undefined;
-};
-export type create$return = {
-    tenantId: unknown;
-    memberId: unknown;
-};
 
 export const tenantsModule = (sdk: typeof BaseSDK) => {
     const type = {} as unknown as {
@@ -55,11 +55,11 @@ export const tenantsModule = (sdk: typeof BaseSDK) => {
         get$params: get$params,
         get$query: get$query,
         get$return: get$return,
+        create$body: create$body,
+        create$return: create$return,
         update$params: update$params,
         update$body: update$body,
         del$params: del$params,
-        create$body: create$body,
-        create$return: create$return,
     };
 
     const methods = {
@@ -102,6 +102,34 @@ export const tenantsModule = (sdk: typeof BaseSDK) => {
 
             const method = "get";
             const toPath = compile("tenants/api{/:id}");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        create(data: {
+        params?: undefined,
+        query?: undefined,
+        body: create$body,
+    } & TRequestOptions<create$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("tenants", "create");
+
+            const method = "post";
+            const toPath = compile("tenants/api/");
             const requestPayload = {
                 method,
                 url: toPath(sdk.resolvePathParams(data?.params)),
@@ -176,45 +204,17 @@ export const tenantsModule = (sdk: typeof BaseSDK) => {
             return res;
         }, data);
     },
-        create(data: {
-        params?: undefined,
-        query?: undefined,
-        body: create$body,
-    } & TRequestOptions<create$return>) {
-        return sdk.resolveAxiosResponse(async () => {
-            sdk.checkPermission("tenants", "create");
-
-            const method = "post";
-            const toPath = compile("tenants/api/");
-            const requestPayload = {
-                method,
-                url: toPath(sdk.resolvePathParams(data?.params)),
-                params: data?.query,
-                data: data?.body,
-                signal: data?.signal,
-                ...(data?.axiosConfig
-                ? sdk.resolveAxiosConfig(data.axiosConfig)
-                : undefined),
-            };
-
-            sdk.log("Sending Request:", requestPayload);
-
-            const res = await sdk._axios!.request(requestPayload);
-
-            return res;
-        }, data);
-    },
     } as const;
 
     (methods.count as any).__scope = "tenants";
     (methods.get as any).__scope = "tenants";
+    (methods.create as any).__scope = "tenants";
     (methods.update as any).__scope = "tenants";
     (methods.del as any).__scope = "tenants";
-    (methods.create as any).__scope = "tenants";
 
     sdk["_moduleGroup"].set(methods, "IAM");
 
-    sdk["_moduleMetadata"].set(methods, {"crud":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string"},"logo":{"type":"string","format":"uri"},"createdBy":{"tsType":"string"},"createdAt":{"default":"2026-11-27T15:15:50.676Z","type":"string","format":"date-time"}},"required":["name","createdBy","createdAt"],"additionalProperties":false},"insertSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string"},"logo":{"type":"string","format":"uri"}},"required":["name"]}}});
+    sdk["_moduleMetadata"].set(methods, {"crud":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string"},"logo":{"type":"string","format":"uri"},"createdBy":{"tsType":"string"},"createdAt":{"default":"2026-11-29T22:10:59.631Z","type":"string","format":"date-time"}},"required":["name","createdBy","createdAt"],"additionalProperties":false},"insertSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string"},"logo":{"type":"string","format":"uri"}},"required":["name"]}}});
 
     return methods;
 };

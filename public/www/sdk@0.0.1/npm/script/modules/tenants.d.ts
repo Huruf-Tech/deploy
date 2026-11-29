@@ -22,6 +22,14 @@ export type get$return = {
         _id: string;
     }[];
 };
+export type create$body = {
+    name: string;
+    logo?: string | undefined;
+};
+export type create$return = {
+    tenantId: unknown;
+    memberId: unknown;
+};
 export type update$params = {
     id: string;
 };
@@ -32,14 +40,6 @@ export type update$body = {
 export type del$params = {
     id: string;
 };
-export type create$body = {
-    name: string;
-    logo?: string | undefined;
-};
-export type create$return = {
-    tenantId: unknown;
-    memberId: unknown;
-};
 export declare const tenantsModule: (sdk: typeof BaseSDK) => {
     readonly type: {
         count$query: count$query;
@@ -47,11 +47,11 @@ export declare const tenantsModule: (sdk: typeof BaseSDK) => {
         get$params: get$params;
         get$query: get$query;
         get$return: get$return;
+        create$body: create$body;
+        create$return: create$return;
         update$params: update$params;
         update$body: update$body;
         del$params: del$params;
-        create$body: create$body;
-        create$return: create$return;
     };
     readonly count: (data: {
         params?: undefined;
@@ -75,6 +75,17 @@ export declare const tenantsModule: (sdk: typeof BaseSDK) => {
         catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<get$return | TResult>;
         finally: (onfinally?: (() => void) | null | undefined) => Promise<get$return>;
     };
+    readonly create: (data: {
+        params?: undefined;
+        query?: undefined;
+        body: create$body;
+    } & TRequestOptions<create$return>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<create$return, any, {}, any>>;
+        readonly data: Promise<create$return>;
+        then: <TResult1 = create$return, TResult2 = never>(onfulfilled?: ((value: create$return) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<create$return | TResult>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<create$return>;
+    };
     readonly update: (data: {
         params: update$params;
         query?: undefined;
@@ -96,17 +107,6 @@ export declare const tenantsModule: (sdk: typeof BaseSDK) => {
         then: <TResult1 = unknown, TResult2 = never>(onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
         catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
         finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
-    };
-    readonly create: (data: {
-        params?: undefined;
-        query?: undefined;
-        body: create$body;
-    } & TRequestOptions<create$return>) => {
-        readonly raw: Promise<import("axios").AxiosResponse<create$return, any, {}, any>>;
-        readonly data: Promise<create$return>;
-        then: <TResult1 = create$return, TResult2 = never>(onfulfilled?: ((value: create$return) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
-        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<create$return | TResult>;
-        finally: (onfinally?: (() => void) | null | undefined) => Promise<create$return>;
     };
 };
 //# sourceMappingURL=tenants.d.ts.map

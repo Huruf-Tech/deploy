@@ -8,6 +8,7 @@ import { send, type TNotice } from "@/lib/monitoring/channels.ts";
 import {
   alertEventModel,
   alertRuleModel,
+  PLATFORM_OWNER,
   type TAlertEvent,
   type TAlertRule,
 } from "@/schemas/monitoring/alert.ts";
@@ -240,6 +241,25 @@ export async function onScheduleRan(
   });
 }
 
+/**
+ * A security event (PLAN §31.2): one notice to each of the platform's
+ * `security` rules, closed at once since nothing resolves it. False when no
+ * such rule exists, so the caller can email someone instead.
+ */
+export async function onSecurityEvent(id: ObjectId, detail: string) {
+  const rules = await rulesFor([PLATFORM_OWNER], "security");
+  for (const rule of rules) {
+    const subject = { instance: id.toHexString() };
+    await openEvent(rule, subject, { detail });
+    await alertEventModel.updateOne(
+      { key: keyOf(rule._id, subject), open: true },
+      { $set: { resolvedAt: new Date() }, $unset: { open: "" } },
+    );
+  }
+  if (rules.length) deliverInBackground();
+  return rules.length > 0;
+}
+
 const percentMetrics = [
   "cpu",
   "memory",
@@ -261,6 +281,7 @@ const LABEL: Record<TAlertRule["metric"], string> = {
   cpPollLatency: "Agent poll time (p95)",
   cpErrorRate: "Control plane errors",
   cpPollsMissing: "Agent polls arriving",
+  security: "Security",
 };
 
 const time = (d: Date) =>
@@ -271,7 +292,9 @@ export function noticeOf(
   event: WithId<TAlertEvent>,
   names: { server?: string; project?: string },
 ): TNotice {
-  const subject = event.instance
+  const subject = event.metric === "security"
+    ? "the control plane"
+    : event.instance
     ? event.instance === "all"
       ? "the control plane"
       : `control plane instance ${event.instance}`
@@ -287,7 +310,9 @@ export function noticeOf(
     : event.metric === "cpPollLatency"
     ? `${event.value} ms (threshold ${event.threshold} ms)`
     : `${event.value} MiB (threshold ${event.threshold} MiB)`;
-  const what = event.metric === "agentOffline"
+  const what = event.metric === "security"
+    ? `Security: ${event.detail ?? "an event"}`
+    : event.metric === "agentOffline"
     ? `${names.server ?? "A server"} stopped reporting`
     : event.metric === "deployFailed"
     ? `A deploy of ${names.project ?? "a project"} failed${

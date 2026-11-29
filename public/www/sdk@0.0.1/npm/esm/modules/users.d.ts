@@ -30,6 +30,9 @@ export type ban$body = {
     reason: string;
     banExpiresInSeconds?: number | undefined;
 };
+export type unban$params = {
+    id?: string;
+};
 export type addFcmToken$body = {
     token: string;
 };
@@ -81,6 +84,7 @@ export declare const usersModule: (sdk: typeof BaseSDK) => {
         update$body: update$body;
         ban$params: ban$params;
         ban$body: ban$body;
+        unban$params: unban$params;
         addFcmToken$body: addFcmToken$body;
         addFcmToken$return: addFcmToken$return;
         getUserTenants$params: getUserTenants$params;
@@ -117,6 +121,17 @@ export declare const usersModule: (sdk: typeof BaseSDK) => {
         params: ban$params;
         query?: undefined;
         body: ban$body;
+    } & TRequestOptions<unknown>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
+        readonly data: Promise<unknown>;
+        then: <TResult1 = unknown, TResult2 = never>(onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
+    };
+    readonly unban: (data: {
+        params: unban$params;
+        query?: undefined;
+        body?: undefined;
     } & TRequestOptions<unknown>) => {
         readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
         readonly data: Promise<unknown>;

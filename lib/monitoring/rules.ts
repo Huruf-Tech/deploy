@@ -65,6 +65,7 @@ const DEFAULTS: Record<TAlertRule["metric"], [number, number]> = {
   cpPollLatency: [100, 300],
   cpErrorRate: [2, 300],
   cpPollsMissing: [50, 180],
+  security: [0, 0],
 };
 
 const isPlatform = (tenant: ObjectId) => tenant.equals(PLATFORM_OWNER);

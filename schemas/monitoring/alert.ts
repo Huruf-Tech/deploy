@@ -17,6 +17,8 @@ export const $alertMetric = z.enum([
   "cpPollLatency",
   "cpErrorRate",
   "cpPollsMissing",
+  // Tripwires and attack mode (PLAN §31.2): one notice per event.
+  "security",
 ]);
 export const AGENT_METRICS = ["cpu", "memory", "disk", "room"] as const;
 
@@ -30,6 +32,7 @@ export const METRICS_BY_TARGET = {
     "cpPollLatency",
     "cpErrorRate",
     "cpPollsMissing",
+    "security",
   ],
 } as const;
 

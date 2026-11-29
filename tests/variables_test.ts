@@ -43,7 +43,8 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const { call, user, tenant, cleanup } = await testSession("variables");
+    const session = await testSession("variables");
+    const { call, user, tenant, cleanup } = session;
     const secret = "postgres://admin:hunter2-very-secret@db:5432/app";
     const apiKeySecret = crypto.randomUUID();
 
@@ -97,6 +98,7 @@ Deno.test({
           "-----BEGIN-----",
         );
 
+        await session.stepUp();
         const { json } = await call(
           "POST",
           `/variables/api/${password._id}/reveal`,

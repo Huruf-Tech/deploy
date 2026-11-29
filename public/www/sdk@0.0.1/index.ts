@@ -37,6 +37,7 @@ import { ingressModule } from "./modules/ingress.ts";
 import { alertEventsModule } from "./modules/alertEvents.ts";
 import { alertRulesModule } from "./modules/alertRules.ts";
 import { controlPlaneModule } from "./modules/controlPlane.ts";
+import { securityModule } from "./modules/security.ts";
 import { wellKnownModule } from "./modules/.well-known.ts";
 import { accessControlModule } from "./modules/accessControl.ts";
 import { accessControlPoliciesModule } from "./modules/accessControlPolicies.ts";
@@ -92,6 +93,7 @@ export class ThunderSDK extends BaseSDK {
         "alertEvents",
         "alertRules",
         "controlPlane",
+        "security",
         "wellKnown",
         "accessControl",
         "accessControlPolicies",
@@ -143,6 +145,7 @@ export class ThunderSDK extends BaseSDK {
     static alertEvents: ReturnType<typeof alertEventsModule> = alertEventsModule(this);
     static alertRules: ReturnType<typeof alertRulesModule> = alertRulesModule(this);
     static controlPlane: ReturnType<typeof controlPlaneModule> = controlPlaneModule(this);
+    static security: ReturnType<typeof securityModule> = securityModule(this);
     static wellKnown: ReturnType<typeof wellKnownModule> = wellKnownModule(this);
     static accessControl: ReturnType<typeof accessControlModule> = accessControlModule(this);
     static accessControlPolicies: ReturnType<typeof accessControlPoliciesModule> = accessControlPoliciesModule(this);

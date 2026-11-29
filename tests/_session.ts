@@ -87,6 +87,24 @@ export async function testSession(
     });
   }
 
+  /**
+   * Stands in for a 2FA code on this user's sessions (PLAN §31.3), so shells
+   * and reveals open; tests/security_test.ts enters real codes.
+   */
+  const stepUp = async () => {
+    const sessions = await mongodb.db().collection("sessions").find({
+      userId: user,
+    }, { projection: { _id: 1 } }).toArray();
+    const expiresAt = new Date(Date.now() + 10 * 60_000);
+    await Promise.all(
+      sessions.map((s) =>
+        mongodb.db().collection("stepUps").updateOne({ _id: s._id }, {
+          $set: { expiresAt },
+        }, { upsert: true })
+      ),
+    );
+  };
+
   const cleanup = async () => {
     const db = mongodb.db();
     await Promise.all([
@@ -105,5 +123,5 @@ export async function testSession(
     ]);
   };
 
-  return { call, email, user, tenant, tenantId, cleanup };
+  return { call, email, user, tenant, tenantId, stepUp, cleanup };
 }

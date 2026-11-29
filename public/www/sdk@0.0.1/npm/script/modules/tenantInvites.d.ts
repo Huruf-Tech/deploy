@@ -28,10 +28,10 @@ export type get$return = {
         role: string;
         url: string;
         membershipExpiresAt?: Date | undefined;
+        _id: string;
         tenant: string;
         createdBy: string;
         createdAt: Date | undefined;
-        _id: string;
     }[];
 };
 export type update$params = {

@@ -37,6 +37,9 @@ export type ban$body = {
     reason: string;
     banExpiresInSeconds?: number | undefined;
 };
+export type unban$params = {
+    id?: string;
+};
 export type addFcmToken$body = {
     token: string;
 };
@@ -89,6 +92,7 @@ export const usersModule = (sdk: typeof BaseSDK) => {
         update$body: update$body,
         ban$params: ban$params,
         ban$body: ban$body,
+        unban$params: unban$params,
         addFcmToken$body: addFcmToken$body,
         addFcmToken$return: addFcmToken$return,
         getUserTenants$params: getUserTenants$params,
@@ -168,6 +172,34 @@ export const usersModule = (sdk: typeof BaseSDK) => {
 
             const method = "post";
             const toPath = compile("users/api/ban/:id");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        unban(data: {
+        params: unban$params,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<unknown>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("users", "unban");
+
+            const method = "post";
+            const toPath = compile("users/api/unban/:id");
             const requestPayload = {
                 method,
                 url: toPath(sdk.resolvePathParams(data?.params)),
@@ -303,6 +335,7 @@ export const usersModule = (sdk: typeof BaseSDK) => {
     (methods.create as any).__scope = "users";
     (methods.update as any).__scope = "users";
     (methods.ban as any).__scope = "users";
+    (methods.unban as any).__scope = "users";
     (methods.addFcmToken as any).__scope = "users";
     (methods.getUserTenants as any).__scope = "users";
     (methods.count as any).__scope = "users";

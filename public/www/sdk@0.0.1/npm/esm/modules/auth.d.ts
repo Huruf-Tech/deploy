@@ -7,6 +7,7 @@ export type branding$return = {
     heroImage?: string | undefined;
     heroTitle?: string | undefined;
     homepageURL?: string | undefined;
+    dashboardURL?: string | undefined;
     termsURL?: string | undefined;
     privacyURL?: string | undefined;
     theme: {

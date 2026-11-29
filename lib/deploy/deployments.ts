@@ -40,6 +40,7 @@ import { registryModel } from "@/schemas/infrastructure/serverSpec.ts";
 import { onDeployFailed, onDeploySucceeded } from "@/lib/monitoring/alerts.ts";
 import type { TBuildRunPayload } from "@/schemas/protocol/agent.ts";
 import { keyring } from "@/lib/services.ts";
+import { attackMode } from "@/lib/security/attackMode.ts";
 
 /**
  * Deployments (PLAN §9.3, §10): queue → build → rollout → healthy or failed.
@@ -1166,6 +1167,10 @@ export async function deployOnPush(
       continue;
     }
     try {
+      // Paused while the platform is in attack mode (PLAN §31.1), and recorded.
+      if ((await attackMode()).on) {
+        throw new Error("Attack mode is on: push deploys are paused");
+      }
       await deploy({ tenant, project: project._id, trigger: "push", commit });
       started++;
     } catch (error) {

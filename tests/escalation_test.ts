@@ -58,7 +58,14 @@ Deno.test({
         });
         const res = await createAdmin();
         assertEquals(res.status, 403, JSON.stringify(res.json));
-        assertEquals(await users.countDocuments({ role: "admin", name: "x" }), 0);
+        assertEquals(
+          await users.countDocuments({ role: "admin", name: "x" }),
+          0,
+        );
+        // The refused record is reported (PLAN §31.2).
+        const reported = await mongodb.db().collection("securityEvents")
+          .findOne({ kind: "memberRoleRefused", user: member.user });
+        assertEquals(reported?.severity, "high");
       });
 
       await t.step("an operator still works", async () => {
@@ -68,6 +75,7 @@ Deno.test({
         await members.updateOne({ _id: memberId }, {
           $set: { role: "operator" },
         });
+        await member.stepUp();
         assertNotEquals(
           (await asMember("POST", "/streams/api/terminal/host", {})).status,
           403,
@@ -76,6 +84,9 @@ Deno.test({
       });
     } finally {
       await users.deleteMany({ name: "x", email: /^esc-admin-/ });
+      await mongodb.db().collection("securityEvents").deleteMany({
+        user: { $in: [owner.user, member.user] },
+      });
       await member.cleanup();
       await owner.cleanup();
     }

@@ -33,6 +33,8 @@ async function activeRules() {
   const rules = await alertRuleModel.find({
     tenant: PLATFORM_OWNER,
     "target.kind": "controlPlane",
+    // Security rules fire on events (PLAN §31.2), not on samples.
+    metric: { $ne: "security" },
     enabled: true,
   }, { limit: 50 }).toArray();
   cache = { at: Date.now(), rules };

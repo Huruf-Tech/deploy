@@ -179,6 +179,34 @@ export const oauthModule = (sdk: typeof BaseSDK) => {
             return res;
         }, data);
     },
+        userinfo(data?: {
+        params?: undefined,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<unknown>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("oauth", "userinfo");
+
+            const method = "all";
+            const toPath = compile("oauth/userinfo");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
         jwks(data?: {
         params?: undefined,
         query?: undefined,
@@ -213,6 +241,7 @@ export const oauthModule = (sdk: typeof BaseSDK) => {
     (methods.consent as any).__scope = "oauth";
     (methods.token as any).__scope = "oauth";
     (methods.revoke as any).__scope = "oauth";
+    (methods.userinfo as any).__scope = "oauth";
     (methods.jwks as any).__scope = "oauth";
 
     sdk["_moduleGroup"].set(methods, "OAuth");

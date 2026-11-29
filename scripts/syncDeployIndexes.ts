@@ -56,6 +56,10 @@ import {
   domainModel,
 } from "@/schemas/applications/domain.ts";
 import { networkModel } from "@/schemas/infrastructure/network.ts";
+import {
+  securityEventModel,
+  stepUpModel,
+} from "@/schemas/security/security.ts";
 import { bootstrapSessionModel } from "@/schemas/infrastructure/bootstrapSession.ts";
 import {
   streamChunkModel,
@@ -145,6 +149,18 @@ export const syncDeployIndexes = async () => {
   await migrateToMarket();
 
   await Promise.all([
+    // Security events stay a year; a shell notice looks up the last hour's (PLAN §31.2).
+    securityEventModel.createIndex({ at: 1 }, {
+      name: "ttl",
+      expireAfterSeconds: 365 * 86_400,
+    }),
+    securityEventModel.createIndex({ kind: 1, user: 1, server: 1, at: -1 }, {
+      name: "kind_user_server_at",
+    }),
+    stepUpModel.createIndex({ expiresAt: 1 }, {
+      name: "ttl",
+      expireAfterSeconds: 0,
+    }),
     controlPlaneSampleModel.createIndex({ at: 1 }, { name: "at" }),
     controlPlaneSampleModel.createIndex({ instance: 1, at: 1 }, {
       name: "instance_at",

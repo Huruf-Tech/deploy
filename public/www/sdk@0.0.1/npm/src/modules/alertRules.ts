@@ -12,7 +12,7 @@ export type list$return = {
         /** Every server (or project) when absent */
         ref?: string | undefined;
     };
-    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing";
+    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
     /** Percent for cpu/memory/disk (above fires); MiB of room (below fires); control plane: see METRICS_BY_TARGET */
     threshold: number;
     forSec: number;
@@ -32,7 +32,7 @@ export type create$body = {
         kind: "server" | "project" | "controlPlane";
         ref?: string | undefined;
     };
-    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing";
+    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
     /** Percent for cpu/memory/disk, MiB for room; a default when omitted */
     threshold?: number | undefined;
     forSec?: number | undefined;
@@ -55,7 +55,7 @@ export type update$body = {
         kind: "server" | "project" | "controlPlane";
         ref?: string | undefined;
     };
-    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing";
+    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
     /** Percent for cpu/memory/disk, MiB for room; a default when omitted */
     threshold?: number | undefined;
     forSec?: number | undefined;

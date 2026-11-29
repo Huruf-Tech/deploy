@@ -43,6 +43,7 @@ import {
   useSelection,
 } from "@/components/selection-bar"
 import { errorMessage } from "@/lib/utils"
+import { withStepUp } from "@/lib/step-up"
 import { VariableDialog, type TScope, type TVariable } from "./VariableDialog"
 import { ImportEnvDialog } from "./ImportEnvDialog"
 import { ago } from "@/lib/format"
@@ -65,10 +66,12 @@ function SecretValue({
     if (value !== undefined) return setValue(undefined)
     setBusy(true)
     try {
-      const revealed = await ThunderSDK.variables.reveal({
-        params: { id: variable._id },
-        body: scope,
-      })
+      const revealed = await withStepUp(() =>
+        ThunderSDK.variables.reveal({
+          params: { id: variable._id },
+          body: scope,
+        })
+      )
       setValue(revealed.value)
     } catch (e) {
       toast.error(errorMessage(e) ?? t("Could not reveal the value"))
@@ -183,9 +186,9 @@ export function VariableTable({
   const exportEnv = async () => {
     setExporting(true)
     try {
-      const { env, skipped } = await ThunderSDK.variables.exportEnv({
-        query: scope,
-      })
+      const { env, skipped } = await withStepUp(() =>
+        ThunderSDK.variables.exportEnv({ query: scope })
+      )
       const url = URL.createObjectURL(new Blob([env], { type: "text/plain" }))
       const a = document.createElement("a")
       a.href = url

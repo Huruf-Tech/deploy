@@ -32,7 +32,12 @@ import { queries } from "@/lib/queries"
 import { ago } from "@/lib/format"
 
 type TMetric =
-  "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing"
+  | "cpCpu"
+  | "cpMemory"
+  | "cpPollLatency"
+  | "cpErrorRate"
+  | "cpPollsMissing"
+  | "security"
 type TChannel = { type: "email" | "slack" | "webhook"; target: string }
 type TRule = {
   _id: string
@@ -64,6 +69,8 @@ const METRICS: Record<
     threshold: number
     minutes: number
     below?: boolean
+    /** Fires on each event, not on samples: no threshold (PLAN §31.2). */
+    event?: boolean
   }
 > = {
   cpCpu: {
@@ -96,6 +103,13 @@ const METRICS: Record<
     threshold: 50,
     minutes: 3,
     below: true,
+  },
+  security: {
+    label: "Security events",
+    unit: "",
+    threshold: 0,
+    minutes: 0,
+    event: true,
   },
 }
 
@@ -143,7 +157,7 @@ function RuleDialog({
       target: { kind: "controlPlane" as const },
       metric,
       threshold: Number(threshold),
-      forSec: Math.round(Number(minutes) * 60),
+      forSec: meta.event ? 0 : Math.round(Number(minutes) * 60),
       channels: channels.filter((c) => c.target.trim()),
       enabled: rule?.enabled ?? true,
     }
@@ -195,35 +209,43 @@ function RuleDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="cp-threshold">
-                {meta.below ? t("Fires below") : t("Fires above")} (
-                {t(meta.unit)})
-              </Label>
-              <Input
-                id="cp-threshold"
-                type="number"
-                min={0}
-                step="any"
-                required
-                value={threshold}
-                onChange={(e) => setThreshold(e.target.value)}
-              />
+          {meta.event ? (
+            <p className="text-[13px] text-muted-foreground">
+              {t(
+                "Sent at once for each one: root reached without being an admin, a new platform admin, an impersonation attempt, a member role that can't be granted, and attack mode turning on or off."
+              )}
+            </p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="cp-threshold">
+                  {meta.below ? t("Fires below") : t("Fires above")} (
+                  {t(meta.unit)})
+                </Label>
+                <Input
+                  id="cp-threshold"
+                  type="number"
+                  min={0}
+                  step="any"
+                  required
+                  value={threshold}
+                  onChange={(e) => setThreshold(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="cp-minutes">{t("For (minutes)")}</Label>
+                <Input
+                  id="cp-minutes"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  required
+                  value={minutes}
+                  onChange={(e) => setMinutes(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="cp-minutes">{t("For (minutes)")}</Label>
-              <Input
-                id="cp-minutes"
-                type="number"
-                min={1}
-                max={1440}
-                required
-                value={minutes}
-                onChange={(e) => setMinutes(e.target.value)}
-              />
-            </div>
-          </div>
+          )}
           <div className="flex flex-col gap-2">
             <Label htmlFor="cp-name">{t("Name")}</Label>
             <Input
@@ -381,6 +403,7 @@ export function ControlPlaneRules() {
       header: t("Condition"),
       cell: (rule) => {
         const meta = METRICS[rule.metric]
+        if (meta.event) return <span>{t("Every security event")}</span>
         return (
           <span className="tabular-nums">
             {t(meta.label)} {meta.below ? "<" : ">"} {rule.threshold}{" "}

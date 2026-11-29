@@ -35,10 +35,10 @@ export type get$return = {
         role: string;
         url: string;
         membershipExpiresAt?: Date | undefined;
+        _id: string;
         tenant: string;
         createdBy: string;
         createdAt: Date | undefined;
-        _id: string;
     }[];
 };
 export type update$params = {
@@ -220,7 +220,7 @@ export const tenantInvitesModule = (sdk: typeof BaseSDK) => {
 
     sdk["_moduleGroup"].set(methods, "IAM");
 
-    sdk["_moduleMetadata"].set(methods, {"crud":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"email":{"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"role":{"type":"string"},"url":{"type":"string","format":"uri"},"membershipExpiresAt":{"type":"string","format":"date-time"},"tenant":{"tsType":"string"},"createdBy":{"tsType":"string"},"createdAt":{"default":"2026-11-27T15:15:50.656Z","type":"string","format":"date-time"}},"required":["email","role","url","tenant","createdBy","createdAt"],"additionalProperties":false},"insertSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"email":{"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"role":{"type":"string"},"url":{"type":"string","format":"uri"},"membershipExpiresAt":{"type":"string","format":"date-time"}},"required":["email","role","url"]}}});
+    sdk["_moduleMetadata"].set(methods, {"crud":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"email":{"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"role":{"type":"string"},"url":{"type":"string","format":"uri"},"membershipExpiresAt":{"type":"string","format":"date-time"},"_id":{"tsType":"string"},"tenant":{"tsType":"string"},"createdBy":{"tsType":"string"},"createdAt":{"default":"2026-11-29T22:10:59.605Z","type":"string","format":"date-time"}},"required":["email","role","url","tenant","createdBy","createdAt"],"additionalProperties":false},"insertSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"email":{"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"role":{"type":"string"},"url":{"type":"string","format":"uri"},"membershipExpiresAt":{"type":"string","format":"date-time"}},"required":["email","role","url"]}}});
 
     return methods;
 };

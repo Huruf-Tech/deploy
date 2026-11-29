@@ -37,6 +37,7 @@ import { ingressModule } from "./modules/ingress.js";
 import { alertEventsModule } from "./modules/alertEvents.js";
 import { alertRulesModule } from "./modules/alertRules.js";
 import { controlPlaneModule } from "./modules/controlPlane.js";
+import { securityModule } from "./modules/security.js";
 import { wellKnownModule } from "./modules/.well-known.js";
 import { accessControlModule } from "./modules/accessControl.js";
 import { accessControlPoliciesModule } from "./modules/accessControlPolicies.js";
@@ -162,6 +163,7 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "alertEvents",
         "alertRules",
         "controlPlane",
+        "security",
         "wellKnown",
         "accessControl",
         "accessControlPolicies",
@@ -367,6 +369,12 @@ Object.defineProperty(ThunderSDK, "controlPlane", {
     configurable: true,
     writable: true,
     value: controlPlaneModule(_a)
+});
+Object.defineProperty(ThunderSDK, "security", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: securityModule(_a)
 });
 Object.defineProperty(ThunderSDK, "wellKnown", {
     enumerable: true,

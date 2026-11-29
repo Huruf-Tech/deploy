@@ -35,4 +35,5 @@ export const METRICS: Record<
     unit: "%",
     kinds: ["controlPlane"],
   },
+  security: { label: "Security events", kinds: ["controlPlane"] },
 }

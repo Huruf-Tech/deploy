@@ -268,6 +268,13 @@ export const queries = {
       ["payments", "config"],
       async ({ signal }) => await ThunderSDK.payments.config({ signal })
     ),
+  /** Attack mode (PLAN §31.1): every dashboard shows a banner while it's on. */
+  securityState: () =>
+    query(["security", "state"], async ({ signal }) =>
+      can("security", "state")
+        ? await ThunderSDK.security.state({ signal })
+        : null
+    ),
   paymentsSummary: () =>
     query(["payments", "summary"], async ({ signal }) =>
       can("payments", "summary")

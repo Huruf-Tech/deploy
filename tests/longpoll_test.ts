@@ -130,6 +130,7 @@ Deno.test({
           }
         })();
         try {
+          await session.stepUp();
           const opened = await session.call(
             "POST",
             "/streams/api/terminal/host",

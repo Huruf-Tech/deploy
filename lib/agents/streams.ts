@@ -277,6 +277,12 @@ const read = async (
   return closedSessions.get(key) ? { chunks, closed: true } : { chunks };
 };
 
+/** Attack mode (PLAN §31.1): every open session, shells and logs alike; agents stop them on their next poll. */
+export const closeAllStreams = (reason: string) =>
+  streamSessionModel.updateMany({ status: "open" }, {
+    $set: { status: "closed", closedReason: reason, expiresAt: closedExpiry() },
+  });
+
 export const closeStream = async (session: ObjectId, tenant: ObjectId) => {
   const doc = await streamSessionModel.findOneAndUpdate(
     { _id: session, tenant, status: "open" },

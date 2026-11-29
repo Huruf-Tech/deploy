@@ -56,6 +56,8 @@ export const syncDeployAccessControl = async () => {
     "networks",
     "alertRules",
     "alertEvents",
+    // Attack mode's state and 2FA confirmation; switching checks for the listed admins (PLAN §31).
+    "security",
   ]);
   // Older setups granted every stream handler through `deploy`.
   await ACManager.denyFromPolicy("deploy", ["streams"]);

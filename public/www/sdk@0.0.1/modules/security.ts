@@ -1,0 +1,140 @@
+import type { 
+    TRequestOptions,
+} from "../types.ts";
+import type { BaseSDK } from "../base.ts";
+
+import { compile } from "path-to-regexp";
+
+export type state$return = {
+    on: boolean;
+    since?: Date | undefined;
+    by?: string | undefined;
+    reason?: string | undefined;
+    /** This account is listed in ATTACK_MODE_ADMINS */
+    canControl: boolean;
+};
+export type setAttack$body = {
+    on: boolean;
+    reason?: string | undefined;
+};
+export type setAttack$return = {
+    on: boolean;
+    since?: Date | undefined;
+    by?: string | undefined;
+    reason?: string | undefined;
+    /** This account is listed in ATTACK_MODE_ADMINS */
+    canControl: boolean;
+};
+export type confirm$body = {
+    code: string;
+};
+export type confirm$return = {
+    until: Date;
+};
+
+export const securityModule = (sdk: typeof BaseSDK) => {
+    const type = {} as unknown as {
+        state$return: state$return,
+        setAttack$body: setAttack$body,
+        setAttack$return: setAttack$return,
+        confirm$body: confirm$body,
+        confirm$return: confirm$return,
+    };
+
+    const methods = {
+        type,
+        state(data?: {
+        params?: undefined,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<state$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("security", "state");
+
+            const method = "get";
+            const toPath = compile("security/api/state");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        setAttack(data: {
+        params?: undefined,
+        query?: undefined,
+        body: setAttack$body,
+    } & TRequestOptions<setAttack$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("security", "setAttack");
+
+            const method = "put";
+            const toPath = compile("security/api/attackMode");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        confirm(data: {
+        params?: undefined,
+        query?: undefined,
+        body: confirm$body,
+    } & TRequestOptions<confirm$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("security", "confirm");
+
+            const method = "post";
+            const toPath = compile("security/api/stepUp");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+    } as const;
+
+    (methods.state as any).__scope = "security";
+    (methods.setAttack as any).__scope = "security";
+    (methods.confirm as any).__scope = "security";
+
+    sdk["_moduleGroup"].set(methods, "Security");
+
+
+    return methods;
+};

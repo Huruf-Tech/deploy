@@ -132,6 +132,7 @@ A free-to-use SaaS that deploys and operates apps on **the user's own machines**
 | D49 | **Rentals on any machine (Phase 18, §28):** no pool machines. An admin adds machines like any customer and makes one available for rent by giving it a class; approving a request creates the customer's partition on the machine the admin picks. Rentals are isolated one by one, so the platform's own partitions and other tools share the machine. |
 | D50 | **A market of machines (Phase 19, §30, owner 2026-10-28):** any machine's owner can rent it out; customers pick it in a market. The rental system is reshaped, not built alongside: prices move from classes and server plans onto the machine (hourly), the class is measured (§29), the owner accepts requests, and a rental's money becomes the owner's earnings after each month minus the commission of their workspace plan, with a security per machine capped at its whole-machine monthly price. Earnings are kept apart: claimed into the wallet (one way) to spend, or paid out (Stripe Connect, later); the wallet is never withdrawable. |
 | D51 | **Direct servers (§27.6, owner 2026-11-26):** an exception to D48: a machine chosen at install ("Run apps directly on this machine") runs projects itself, without Sysbox, and acts like a partition (`provider.kind: "direct"`, a plan slot). It never hosts partitions; switching either way means reinstalling. For dedicated servers, where partitions only cost resources. |
+| D53 | **Attack mode, tripwires and fresh 2FA (Phase 21, §31, owner 2026-11-30):** after the 2026-11-28 report (§31). Attack mode freezes the control plane for everyone except the admins listed in `ATTACK_MODE_ADMINS`: running apps and agents keep working; changes, secrets and shells stop. It is easy to turn on (a listed admin, the CLI, or the root tripwire) and hard to turn off (a listed admin with a fresh 2FA code, or the CLI). Tripwires refuse and report what should never happen, instead of looking for unusual behaviour. Shells and secret reveals need a 2FA code from the last 10 minutes. Skipped for now: host shells off by default, a lock in the agent, an admin IP allow-list, shell recording; verified email is done in thunder-core. |
 | D52 | **The agent's timer (§10.1, owner 2026-11-27):** scheduled jobs run on each agent, from its desired state, never in the control plane (still no cron there, D34). One goroutine checks every job once a minute and at most two run at once; a failing, hanging or panicking job is reported, never fatal. A job is either a **built-in action** that needs the agent's internals (the restart, through the reconciler) or **`exec`**, a host command the control plane writes, so new jobs need no agent release. Users never type host commands. |
 | D46 | **Payments through Stripe, saved cards first (Phase 15, §25):** customers save a card on a Billing page (Stripe Elements; card data never touches us) and are charged later, off session, when a renewal or payment is short, and on demand through "Add funds". Money always lands in the thunder-core wallet first (`Wallet.ensureBalance` / `addBalance` / `settleTopup`), and every charge still goes through `BillingService`. USD only for now. Gateways sit behind one `PaymentGateway` interface, so more can join the same Billing page later. |
 | D42 | **Managed servers (optional, needs owner consent):** provision EC2 instances on the platform's AWS account and bill plan + metered usage from the wallet. The MVP only prepares the seams (§24). |
@@ -1603,6 +1604,42 @@ The owner's idea (2026-10-27/28): anyone with a spare machine installs the agent
   4. Ali shutting the machine down mid-month: Salha gets the downtime refund, Ali gets nothing for the month, the rest goes to Huruf, and the security goes to Salha (term broken).
   5. Workspace plans, the customer's own machines and existing billing behave as before (existing tests green).
 
+### Phase 21 — Attack mode, tripwires and fresh 2FA (planned, D53, §31)
+After the 2026-11-28 security report. One phase, reviewed as a whole; nothing starts before the owner says go.
+- **21a Attack mode** (§31.1): the switch, what it freezes, what it does when it turns on, the CLI, the dashboard banner and switch.
+- **21b Tripwires** (§31.2): the root check, alerts for new admins, impersonation attempts and roles that can't be granted, shell notices, `securityEvents`.
+- **21c Fresh 2FA** (§31.3) for shells and secret reveals.
+- **Status: built (pending review), the owner said go (2026-11-30).**
+  - **Control plane:**
+    - `hooks/security.ts` (after the guard): the root check, attack mode's freeze, fresh 2FA, and after the response the shell, impersonation, new-admin and refused-role tripwires.
+    - `lib/security/`: `attackMode.ts` (state, 5 s cache, on and off), `events.ts` (`securityEvents`, delivery), `stepUp.ts` (fresh 2FA), `tripwires.ts`.
+    - Routes `security` (`state`, `setAttack`, `confirm` for the 2FA code), CLI `deno task attack-mode on [reason] | off | status`.
+    - A new alert metric, `security`, for platform rules (Admin → Control plane): one notice per event. With no such rule, events are emailed to the listed admins.
+    - Push deploys are refused, and recorded, while it's on.
+    - Indexes: `securityEvents` (TTL one year; kind, user, server, time) and `stepUps` (TTL).
+  - **Tests:**
+    - `tests/security_test.ts`: a role that grants root without being admin is refused and freezes the platform; reads and agents go on while changes, exports, shells and sign-ups stop; push deploys are refused; turning it off needs a real TOTP code; shells need a fresh code and the owner gets one notice an hour; impersonation and a new platform admin are reported.
+    - `tests/escalation_test.ts` also checks the refused-role report.
+    - Tests that open shells or reveal values confirm 2FA first (`stepUp` in `tests/_session.ts`).
+  - **Decisions made while building (owner to confirm):**
+    - **`ATTACK_MODE_ADMINS` is read from the process environment only**, never from the database `envs` that `*` can edit, so an attacker with `*` can't add themselves.
+    - **Push deploys are refused, but the listed admins can still deploy** from the dashboard; refusing inside `deploy()` would block them too.
+    - **better-auth limits 2FA attempts only while signing in,** so the 2FA confirmation has its own limit: 5 tries per session per 15 minutes.
+    - **OAuth tokens count as programs that can't confirm 2FA:** they can't open shells or reveal values. API keys aren't asked (attack mode stops them).
+    - **Shell notices are emailed to the workspace owner** directly (on by default, no alert rule needed).
+  - **Dashboard:**
+    - A red banner on every page while attack mode is on, with Turn off for the listed admins.
+    - "Turn on attack mode…" in their account menu, with a reason.
+    - The 2FA prompt before shells, reveals and exports, with a link to turn 2FA on when it's off.
+    - "Security events" in Admin → Control plane rules.
+    - Built and type-checked; not yet clicked through in a browser (light, dark, phone, Arabic).
+  - **Open:** existing tokens can still join machines while it's on (minting new ones is refused); the step-up is TOTP only (no passkeys or backup codes).
+- **Done when:**
+  1. The report's chain, replayed with the old cascade, is refused at the root check. Attack mode turns on and the platform alert arrives.
+  2. With attack mode on: apps keep running and agents keep polling; push deploys are refused and recorded; reveals, exports, logs and shells are refused; everyone except the listed admins is signed out; turning it off needs a fresh 2FA code.
+  3. Opening a host shell without a fresh code is refused. With a code it opens, and the workspace owner gets a notice.
+  4. Existing tests pass. With attack mode off, the cost per request is one cached read.
+
 ### Phase 14 — Backlog (after MVP)
 - Ability to upgrade already installed agent along with its deps — **done (pending review):**
   - Agents report the SHA-256 of their binary. The control plane compares it with the `SHA256SUMS` the installer uses (`AGENT_DOWNLOAD_BASE`; optional `AGENT_CHECKSUMS_BASE` when the control plane reaches that host under another address), cached 5 minutes.
@@ -1644,6 +1681,7 @@ The owner's idea (2026-10-27/28): anyone with a spare machine installs the agent
   - rate limits on registration, SSH bootstrap, deploys and external API reads
   - over-limit slow-poll enforcement (§22.5)
 - Every in-memory cache is bounded (§20.4).
+- **Attack mode, tripwires and fresh 2FA** for shells and secret reveals (§31, Phase 21).
 
 ---
 
@@ -2674,3 +2712,75 @@ For testing renewals and the money (owner, 2026-10-29): Admin → Rentals → a 
 
 ### 30.11 Laws to check before launch (a lawyer's review)
 Money transmission and identity checks once payouts exist; tax reporting for marketplaces (EU DAC7, US 1099-K, UK) and VAT on the commission; data protection (owners are sub-processors; the region is shown); notice and takedown; sanctions screening; consumer refunds (the EU waiver in §30.5).
+
+---
+
+## 31. Attack mode, tripwires and fresh 2FA (D53, Phase 21)
+
+**Why.** On 2026-11-28 a researcher got from a new sign-up to a root shell on a customer's servers:
+- A workspace owner set member roles to `admin`.
+- The RBAC cascade turned that into `root ["*"]`.
+- `*` created a platform admin, and the admin impersonated a customer.
+- That customer was an operator in Huruf Tech's workspace, which comes with a host shell.
+
+thunder-core is patched (member roles are checked, the cascade refuses roles that can't be granted, impersonation is off unless the `impersonate` capability is set), and `tests/escalation_test.ts` replays the chain. This section is for the next bug nobody has found yet: stop it before it does damage, and tell us at once.
+
+### 31.1 Attack mode
+- **Who controls it:** `ATTACK_MODE_ADMINS` lists user ids. Its state is one database record (`securityState`, `_id: "attackMode"`: on, since, by, reason), cached 5 seconds per instance, so every instance follows within seconds without a redeploy.
+- **Turning it on:**
+  - a listed admin in the dashboard;
+  - `deno task attack-mode on --reason "…"`;
+  - the root tripwire (§31.2).
+- **Turning it off:**
+  - a listed admin with a cookie session (no API key, OAuth token or impersonated session) and a 2FA code from the last 10 minutes;
+  - or the CLI.
+- **While it's on, everyone else gets `423 Locked`, apart from:**
+  - agents;
+  - ingress and certificates;
+  - payment webhooks;
+  - signing in, out and 2FA (not sign-up);
+  - reads (`GET`), except those that reveal secrets.
+- **Still refused while on, even though they're reads:**
+  - `variables.reveal`, `export` and `resolve`;
+  - every stream: shells, exec, logs (logs often contain secrets), builds, and their `read` and `input`.
+- **Push deploys** are refused and recorded through `refusedPush`.
+- **The listed admins can still do everything.** Shells and reveals still need fresh 2FA (§31.3).
+- **When it turns on:**
+  - every open stream session is closed;
+  - every session except the listed admins' is deleted, which signs everyone out, an attacker included;
+  - the dashboard shows a banner;
+  - a platform alert is sent;
+  - a security event records who turned it on and why.
+- **Cost:** while it's off, one cached read per request (§20).
+
+### 31.2 Tripwires
+These look for things that should never happen, not for unusual behaviour, so every alert deserves to be read.
+- **The root check** (a hook after the guard):
+  - **Fires when:** a request's resolved policies include `root` but the user isn't a platform admin.
+  - **Does:** refuses the request, records a critical event and turns attack mode on.
+  - It doesn't matter how root was reached (the cascade, an API key or an OAuth scope).
+- **Alerts:**
+  - a user becoming a platform admin (`users.create` and `update`, better-auth's `create-user` and `set-role`);
+  - an impersonation attempt (the gate refuses it);
+  - a member role the cascade refused (a record was tampered with).
+- **Shells:**
+  - Every container terminal, host terminal or exec records an event.
+  - The owner of the server's workspace gets a notice through the workspace's alert channels, at most one per user and server per hour.
+- **Events:**
+  - **`securityEvents`:** kind, severity, user, `impersonatedBy`, tenant, server, IP, user agent, time. Kept for a year.
+  - **Delivery:** platform events go out through the platform's alert rules and channels (`PLATFORM_OWNER`, `openEvent`).
+
+### 31.3 Fresh 2FA
+- **Needs a 2FA code from the last 10 minutes:** opening a container or host terminal or an exec, and `variables.reveal` and `export`.
+- **How the code is recorded:** against the session, by a step-up route that checks the code with better-auth.
+- **The dashboard** asks for the code when the response says `STEP_UP_REQUIRED`.
+- **Accounts without 2FA** are asked to turn it on first.
+- **API keys** (`variableApi`, `domainApi`) aren't asked: they're programs. Attack mode stops them instead.
+- **An impersonated session or a stolen cookie** can't produce the code, which is the point.
+
+### 31.4 Skipped for now (owner, 2026-11-30)
+- host shells off by default for each server;
+- a lock in the agent that the control plane can't override;
+- an admin IP allow-list;
+- shell recording;
+- verified email before workspaces and invites (done in thunder-core).

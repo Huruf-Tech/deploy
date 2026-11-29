@@ -7,6 +7,7 @@ import {
   IconCheck,
   IconLayoutSidebar,
   IconLogout,
+  IconShieldExclamation,
   IconMoon,
   IconSearch,
   IconSelector,
@@ -25,6 +26,9 @@ import { NotificationPopover } from "@/core/pages/notifications/notification-pop
 import { features } from "@/core/lib/features"
 import { useLogout } from "@/core/protected"
 import { CardBanner } from "./card-banner"
+import { AttackModeBanner, AttackModeDialog } from "./attack-mode"
+import { useAttackMode } from "@/hooks/use-attack-mode"
+import { StepUpDialog } from "@/components/step-up"
 import {
   getAuthUrl,
   getInitials,
@@ -178,7 +182,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </header>
           )}
         </HeaderActionsProvider>
+        <AttackModeBanner />
         <CardBanner />
+        <StepUpDialog />
         {/* SidebarInset is the page's <main>. */}
         <div
           id="main"
@@ -247,7 +253,7 @@ function ConsoleSidebar({
             src={logo || (resolvedTheme === "dark" ? LogoDark : LogoLight)}
             alt={appName}
             // By height, so a wordmark keeps its size; collapsed, it fits the rail.
-            className="h-8 w-auto max-w-44 shrink-0 object-contain object-start group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:max-h-8 group-data-[collapsible=icon]:max-w-8"
+            className="object-start h-8 w-auto max-w-44 shrink-0 object-contain group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:max-h-8 group-data-[collapsible=icon]:max-w-8"
           />
         </Link>
       </SidebarHeader>
@@ -337,9 +343,16 @@ function UserMenu() {
   const logout = useLogout()
   const me = useMe()
   const rtl = i18n.language === "ar"
+  const { state: attackMode } = useAttackMode()
+  const canTurnOnAttackMode = !!attackMode?.canControl && !attackMode.on
+  const [attackModeOpen, setAttackModeOpen] = React.useState(false)
 
   return (
     <SidebarMenu>
+      <AttackModeDialog
+        open={attackModeOpen}
+        onOpenChange={setAttackModeOpen}
+      />
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -416,6 +429,17 @@ function UserMenu() {
                 </DropdownMenuPortal>
               </DropdownMenuSub>
             </DropdownMenuGroup>
+            {canTurnOnAttackMode && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setAttackModeOpen(true)}
+                >
+                  <IconShieldExclamation /> {t("Turn on attack mode…")}
+                </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={logout}>
               <IconLogout /> {t("Logout")}

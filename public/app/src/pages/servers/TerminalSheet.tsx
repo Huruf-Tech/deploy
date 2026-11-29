@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { useStream, type TStreamChunk } from "@/hooks/use-stream"
+import { withStepUp } from "@/lib/step-up"
 
 const SEND_EVERY_MS = 50
 // Echo latency is dominated by this read and the agent's terminal poll (150 ms).
@@ -118,9 +119,12 @@ function TerminalSession({
 
   const open = React.useCallback(async () => {
     const body = { server, ...size.current }
-    const { session: id } = container
-      ? await ThunderSDK.streams.openTerminal({ body: { ...body, container } })
-      : await ThunderSDK.streams.openHostTerminal({ body })
+    // Shells need a fresh 2FA code (PLAN §31.3).
+    const { session: id } = await withStepUp(() =>
+      container
+        ? ThunderSDK.streams.openTerminal({ body: { ...body, container } })
+        : ThunderSDK.streams.openHostTerminal({ body })
+    )
     session.current = id
     return id
   }, [server, container])

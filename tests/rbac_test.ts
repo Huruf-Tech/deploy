@@ -52,6 +52,7 @@ Deno.test({
       });
 
       await t.step("an operator can open shells", async () => {
+        await operator.stepUp();
         for (const path of shells) {
           assertNotEquals(
             (await asOperator("POST", path, {})).status,
@@ -103,6 +104,8 @@ Deno.test({
             value: "-----BEGIN-----",
             kind: "file",
           });
+          await owner.stepUp();
+          await deployer.stepUp();
           const { status, json } = await owner.call(
             "GET",
             "/variables/api/export?scope=tenant",

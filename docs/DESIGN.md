@@ -216,6 +216,17 @@ Project groups are **folders on the Projects page**, not a nav item: folder card
 
 **Reach it, by server** (`pages/projects/ServerAddresses.tsx`): with several servers, the facts list keeps the project-wide addresses (internal name, domains) and a "By server" list follows: each server's name, then its own `.srv.internal` name (full, wrapping at its dots, with copy), its public-port URL and its autoscaled replicas. No repeated "Public port" or per-server labels, and the part of a name that differs is never cut off. One server: the plain facts list as before.
 
+## 9e. Security (PLAN §31)
+
+- **Attack mode:**
+  - **Banner** (`layouts/console/attack-mode.tsx`): a `role="alert"` line on every page, `bg-destructive-soft`, above the card banner. It reads "Attack mode is on." with what is paused and the reason. The admins listed in `ATTACK_MODE_ADMINS` get Turn off, which asks for a 2FA code.
+  - **Turning it on:** they turn it on from the account menu ("Turn on attack mode…", a `ConfirmDialog` with a reason).
+  - **State** comes from `useAttackMode` (`hooks/use-attack-mode.ts`), refreshed every minute.
+- **Fresh 2FA** (`lib/step-up.ts` + `components/step-up.tsx`, the dialog mounted once in the shell):
+  - Wrap a request that opens a shell or reveals a secret in `withStepUp(() => …)`. On `STEP_UP_REQUIRED` it asks for the authenticator code once, then runs the request again.
+  - Without 2FA on, the dialog links to the account's Security tab instead.
+  - New shell or secret actions use `withStepUp`; never ask for the code on the page itself.
+
 ## 9c. Private network
 
 "Who reaches whom" is a React Flow graph (`src/pages/network/ReachGraph.tsx`, lazy): servers on a circle, one edge per pair (green both ways, red dashed one way, red no link, grey dotted not in the mesh), the registry host starred. The old matrix stays in the DOM, visually hidden, for screen readers.

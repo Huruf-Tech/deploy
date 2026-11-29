@@ -8,7 +8,7 @@ export type createRuleHandler$body = {
     target: {
         kind: "controlPlane";
     };
-    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing";
+    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
     /** Percent for cpu/memory/disk, MiB for room; a default when omitted */
     threshold?: number | undefined;
     forSec?: number | undefined;
@@ -30,7 +30,7 @@ export type updateRuleHandler$body = {
     target: {
         kind: "controlPlane";
     };
-    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing";
+    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
     /** Percent for cpu/memory/disk, MiB for room; a default when omitted */
     threshold?: number | undefined;
     forSec?: number | undefined;
