@@ -57,6 +57,7 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PageHeader } from "@/components/console/page-header"
 import { Panel } from "@/components/console/panel"
+import { TemplateVersion } from "./TemplateVersion"
 import { Stat, StatStrip } from "@/components/console/stat"
 import { KeyValue } from "@/components/console/key-value"
 import { DataTable, type TColumn } from "@/components/console/data-table"
@@ -1031,6 +1032,10 @@ function Settings({
           </Button>
         </div>
       </form>
+
+      {project.template && (
+        <TemplateVersion project={project} onSaved={onSaved} />
+      )}
 
       {project.deployKeyPublic && (
         <Panel

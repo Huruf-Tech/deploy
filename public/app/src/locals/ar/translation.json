@@ -2176,5 +2176,11 @@
   "Turn on attack mode…": "تشغيل وضع الهجوم…",
   "Security events": "أحداث الأمان",
   "Sent at once for each one: root reached without being an admin, a new platform admin, an impersonation attempt, a member role that can't be granted, and attack mode turning on or off.": "يُرسَل فورًا لكل حدث: الوصول إلى صلاحية الجذر دون أن يكون الحساب مسؤولًا، أو مسؤول منصة جديد، أو محاولة انتحال هوية، أو دور عضو لا يمكن منحه، أو تشغيل وضع الهجوم أو إيقافه.",
-  "Every security event": "كل حدث أمني"
+  "Every security event": "كل حدث أمني",
+  "Template": "القالب",
+  "Now on version {{n}}. Deploy to apply it.": "الإصدار {{n}} الآن. انشر لتطبيقه.",
+  "Could not update the template": "تعذّر تحديث القالب",
+  "Built from {{name}} version {{n}}; version {{latest}} is out.": "مبني من {{name}} الإصدار {{n}}؛ صدر الإصدار {{latest}}.",
+  "Built from {{name}} version {{n}}, the latest.": "مبني من {{name}} الإصدار {{n}}، وهو الأحدث.",
+  "Update to version {{n}}": "التحديث إلى الإصدار {{n}}"
 }

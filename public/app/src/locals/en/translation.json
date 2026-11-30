@@ -2176,5 +2176,11 @@
   "Turn on attack mode…": "Turn on attack mode…",
   "Security events": "Security events",
   "Sent at once for each one: root reached without being an admin, a new platform admin, an impersonation attempt, a member role that can't be granted, and attack mode turning on or off.": "Sent at once for each one: root reached without being an admin, a new platform admin, an impersonation attempt, a member role that can't be granted, and attack mode turning on or off.",
-  "Every security event": "Every security event"
+  "Every security event": "Every security event",
+  "Template": "Template",
+  "Now on version {{n}}. Deploy to apply it.": "Now on version {{n}}. Deploy to apply it.",
+  "Could not update the template": "Could not update the template",
+  "Built from {{name}} version {{n}}; version {{latest}} is out.": "Built from {{name}} version {{n}}; version {{latest}} is out.",
+  "Built from {{name}} version {{n}}, the latest.": "Built from {{name}} version {{n}}, the latest.",
+  "Update to version {{n}}": "Update to version {{n}}"
 }
