@@ -108,6 +108,7 @@ BETTER_AUTH_TRUST_DEVICE_DAYS=30                    # 2FA trust-device window (d
 BETTER_AUTH_MAX_MULTI_SESSIONS=5                    # Max sessions when multiSession enabled (default 5)
 BETTER_AUTH_SAME_SITE=Lax                           # Overrides the session cookie SameSite attribute
 BETTER_AUTH_RATE_LIMIT=true                         # Brute-force rate limiting; ON unless set to "false"
+BETTER_AUTH_BLOCKED_EMAIL_DOMAINS=mailinator.com    # Comma list; extends the built-in disposable-email blocklist (subdomains included)
 BETTER_AUTH_TRUSTED_PROXIES=10.0.0.0/8              # Proxy IP/CIDRs so x-forwarded-for resolves the real client IP (required behind a load balancer for per-IP limits)
 GITHUB_CLIENT_ID=...                                # Required only if "github" capability is on
 GITHUB_CLIENT_SECRET=...

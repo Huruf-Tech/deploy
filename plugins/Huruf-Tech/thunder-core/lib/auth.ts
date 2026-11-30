@@ -10,6 +10,7 @@ import { admin, magicLink, multiSession, twoFactor } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { Mailer } from "./mailer.ts";
 import { createHash, SupportedHashAlg } from "@/core/utils/hash.ts";
+import { isDisposableEmail } from "./emailPolicy.ts";
 
 export const capabilities = await Env.list("BETTER_AUTH_CAPABILITIES");
 export const betterAuthConfig = {
@@ -61,6 +62,15 @@ export const betterAuthConfig = {
           if (!capabilities.includes("signup")) {
             throw new APIError("BAD_REQUEST", {
               message: "Signup is disabled",
+            });
+          }
+
+          // Temporary/disposable providers pass email verification (they can
+          // receive the link), so this is the only place to turn them away.
+          if (isDisposableEmail(user.email)) {
+            throw new APIError("BAD_REQUEST", {
+              message:
+                "Temporary or disposable email addresses are not allowed",
             });
           }
 
