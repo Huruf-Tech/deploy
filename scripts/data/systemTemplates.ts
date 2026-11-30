@@ -103,8 +103,10 @@ CMD ["deno", "serve", "-A", "--port={{inputs.port}}", "serve.ts"]
 FROM node:{{inputs.nodeVersion}}-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,id={{build.cacheKey}}-npm,target=/root/.npm npm ci
+# Install scripts wait for the whole project: some read its files (fumadocs-mdx, prisma generate, nuxt prepare).
+RUN --mount=type=cache,id={{build.cacheKey}}-npm,target=/root/.npm npm ci --ignore-scripts
 COPY . .
+RUN npm rebuild && npm run --if-present postinstall
 RUN --mount=type=secret,id=huruf-env . /run/secrets/huruf-env && {{inputs.buildCommand}}
 
 FROM caddy:2-alpine
@@ -138,8 +140,10 @@ FROM node:{{inputs.nodeVersion}}-alpine AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,id={{build.cacheKey}}-npm,target=/root/.npm npm ci
+# Install scripts wait for the whole project: some read its files (fumadocs-mdx, prisma generate, nuxt prepare).
+RUN --mount=type=cache,id={{build.cacheKey}}-npm,target=/root/.npm npm ci --ignore-scripts
 COPY . .
+RUN npm rebuild && npm run --if-present postinstall
 RUN --mount=type=secret,id=huruf-env . /run/secrets/huruf-env && npm run build && npm prune --omit=dev
 
 FROM node:{{inputs.nodeVersion}}-alpine
@@ -184,8 +188,10 @@ CMD ["npm", "start"]
 FROM node:{{inputs.nodeVersion}}-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,id={{build.cacheKey}}-npm,target=/root/.npm npm ci
+# Install scripts wait for the whole project: some read its files (fumadocs-mdx, prisma generate, nuxt prepare).
+RUN --mount=type=cache,id={{build.cacheKey}}-npm,target=/root/.npm npm ci --ignore-scripts
 COPY . .
+RUN npm rebuild && npm run --if-present postinstall
 {{#if inputs.buildCommand}}
 RUN --mount=type=secret,id=huruf-env . /run/secrets/huruf-env && {{inputs.buildCommand}}
 {{/if}}
