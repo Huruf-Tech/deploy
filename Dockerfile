@@ -10,4 +10,7 @@ COPY . .
 
 ENV ENV_TYPE=production
 EXPOSE 8000
-CMD ["deno", "serve", "-A", "--port=8000", "serve.ts"]
+# One worker per CPU on the same port (DENO_JOBS overrides the count). State
+# lives in MongoDB and long polls wake through change streams, so workers are
+# like separate instances.
+CMD ["deno", "serve", "--parallel", "-A", "--port=8000", "serve.ts"]

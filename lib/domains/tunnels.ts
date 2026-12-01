@@ -114,9 +114,13 @@ export const tunnelCert = cache(async (): Promise<string> => {
   }
 }, 60_000);
 
+/** Atomic: frps never reads half a file, and workers writing at once don't mix. */
 const writeIfChanged = async (path: string, text: string, mode = 0o644) => {
   const current = await Deno.readTextFile(path).catch(() => undefined);
-  if (current !== text) await Deno.writeTextFile(path, text, { mode });
+  if (current === text) return;
+  const tmp = `${path}.${crypto.randomUUID()}.tmp`;
+  await Deno.writeTextFile(tmp, text, { mode });
+  await Deno.rename(tmp, path);
 };
 
 /**

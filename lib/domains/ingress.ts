@@ -371,7 +371,8 @@ async function sync() {
   }
 
   await Deno.mkdir(dir, { recursive: true });
-  const tmp = join(dir, ".certificates.yml.tmp");
+  // A name of its own: workers (`deno serve --parallel`) may write at once.
+  const tmp = join(dir, `.certificates.yml.${crypto.randomUUID()}.tmp`);
   await Deno.writeTextFile(tmp, stringify({ tls: { certificates } }), {
     mode: 0o600,
   });
