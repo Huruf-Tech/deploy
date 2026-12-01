@@ -2182,5 +2182,6 @@
   "Could not update the template": "تعذّر تحديث القالب",
   "Built from {{name}} version {{n}}; version {{latest}} is out.": "مبني من {{name}} الإصدار {{n}}؛ صدر الإصدار {{latest}}.",
   "Built from {{name}} version {{n}}, the latest.": "مبني من {{name}} الإصدار {{n}}، وهو الأحدث.",
-  "Update to version {{n}}": "التحديث إلى الإصدار {{n}}"
+  "Update to version {{n}}": "التحديث إلى الإصدار {{n}}",
+  "These servers' agents are too old to run scheduled restarts, so nothing restarts there. Open each one and choose Update agent:": "وكلاء هذه الخوادم أقدم من أن يشغّلوا إعادة التشغيل المجدولة، لذا لا يُعاد تشغيل شيء عليها. افتح كل خادم واختر تحديث الوكيل:"
 }

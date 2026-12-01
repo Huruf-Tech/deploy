@@ -42,6 +42,7 @@ import {
 } from "@/schemas/applications/deployment.ts";
 import { serverModel } from "@/schemas/infrastructure/server.ts";
 import { projectReach } from "@/lib/domains/reach.ts";
+import { runsSchedules } from "@/lib/deploy/specs.ts";
 
 /** Projects and their deployments (PLAN §9.3, §10, §15.6). */
 export default new Router("/api", function projects(router) {
@@ -234,6 +235,9 @@ export default new Router("/api", function projects(router) {
         dnsName: z.string().optional().describe(
           "<project>.<dnsName>.srv.internal reaches this server's replicas",
         ),
+        runsSchedules: z.boolean().describe(
+          "Its agent runs scheduled restarts (0.1.22 or later)",
+        ),
       })),
       placedOn: z.array(z.string()),
       replicasPerServer: z.number(),
@@ -298,7 +302,14 @@ export default new Router("/api", function projects(router) {
           : null;
         const serverDocs = await serverModel.find(
           { _id: { $in: [...project.servers, ...project.placedOn] } },
-          { projection: { name: 1, dnsName: 1, "inventory.publicIp": 1 } },
+          {
+            projection: {
+              name: 1,
+              dnsName: 1,
+              "inventory.publicIp": 1,
+              "inventory.agentVersion": 1,
+            },
+          },
         ).toArray();
         const serverNames = new Map(
           serverDocs.map((s) => [s._id.toHexString(), s.name]),
@@ -344,6 +355,7 @@ export default new Router("/api", function projects(router) {
             return {
               _id: s,
               name: doc?.name ?? "Removed server",
+              runsSchedules: runsSchedules(doc?.inventory.agentVersion),
               ...(doc?.dnsName ? { dnsName: doc.dnsName } : {}),
               ...(doc?.inventory.publicIp
                 ? { publicIp: doc.inventory.publicIp }

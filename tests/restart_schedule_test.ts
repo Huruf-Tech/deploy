@@ -5,6 +5,7 @@ import { mongodb } from "@/database.ts";
 import { isCron, isTimeZone } from "@/schemas/applications/schedule.ts";
 import { createState, SimAgent } from "@/tools/agent-sim/agent.ts";
 import { joinAsPartition } from "./_partition.ts";
+import { runsSchedules } from "@/lib/deploy/specs.ts";
 import { testSession } from "./_session.ts";
 
 // Scheduled restarts (PLAN §10.1): the project's schedule reaches the agents
@@ -176,4 +177,24 @@ Deno.test({
       await session.cleanup();
     }
   },
+});
+
+// Agents before 0.1.22 ignore `schedules`: the dashboard warns about them.
+Deno.test("schedules: which agents run them", () => {
+  for (
+    const v of [
+      "0.1.22",
+      "v0.1.22",
+      "0.1.30",
+      "0.2.0",
+      "1.0.0",
+      "dev",
+      undefined,
+    ]
+  ) {
+    assert(runsSchedules(v), String(v));
+  }
+  for (const v of ["0.1.21", "v0.1.9", "0.0.99"]) {
+    assertFalse(runsSchedules(v), v);
+  }
 });

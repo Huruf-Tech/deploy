@@ -2182,5 +2182,6 @@
   "Could not update the template": "Could not update the template",
   "Built from {{name}} version {{n}}; version {{latest}} is out.": "Built from {{name}} version {{n}}; version {{latest}} is out.",
   "Built from {{name}} version {{n}}, the latest.": "Built from {{name}} version {{n}}, the latest.",
-  "Update to version {{n}}": "Update to version {{n}}"
+  "Update to version {{n}}": "Update to version {{n}}",
+  "These servers' agents are too old to run scheduled restarts, so nothing restarts there. Open each one and choose Update agent:": "These servers' agents are too old to run scheduled restarts, so nothing restarts there. Open each one and choose Update agent:"
 }

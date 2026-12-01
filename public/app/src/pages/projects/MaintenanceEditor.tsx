@@ -1,5 +1,9 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router"
+import { IconAlertTriangle } from "@tabler/icons-react"
+
+import { getLocalPath } from "@/core/lib/utils"
 
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -93,7 +97,8 @@ export function MaintenanceEditor({
 }: {
   value: TRestartSchedule | null
   onChange: (value: TRestartSchedule | null) => void
-  servers: { _id: string; name: string }[]
+  /** `runsSchedules` false: the server's agent is too old to run them. */
+  servers: { _id: string; name: string; runsSchedules?: boolean }[]
   results?: TRestartResult[]
 }) {
   const { t, i18n } = useTranslation()
@@ -113,6 +118,10 @@ export function MaintenanceEditor({
     : servers.map((s) => s._id)
   const nameOf = (id: string) =>
     servers.find((s) => s._id === id)?.name ?? t("Removed server")
+  // Agents before 0.1.22 ignore the schedule without a word: say so.
+  const outdated = value
+    ? servers.filter((s) => chosen.includes(s._id) && s.runsSchedules === false)
+    : []
 
   return (
     <Panel
@@ -139,6 +148,31 @@ export function MaintenanceEditor({
           "Restart on a schedule, e.g. every night for an app that slowly leaks memory. Each server's agent recreates the containers one replica at a time, each healthy before the next, from the same image and variables: nothing is built. Skipped while a deploy runs. Needs the latest agent on each server."
         )}
       </FieldDescription>
+
+      {outdated.length > 0 && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2 text-[13px] text-warning-foreground"
+        >
+          <IconAlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <p className="min-w-0">
+            {t(
+              "These servers' agents are too old to run scheduled restarts, so nothing restarts there. Open each one and choose Update agent:"
+            )}{" "}
+            {outdated.map((s, i) => (
+              <React.Fragment key={s._id}>
+                {i > 0 && ", "}
+                <Link
+                  to={getLocalPath(`infrastructure/servers/${s._id}`)}
+                  className="font-medium underline underline-offset-4"
+                >
+                  {s.name}
+                </Link>
+              </React.Fragment>
+            ))}
+          </p>
+        </div>
+      )}
 
       {value && (
         <>

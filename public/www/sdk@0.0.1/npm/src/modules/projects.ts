@@ -213,6 +213,8 @@ export type get$return = {
         publicIp?: string | undefined;
         /** <project>.<dnsName>.srv.internal reaches this server's replicas */
         dnsName?: string | undefined;
+        /** Its agent runs scheduled restarts (0.1.22 or later) */
+        runsSchedules: boolean;
     }[];
     placedOn: string[];
     replicasPerServer: number;

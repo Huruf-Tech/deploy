@@ -102,6 +102,17 @@ function entriesFor(
   }
 }
 
+/** The first agent release with the timer (PLAN §10.1); older ones ignore `schedules`. */
+const SCHEDULES_SINCE = [0, 1, 22];
+
+/** Whether an agent of this version runs scheduled jobs; builds without a release number (dev) do. */
+export function runsSchedules(agentVersion?: string) {
+  const parts = agentVersion?.replace(/^v/, "").split(".").map(Number);
+  if (!parts || parts.length !== 3 || parts.some(Number.isNaN)) return true;
+  const i = parts.findIndex((n, i) => n !== SCHEDULES_SINCE[i]);
+  return i === -1 || parts[i] > SCHEDULES_SINCE[i];
+}
+
 /** A scheduled restart's job id; its results name the project by it. */
 export const restartJobId = (project: ObjectId, workload: string) =>
   `restart:${project}:${workload}`;

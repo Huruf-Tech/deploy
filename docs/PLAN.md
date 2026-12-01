@@ -607,6 +607,7 @@ The **control plane orchestrates rollouts across servers**. There is no backgrou
 
 ### 10.1 Scheduled jobs: the agent's timer (D52)
 
+- **Agents:** released in `agent-v0.1.22` (2026-12-01). Older agents ignore `schedules` without an error, so the project's server list says whether each runs them (`runsSchedules`, `runsSchedules()` in `lib/deploy/specs.ts`) and the Maintenance panel warns about the ones that don't.
 - **Where:** each agent runs the jobs in its desired state (`schedules`: id, cron, time zone, one action), with its own timer (`agent/internal/cron`). Nothing runs in the control plane, and a job still runs while the control plane is down. The field is sent only to servers that have jobs, so other specs don't change.
 - **Timer:** 5-field cron (`*`, values, ranges, steps, lists, `@daily`-style macros; both day fields set means either matches) in an IANA zone (time zone data embedded in the binary). One goroutine wakes each minute; minutes missed while the host slept or the clock jumped ahead fire within 30 minutes, and a wall-clock minute that repeats (DST) fires once. An agent that isn't running at that minute skips it. At most **2 jobs run at once**; a job still running when it's due again is skipped; a job runs for at most an hour. A bad expression or zone leaves only that job out. Panics are recovered and reported as failures. The control plane validates expressions and zones first (`schemas/applications/schedule.ts`, same syntax).
 - **Actions:**
