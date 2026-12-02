@@ -2183,5 +2183,14 @@
   "Built from {{name}} version {{n}}; version {{latest}} is out.": "Built from {{name}} version {{n}}; version {{latest}} is out.",
   "Built from {{name}} version {{n}}, the latest.": "Built from {{name}} version {{n}}, the latest.",
   "Update to version {{n}}": "Update to version {{n}}",
-  "These servers' agents are too old to run scheduled restarts, so nothing restarts there. Open each one and choose Update agent:": "These servers' agents are too old to run scheduled restarts, so nothing restarts there. Open each one and choose Update agent:"
+  "These servers' agents are too old to run scheduled restarts, so nothing restarts there. Open each one and choose Update agent:": "These servers' agents are too old to run scheduled restarts, so nothing restarts there. Open each one and choose Update agent:",
+  "Start": "Start",
+  "Stop project…": "Stop project…",
+  "Stop project": "Stop project",
+  "Stop this project?": "Stop this project?",
+  "Its containers stop on every server and its domains stop answering. Settings, variables, releases, volumes and domains are kept, and it takes no deploys until you start it again.": "Its containers stop on every server and its domains stop answering. Settings, variables, releases, volumes and domains are kept, and it takes no deploys until you start it again.",
+  "Stopped. Its containers stop on each server's next check-in.": "Stopped. Its containers stop on each server's next check-in.",
+  "Could not stop the project": "Could not stop the project",
+  "Starting. Its containers start on each server's next check-in.": "Starting. Its containers start on each server's next check-in.",
+  "Could not start the project": "Could not start the project"
 }

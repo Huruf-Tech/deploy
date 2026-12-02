@@ -137,7 +137,8 @@ async function buildConfig() {
   );
 
   const projects = await projectModel.find(
-    { _id: { $in: domains.map((d) => d.project) } },
+    // A stopped project has no route: Traefik answers 404, not a 502.
+    { _id: { $in: domains.map((d) => d.project) }, stopped: { $ne: true } },
     {
       projection: {
         placedOn: 1,

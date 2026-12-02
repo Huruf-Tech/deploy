@@ -175,6 +175,8 @@ export default function ProjectsPage() {
       sortValue: (p) => p.lastDeployment?.createdAt,
       cell: (p) => {
         const last = p.lastDeployment
+        if (p.stopped)
+          return <StatusBadge state="stopped" label={t("Stopped")} />
         if (!last) return <StatusBadge state="new" label={t("Not deployed")} />
         return (
           <div className="flex min-w-0 items-center gap-2">

@@ -652,6 +652,40 @@ export async function updateProject(opts: {
   };
 }
 
+/**
+ * Stop or start a project (PLAN §10): stopped, its servers run no replicas,
+ * its domains get no route and it takes no deploys. Its settings, releases,
+ * variables, volumes and reserved room stay, so starting brings it straight back.
+ */
+export async function setStopped(
+  tenant: ObjectId,
+  id: ObjectId,
+  stopped: boolean,
+) {
+  const project = await projectModel.findOne(
+    { _id: id, tenant },
+    { projection: { placedOn: 1 } },
+  );
+  if (!project) throw Response.notFound("Project not found");
+  if (
+    stopped && await deploymentModel.countDocuments(
+      { project: id, status: { $in: ["queued", "building", "deploying"] } },
+      { limit: 1 },
+    )
+  ) {
+    throw Response.badRequest(
+      "A deployment is running: wait for it or cancel it, then stop",
+    );
+  }
+  await projectModel.updateOne(
+    { _id: id, tenant },
+    stopped
+      ? { $set: { stopped: true, updatedAt: new Date() } }
+      : { $unset: { stopped: "" }, $set: { updatedAt: new Date() } },
+  );
+  await refreshSpecs(project.placedOn);
+}
+
 /** Placement reserves for the worst case: autoscale max (PLAN §7.1). */
 export const reservedReplicas = (
   p: Pick<TProject, "replicasPerServer" | "autoscale">,

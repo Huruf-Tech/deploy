@@ -8,6 +8,7 @@ export type list$return = {
     /** Its folder (project group) */
     group?: string | undefined;
     status: "new" | "deploying" | "running" | "failed";
+    stopped?: boolean | undefined;
     /** Short description, e.g. acme/shop@main */
     source: string;
     sourceType: "github" | "git" | "image" | "template" | "compose";
@@ -213,6 +214,8 @@ export type get$return = {
     }[];
     placedOn: string[];
     replicasPerServer: number;
+    /** Runs no replicas until started; takes no deploys */
+    stopped?: boolean | undefined;
     autoscale?: {
         min: number;
         max: number;
@@ -368,6 +371,12 @@ export type restartProject$params = {
 };
 export type restartProject$return = {
     deployment: string;
+};
+export type setStoppedProject$params = {
+    id?: string;
+};
+export type setStoppedProject$body = {
+    stopped: boolean;
 };
 export type clearCache$params = {
     id?: string;
@@ -539,6 +548,8 @@ export declare const projectsModule: (sdk: typeof BaseSDK) => {
         rollbackProject$return: rollbackProject$return;
         restartProject$params: restartProject$params;
         restartProject$return: restartProject$return;
+        setStoppedProject$params: setStoppedProject$params;
+        setStoppedProject$body: setStoppedProject$body;
         clearCache$params: clearCache$params;
         releases$params: releases$params;
         releases$return: releases$return;
@@ -649,6 +660,17 @@ export declare const projectsModule: (sdk: typeof BaseSDK) => {
         then: <TResult1 = restartProject$return, TResult2 = never>(onfulfilled?: ((value: restartProject$return) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
         catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<restartProject$return | TResult>;
         finally: (onfinally?: (() => void) | null | undefined) => Promise<restartProject$return>;
+    };
+    readonly setStoppedProject: (data: {
+        params: setStoppedProject$params;
+        query?: undefined;
+        body: setStoppedProject$body;
+    } & TRequestOptions<unknown>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
+        readonly data: Promise<unknown>;
+        then: <TResult1 = unknown, TResult2 = never>(onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
     };
     readonly clearCache: (data: {
         params: clearCache$params;

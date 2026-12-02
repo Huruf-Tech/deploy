@@ -34,6 +34,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -69,6 +70,7 @@ import { errorMessage } from "@/lib/utils"
 import { LogsSheet } from "@/pages/servers/LogsSheet"
 import { VariableTable } from "@/pages/variables"
 import { DeploymentSheet } from "./DeploymentSheet"
+import { StartButton, StopDialog } from "./StopProject"
 import { DomainsTab } from "./DomainsTab"
 import { Reachability } from "./Reachability"
 import { type TVolume, VolumesEditor } from "./VolumesEditor"
@@ -158,14 +160,23 @@ function VariablesNote({
 function DeployButton({
   project,
   onDeployed,
+  onChanged,
 }: {
   project: TProject
   onDeployed: (id: string) => void
+  onChanged: () => void
 }) {
   const { t } = useTranslation()
   const [deploying, setBusy] = React.useState(false)
+  const [stopping, setStopping] = React.useState(false)
   const restart = useRestart(project, onDeployed)
   const busy = deploying || !!restart?.busy
+  const canStop =
+    !!project.release && ThunderSDK.isPermitted("projects", "setStoppedProject")
+
+  // Stopped: it takes no deploys, so starting is the one action.
+  if (project.stopped)
+    return <StartButton projectId={project._id} onDone={onChanged} />
 
   const deploy = async (noCache: boolean) => {
     setBusy(true)
@@ -214,8 +225,27 @@ function DeployButton({
           <DropdownMenuItem onClick={() => deploy(true)}>
             {t("Deploy without build cache")}
           </DropdownMenuItem>
+          {canStop && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => setStopping(true)}
+              >
+                {t("Stop project…")}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {canStop && (
+        <StopDialog
+          projectId={project._id}
+          open={stopping}
+          onOpenChange={setStopping}
+          onDone={onChanged}
+        />
+      )}
     </ButtonGroup>
   )
 }
@@ -1288,7 +1318,9 @@ export default function ProjectDetail() {
         <PageHeader
           title={project.name}
           status={
-            latest ? (
+            project.stopped ? (
+              <StatusBadge state="stopped" label={t("Stopped")} />
+            ) : latest ? (
               <DeploymentStatus status={latest.status} />
             ) : (
               <StatusBadge state="new" label={t("Not deployed")} />
@@ -1302,7 +1334,13 @@ export default function ProjectDetail() {
               </span>
             </span>
           }
-          actions={<DeployButton project={project} onDeployed={deployed} />}
+          actions={
+            <DeployButton
+              project={project}
+              onDeployed={deployed}
+              onChanged={refresh}
+            />
+          }
           tabs={
             <TabsList
               variant="line"

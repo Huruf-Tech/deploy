@@ -14,6 +14,7 @@ import {
   getProject,
   openCompose,
   placement,
+  setStopped,
   updateProject,
 } from "@/lib/deploy/projects.ts";
 import {
@@ -74,6 +75,7 @@ export default new Router("/api", function projects(router) {
       kind: z.enum(["app", "service"]),
       group: z.string().optional().describe("Its folder (project group)"),
       status: $status,
+      stopped: z.boolean().optional(),
       source: z.string().describe("Short description, e.g. acme/shop@main"),
       sourceType: z.enum(["github", "git", "image", "template", "compose"]),
       servers: z.number(),
@@ -146,6 +148,7 @@ export default new Router("/api", function projects(router) {
             kind: p.kind,
             group: p.group,
             status: p.status,
+            ...(p.stopped ? { stopped: true } : {}),
             source: p.source.type === "github"
               ? `${p.source.repo}@${p.source.branch}`
               : p.source.type === "git"
@@ -241,6 +244,9 @@ export default new Router("/api", function projects(router) {
       })),
       placedOn: z.array(z.string()),
       replicasPerServer: z.number(),
+      stopped: z.boolean().optional().describe(
+        "Runs no replicas until started; takes no deploys",
+      ),
       autoscale: $projectAutoscale.optional(),
       autoscaled: z.array(z.object({
         server: z.string(),
@@ -316,7 +322,7 @@ export default new Router("/api", function projects(router) {
         );
 
         // Container names follow the agent's scheme: huruf-<workload>-<release>-<replica>.
-        const containers = !release
+        const containers = !release || project.stopped
           ? []
           : project.placedOn.flatMap((server) =>
             release.services.flatMap((service) => {
@@ -519,6 +525,22 @@ export default new Router("/api", function projects(router) {
           user: user._id,
         });
         return Response.json({ deployment: deployment.toString() });
+      },
+    };
+  });
+
+  // Stop or start: no replicas while stopped, nothing deleted (PLAN §10).
+  router.put("/:id/stopped", function setStoppedProject() {
+    const $body = z.object({ stopped: z.boolean() });
+
+    return {
+      shape: () => ({ params: $params, body: $body }),
+      handler: async (req) => {
+        const { id } = $params.parse(paramsAsJson(req));
+        const { stopped } = $body.parse(await bodyAsJson(req));
+        const { tenant } = await withTenant(req);
+        await setStopped(tenant._id, id, stopped);
+        return Response.json({ ok: true });
       },
     };
   });

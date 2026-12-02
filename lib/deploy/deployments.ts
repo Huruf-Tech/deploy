@@ -85,6 +85,9 @@ export async function deploy(opts: {
     tenant: opts.tenant,
   });
   if (!project) throw Response.notFound("Project not found");
+  if (project.stopped) {
+    throw Response.badRequest("The project is stopped: start it to deploy");
+  }
   // Servers beyond the plan's quota after the grace take no deploys (PLAN §22.5).
   const throttled = await serverLeaseModel.countDocuments({
     _id: { $in: project.servers },
@@ -1136,6 +1139,8 @@ export async function deployOnPush(
     "source.repo": push.repository.full_name,
     "source.branch": branch,
     autoDeploy: true,
+    // Stopped projects skip pushes quietly: not a failed deploy.
+    stopped: { $ne: true },
   }, {
     projection: { _id: 1, servers: 1, deployStrategy: 1, watchPaths: 1 },
     limit: 50,

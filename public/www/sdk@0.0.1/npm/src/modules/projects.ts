@@ -13,6 +13,7 @@ export type list$return = {
     /** Its folder (project group) */
     group?: string | undefined;
     status: "new" | "deploying" | "running" | "failed";
+    stopped?: boolean | undefined;
     /** Short description, e.g. acme/shop@main */
     source: string;
     sourceType: "github" | "git" | "image" | "template" | "compose";
@@ -218,6 +219,8 @@ export type get$return = {
     }[];
     placedOn: string[];
     replicasPerServer: number;
+    /** Runs no replicas until started; takes no deploys */
+    stopped?: boolean | undefined;
     autoscale?: {
         min: number;
         max: number;
@@ -373,6 +376,12 @@ export type restartProject$params = {
 };
 export type restartProject$return = {
     deployment: string;
+};
+export type setStoppedProject$params = {
+    id?: string;
+};
+export type setStoppedProject$body = {
+    stopped: boolean;
 };
 export type clearCache$params = {
     id?: string;
@@ -545,6 +554,8 @@ export const projectsModule = (sdk: typeof BaseSDK) => {
         rollbackProject$return: rollbackProject$return,
         restartProject$params: restartProject$params,
         restartProject$return: restartProject$return,
+        setStoppedProject$params: setStoppedProject$params,
+        setStoppedProject$body: setStoppedProject$body,
         clearCache$params: clearCache$params,
         releases$params: releases$params,
         releases$return: releases$return,
@@ -812,6 +823,34 @@ export const projectsModule = (sdk: typeof BaseSDK) => {
             return res;
         }, data);
     },
+        setStoppedProject(data: {
+        params: setStoppedProject$params,
+        query?: undefined,
+        body: setStoppedProject$body,
+    } & TRequestOptions<unknown>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("projects", "setStoppedProject");
+
+            const method = "put";
+            const toPath = compile("projects/api/:id/stopped");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
         clearCache(data: {
         params: clearCache$params,
         query?: undefined,
@@ -991,6 +1030,7 @@ export const projectsModule = (sdk: typeof BaseSDK) => {
     (methods.deployProject as any).__scope = "projects";
     (methods.rollbackProject as any).__scope = "projects";
     (methods.restartProject as any).__scope = "projects";
+    (methods.setStoppedProject as any).__scope = "projects";
     (methods.clearCache as any).__scope = "projects";
     (methods.releases as any).__scope = "projects";
     (methods.reach as any).__scope = "projects";

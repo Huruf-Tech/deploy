@@ -122,6 +122,8 @@ export const $project = z.object({
   /** Where the active release runs now; becomes `servers` when a deploy completes. */
   placedOn: z.array($objectId.meta({ ref: "servers" })).default([]),
   replicasPerServer: z.number().int().min(0).max(20).default(1),
+  /** Stopped (PLAN §10): its servers run no replicas; settings, data and domains stay. */
+  stopped: z.boolean().optional(),
   autoscale: $projectAutoscale.optional(),
   /** Latest autoscaler change per server, as reported by its agent. */
   autoscaled: z.array(z.object({

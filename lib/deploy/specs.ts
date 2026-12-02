@@ -232,7 +232,7 @@ export async function computeSpec(
     const primary = services.find((s) => s.port) ?? services[0];
     // Scheduled restarts (PLAN §10.1) on the servers it runs on, or the chosen ones.
     const restart = project.restartSchedule;
-    const restarts = !!active && !!restart &&
+    const restarts = !!active && !!restart && !project.stopped &&
       (!restart.servers.length || has(restart.servers, server));
     for (const service of services) {
       const single = services.length === 1;
@@ -275,7 +275,7 @@ export async function computeSpec(
           memMb: project.runtime.memLimitMb || project.runtime.memReserveMb ||
             512,
         },
-        ...(project.autoscale
+        ...(project.autoscale && !project.stopped
           ? {
             autoscale: {
               min: project.autoscale.min,
@@ -311,7 +311,8 @@ export async function computeSpec(
             release: release.number,
             image: local ? spec.image : release.pushedImage!,
             routed,
-            replicas: project.replicasPerServer,
+            // Stopped: the workload stays (its images, volumes), with no replicas.
+            replicas: project.stopped ? 0 : project.replicasPerServer,
             env: spec.env,
             files: spec.files,
             ...(spec.command ? { command: spec.command } : {}),
