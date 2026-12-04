@@ -427,6 +427,8 @@ function RebootServer({
 
 export default function ServerDetail() {
   const { t } = useTranslation()
+  // Removing servers is the owner's alone (PLAN §32.2).
+  const owner = useIsOwner()
   const { id = "" } = useParams<{ id: string }>()
   const [live, setLive] = React.useState<TLiveness>()
   const [removing, setRemoving] = React.useState(false)
@@ -505,7 +507,8 @@ export default function ServerDetail() {
                 </Button>
               )}
             {/* A rented server goes with its rental (PLAN §26.9). */}
-            {ThunderSDK.isPermitted("servers", "del") &&
+            {owner &&
+              ThunderSDK.isPermitted("servers", "del") &&
               server.provider?.kind !== "rented" && (
                 <Button
                   size="sm"

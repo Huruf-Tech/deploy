@@ -63,6 +63,43 @@ Deno.test({
       });
 
       await t.step(
+        "only the owner adds, accepts and removes servers and partitions",
+        async () => {
+          const id = "0123456789abcdef01234567";
+          for (
+            const [method, path, body] of [
+              ["DELETE", `/servers/api/${id}`],
+              ["POST", `/servers/api/${id}/accept`, { pairingCode: "ABC123" }],
+              ["POST", `/servers/api/${id}/reject`],
+              [
+                "POST",
+                `/servers/api/${id}/partitions`,
+                { size: { cpus: 1, memMb: 1024, diskGb: 10 } },
+              ],
+              [
+                "PATCH",
+                `/servers/api/${id}/partitions/p0123456789a`,
+                { size: { cpus: 1, memMb: 1024, diskGb: 10 } },
+              ],
+              ["DELETE", `/servers/api/${id}/partitions/p0123456789a`],
+              ["GET", "/servers/api/install/command"],
+            ] as const
+          ) {
+            const { status, json } = await asOperator(method, path, body);
+            assertEquals(
+              status,
+              403,
+              `${method} ${path}: ${JSON.stringify(json)}`,
+            );
+            assert(
+              String(json).includes("Only the tenant owner"),
+              String(json),
+            );
+          }
+        },
+      );
+
+      await t.step(
         "members resolve with the owner's account variables",
         async () => {
           await owner.call("POST", "/variables/api", {

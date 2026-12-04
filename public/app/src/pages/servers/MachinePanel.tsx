@@ -25,6 +25,7 @@ import { usePolling } from "@/hooks/use-polling"
 import { bytes, gbOfMb, sizeText } from "@/lib/format"
 import { cn, errorMessage } from "@/lib/utils"
 import type { TServer } from "./server"
+import { useIsOwner } from "@/pages/rentals/rental"
 
 type TSize = { cpus: number; memMb: number; diskGb: number }
 type TRow = Awaited<ReturnType<typeof ThunderSDK.servers.partitions>>[number]
@@ -60,7 +61,9 @@ export function MachinePanel({
     size: TSize
   }>()
   const [removing, setRemoving] = React.useState<string>()
-  const canChange = ThunderSDK.isPermitted("servers", "createPartition")
+  // Partitions are the owner's to create, resize and remove (PLAN §32.2).
+  const canChange =
+    useIsOwner() && ThunderSDK.isPermitted("servers", "createPartition")
   // Aborted when the panel goes away.
   const alive = React.useRef<AbortSignal>(undefined)
   React.useEffect(() => {

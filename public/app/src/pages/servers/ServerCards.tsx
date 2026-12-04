@@ -41,6 +41,7 @@ import { cn } from "@/lib/utils"
 import { AcceptServerDialog } from "./AcceptServerDialog"
 import { AddServerButton } from "./AddServerButton"
 import { RentalRequests, RentServerButton } from "@/pages/rentals/Rentals"
+import { useIsOwner } from "@/pages/rentals/rental"
 import { OwnerRequests } from "@/pages/rentals/HostingPanel"
 import { isAddServerOpen, onServersChanged } from "./events"
 import { StatusPill } from "./StatusPill"
@@ -219,8 +220,14 @@ function RowActions({
   onPing: () => void
 }) {
   const { t } = useTranslation()
+  // Accepting a server is the owner's alone (PLAN §32.2).
+  const owner = useIsOwner()
   if (state === "pending")
-    return (
+    return !owner ? (
+      <span className="text-xs text-muted-foreground">
+        {t("Waiting for the owner")}
+      </span>
+    ) : (
       <div className="flex shrink-0 justify-end gap-1.5">
         <Button size="sm" variant="ghost" onClick={onReject}>
           {t("Reject")}
@@ -706,14 +713,19 @@ function BulkAgentUpdate({
 
 function AddServerHint() {
   const { t } = useTranslation()
+  const owner = useIsOwner()
 
   return (
     <EmptyState
       icon={IconServer2}
-      title={t("Add your first server")}
-      description={t(
-        "Connect a machine over SSH, or run a one-line install on it. Your projects will run there."
-      )}
+      title={owner ? t("Add your first server") : t("No servers yet")}
+      description={
+        owner
+          ? t(
+              "Connect a machine over SSH, or run a one-line install on it. Your projects will run there."
+            )
+          : t("The workspace owner adds servers.")
+      }
       action={
         <div className="flex flex-wrap justify-center gap-2">
           <AddServerButton />

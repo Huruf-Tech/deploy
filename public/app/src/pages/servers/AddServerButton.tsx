@@ -3,10 +3,11 @@ import { useTranslation } from "react-i18next"
 import { IconPlus } from "@tabler/icons-react"
 
 import { Button } from "@/components/ui/button"
+import { useIsOwner } from "@/pages/rentals/rental"
 import { AddServerDialog } from "./AddServerDialog"
 import { notifyServersChanged, setAddServerOpen } from "./events"
 
-/** "Add server" with its dialog; used as the servers list action and in the empty state. */
+/** "Add server" with its dialog, for the owner; the servers list action and the empty state. */
 export function AddServerButton() {
   const { t } = useTranslation()
   const [open, setOpenState] = React.useState(false)
@@ -17,6 +18,8 @@ export function AddServerButton() {
   }
   // Unmounted while open (navigation): don't keep the list from refreshing.
   React.useEffect(() => () => setAddServerOpen(false), [])
+  // Adding servers is the owner's alone (PLAN §32.2).
+  if (!useIsOwner()) return null
 
   return (
     <>

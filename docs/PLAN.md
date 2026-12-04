@@ -133,6 +133,7 @@ A free-to-use SaaS that deploys and operates apps on **the user's own machines**
 | D50 | **A market of machines (Phase 19, §30, owner 2026-10-28):** any machine's owner can rent it out; customers pick it in a market. The rental system is reshaped, not built alongside: prices move from classes and server plans onto the machine (hourly), the class is measured (§29), the owner accepts requests, and a rental's money becomes the owner's earnings after each month minus the commission of their workspace plan, with a security per machine capped at its whole-machine monthly price. Earnings are kept apart: claimed into the wallet (one way) to spend, or paid out (Stripe Connect, later); the wallet is never withdrawable. |
 | D51 | **Direct servers (§27.6, owner 2026-11-26):** an exception to D48: a machine chosen at install ("Run apps directly on this machine") runs projects itself, without Sysbox, and acts like a partition (`provider.kind: "direct"`, a plan slot). It never hosts partitions; switching either way means reinstalling. For dedicated servers, where partitions only cost resources. |
 | D53 | **Attack mode, tripwires and fresh 2FA (Phase 21, §31, owner 2026-11-30):** after the 2026-11-28 report (§31). Attack mode freezes the control plane for everyone except the admins listed in `ATTACK_MODE_ADMINS`: running apps and agents keep working; changes, secrets and shells stop. It is easy to turn on (a listed admin, the CLI, or the root tripwire) and hard to turn off (a listed admin with a fresh 2FA code, or the CLI). Tripwires refuse and report what should never happen, instead of looking for unusual behaviour. Shells and secret reveals need a 2FA code from the last 10 minutes. Skipped for now: host shells off by default, a lock in the agent, an admin IP allow-list, shell recording; verified email is done in thunder-core. |
+| D54 | **Access per server and project (Phase 22, §32, owner 2026-12-04):** members start with nothing and see and act only on what they are given (servers, machines, projects, or folders of them), at a level (View or Deploy) with Shell and Secrets as separate switches that need 2FA. Team leads pass on part of their access to people they invite. A weekly schedule says when each member has access. Destructive server actions are the owner's alone. Planned; nothing starts before the owner says go. |
 | D52 | **The agent's timer (§10.1, owner 2026-11-27):** scheduled jobs run on each agent, from its desired state, never in the control plane (still no cron there, D34). One goroutine checks every job once a minute and at most two run at once; a failing, hanging or panicking job is reported, never fatal. A job is either a **built-in action** that needs the agent's internals (the restart, through the reconciler) or **`exec`**, a host command the control plane writes, so new jobs need no agent release. Users never type host commands. |
 | D46 | **Payments through Stripe, saved cards first (Phase 15, §25):** customers save a card on a Billing page (Stripe Elements; card data never touches us) and are charged later, off session, when a renewal or payment is short, and on demand through "Add funds". Money always lands in the thunder-core wallet first (`Wallet.ensureBalance` / `addBalance` / `settleTopup`), and every charge still goes through `BillingService`. USD only for now. Gateways sit behind one `PaymentGateway` interface, so more can join the same Billing page later. |
 | D42 | **Managed servers (optional, needs owner consent):** provision EC2 instances on the platform's AWS account and bill plan + metered usage from the wallet. The MVP only prepares the seams (§24). |
@@ -1642,6 +1643,17 @@ After the 2026-11-28 security report. One phase, reviewed as a whole; nothing st
   3. Opening a host shell without a fresh code is refused. With a code it opens, and the workspace owner gets a notice.
   4. Existing tests pass. With attack mode off, the cost per request is one cached read.
 
+### Phase 22 — Access per server and project (planned, D54, §32)
+The owner (2026-12-04): employees see and act only on the servers and projects they're given, during their working hours; team leads share part of their access; shells and secrets need 2FA. Each sub-phase is reviewed before the next; nothing starts before the owner says go.
+- **22a Owner-only server actions** (§32.2): deleting, adding, accepting and rejecting servers, and creating, resizing and removing partitions, join reboot as the owner's alone. Small; first.
+  - **Status: built (pending review), 2026-12-04.** `tenantOwner` on the servers CRUD delete, accept, reject, SSH setup, the install command and the three partition routes (`routes/infrastructure/servers.ts`). The dashboard hides Add server, Remove server and partition changes from members, and a pending server reads "Waiting for the owner". `tests/rbac_test.ts` checks an operator is refused each one. Core's list page still offers its bulk delete to members, who then get the refusal; 22b replaces that page's actions.
+  - **thunder-core (the owner's, 2026-12-04):** removing a member removes everyone they invited (`Tenant.removeInvitees`, in the delete's transaction); the owner lists and manages every member, others only their own invitees; a banned owner closes the workspace and a banned inviter passes nothing on.
+- **22b Grants and enforcement** (§32.2, §32.3, §32.7, §32.8): `accessGrants`, `lib/access/`, the check on every route that touches a server, a project or their streams and variables, and the "a member with no access sees nothing" test.
+- **22c Dashboard** (§32.9): Members and access, the Give access dialog, and member views that show only what they may see.
+- **22d Team leads** (§32.4): the `lead` and `member` roles, sharing within one's own access, a team bounded by its lead.
+- **22e Schedules** (§32.5): weekly windows per member, streams ending at the window's close, "Allow now for…".
+- **22f 2FA and the audit trail** (§32.6): Shell and Secrets need 2FA and never work through API keys; every change is a security event.
+
 ### Phase 14 — Backlog (after MVP)
 - Ability to upgrade already installed agent along with its deps — **done (pending review):**
   - Agents report the SHA-256 of their binary. The control plane compares it with the `SHA256SUMS` the installer uses (`AGENT_DOWNLOAD_BASE`; optional `AGENT_CHECKSUMS_BASE` when the control plane reaches that host under another address), cached 5 minutes.
@@ -2787,3 +2799,147 @@ These look for things that should never happen, not for unusual behaviour, so ev
 - an admin IP allow-list;
 - shell recording;
 - verified email before workspaces and invites (done in thunder-core).
+
+## 32. Access per server and project (D54, Phase 22)
+
+**Why (owner, 2026-12-04).** Today every member sees and manages every server and project in the workspace: a Deployer can delete servers and remove partitions (their data goes with them), and an Operator has a root shell on every machine. That is how the 2026-11-28 report (§31) reached a customer's servers. The owner wants:
+- members to see nothing until they are given access;
+- access given and taken back per server, machine, project, or folder of them;
+- shells and secret variables as separate permissions, each needing 2FA;
+- team leads who invite their own team and give them part of their access;
+- a schedule of when each employee has access (working hours).
+
+### 32.1 Principles
+- **Nothing by default.** A new member sees no servers, machines or projects until given access.
+- **Grants are on things:** a server, a machine (with its partitions), a server folder, a project, a project folder, or all servers or all projects (for a trusted admin).
+- **Folder grants follow the folder:** what moves in is covered and what moves out isn't. Moving things between folders therefore becomes the owner's alone.
+- **Checked on the control plane, per request, in one place** (`lib/access/`). Hiding a button is never the check.
+- **The owner's path costs nothing:** owner requests skip the lookup.
+- **Fail closed:** anything that can't be resolved (a removed lead, a deleted folder) grants nothing.
+- **Things a member can't see answer 404**, not 403, so ids don't leak.
+
+### 32.2 What a grant gives
+
+| Server grant (server, machine, server folder, all servers) | |
+|---|---|
+| **Use** | Put projects on it: it appears, by name only, in the server picker when they create a project or change where one runs. They don't see the server itself, its metrics or the other projects on it (owner, Q7). |
+| **View** | Listed; status, metrics, capacity, agent version, ping. Not Use. |
+| **Deploy** | Use and View, plus every project whose servers are all within the member's Deploy servers, at project Deploy (Secrets only with Shell; Q1); update its agent, clean it up, clear its build cache. |
+| **+ Shell** (switch) | The host terminal on that server and container shells on it, and Secrets on every project running there (owner, 2026-12-04: granting a shell means trusting them with the secrets; no separate warning or switch). |
+
+| Project grant (project, project folder, all projects) | |
+|---|---|
+| **View** | Listed; status, deployments, build and app logs, domains, reachability; variables with secret values hidden. |
+| **Deploy** | View, plus: deploy, restart, stop and start, roll back, cancel; settings and domains; add and change variables (a secret can be set or replaced, never read back); the AI assistant. |
+| **+ Secrets** (switch) | Reveal secret values and export the env file. For members who need a project's secrets without a shell; Shell on its server already includes them. |
+
+- **Changing where a project runs** needs Use or Deploy on every server it would run on; a project grant alone deploys only where it already runs.
+- **Creating a project** needs Use or Deploy on the servers it goes on; its creator gets Deploy on it (Q7).
+- **The owner's alone (22a and the rest):**
+  - servers: delete, add (install command, SSH setup), accept, reject, reboot (already);
+  - partitions: create, resize, remove;
+  - folders: create, rename, delete, and moving things between them;
+  - workspace-wide settings: registries, storages, Git connections, private networks, Cloudflare, alert rules, managing templates; shared variables unless a member is allowed (§32.8);
+  - billing (already) and every member; leads manage only their own team (§32.4).
+- **Using workspace things by name:** a member creating a project can pick a Git connection, registry or storage. Those lists return names only, as they do today.
+
+### 32.3 Machines and partitions
+- A grant on a machine covers its partitions, now and later, at the grant's level and switches. With Shell it also opens the machine's own host terminal, which is root on the whole machine and every partition on it (owner, Q2: grantable).
+- A grant on one partition covers that partition only. The machine isn't listed; the partition still says "Partition of <machine>".
+
+### 32.4 Team leads
+- **Roles.** The owner invites someone as a **Team lead** or a **Member**; a lead can invite Members only. Members can't invite, so there is one level. These are thunder-core roles (`lead`, `member`) seeded by `scripts/syncDeployAccessControl.ts`, with `setSubRole` for `user`/`admin` → `lead`, `member` and `lead` → `member`. Both roles get the route permissions (deploy, shell, variables); grants narrow them, so the roles only decide who can invite.
+- **Sharing.** A grant can carry **Can share**. A lead gives each team member grants within their own shareable ones: the same or narrower things, the same or a lower level, Shell or Secrets only if the lead has them.
+- **Bounded by the lead.** A team member's access is their grants intersected with their lead's current access, worked out per request: when the owner narrows the lead, the team narrows with them.
+- **Seeing the team.** A lead sees and manages only the members they invited (thunder-core already limits members to the ones they created). The owner sees everyone on the new Access page, through our own route.
+- **Removing a lead removes their team** (owner, Q4): the members they invited go with them, with their grants. Until thunder-core does this (§32.12), a team whose lead is gone has no access (fail closed).
+
+### 32.5 Schedules
+- **Per member:** a time zone and weekly windows (days, from–to; several a day; overnight allowed), or Any time (the default).
+- **A team member's schedule** is their own intersected with their lead's.
+- **Outside the window** the member has no access at all. One hook (`hooks/access.ts`, after the guard) checks every workspace request (`X-TENANT-ID`) of a member, so the API, API keys, OAuth tokens and the dashboard are covered alike (owner, Q5): it answers 403 `OUTSIDE_SCHEDULE` with when access opens next, and the dashboard shows that instead of the pages. Agents, ingress and webhooks are not members and aren't touched.
+- **Shells and log streams end within seconds** when a window closes. The check runs on each stream read and input, so no background job is needed.
+- **"Allow now for N hours"** from the owner, or a lead for their team: an override with an end time, recorded as a security event.
+- **Expiry:** a grant can have an end date (a contractor until 15 January). Membership expiry already exists in thunder-core.
+
+### 32.6 2FA for shells and secrets
+- **Before 2FA:** Shell and Secrets can be granted before the member has 2FA. The grant shows "Needs 2FA" and does nothing until they set it up, and the member sees "Set up two-factor authentication to use shells on <server>".
+- **Each use** still needs the fresh code of §31.3.
+- **Not through API keys or OAuth tokens:** a member's keys and tokens never open shells or reveal secrets. Today API keys skip the fresh code; that stays for the owner only.
+- **Audit trail:** every grant, schedule change, override and refusal outside a schedule is a `securityEvents` entry (§31.2). Granting Shell or Secrets emails the owner.
+
+### 32.7 Data model
+- **`accessGrants`:**
+  - tenant, member (tenantMember id), user;
+  - target `{ kind: server | serverFolder | project | projectFolder | allServers | allProjects, id? }`;
+  - level: `use`, `view` or `deploy` for servers, `view` or `deploy` for projects; `shell?` (servers), `secrets?` (projects), `share?`;
+  - expiresAt?, grantedBy, createdAt.
+  - Unique on (member, target).
+- **`memberAccess`**, one per member, `_id` = tenantMember id:
+  - tenant, user;
+  - lead (a tenantMember id; none means the owner);
+  - schedule `{ timezone, windows: [{ days, from, to }] }`, overrideUntil?;
+  - sharedVariables (`view` or `edit`);
+  - version, bumped on every change to them or their grants.
+- **Indexes:**
+  - `accessGrants` (tenant, member) and (tenant, target.kind, target.id);
+  - `memberAccess` (tenant, lead).
+- **Cleanup:** deleting a server, project or folder deletes its grants; removing a member deletes theirs.
+
+### 32.8 Enforcement
+- **`accessOf(req)`** (`lib/access/access.ts`), memoised per request:
+  - The owner gets "everything".
+  - A member's access takes one indexed query for their grants and `memberAccess`, one for their lead's if they have one, and one each to expand folders and machines into ids. The schedule is checked against the time zone.
+  - Cached per member for 10 seconds, keyed by `version`, so a change applies within seconds (budgets of §20).
+- **Helpers:**
+  - `visibleServers(req)` and `visibleProjects(req)` give `$in` filters for lists;
+  - `assertServer(req, id, "view" | "deploy" | "shell")` and `assertProject(req, id, "view" | "deploy" | "secrets")`;
+  - `tenantOwner` (exists) for the owner's actions.
+- **Where it applies:**
+  - servers: the createCRUD list and get through its isolation filter, and every action;
+  - streams: on open, and again on every read and input;
+  - projects, deployments, releases, reach, domains;
+  - variables: project scope by grant; shared workspace variables are visible to every member with their secret values hidden, and changed only by the owner or a member with **Can change shared variables** (a switch on the member, owner Q6);
+  - alert events: only those of visible servers and projects;
+  - the AI routes, capacity, network views;
+  - folders: a member sees the ones that hold something they can see, read-only.
+- **Tests:**
+  - `tests/access_test.ts`: an owner, a lead and a team member through each group of routes; schedules with a fixed clock; a lead's narrowing reaching the team; 2FA gates.
+  - **The guard test:** a member with no grants calls every listed route (from the generated SDK's route list) and must get 403, 404 or an empty list, except a short allow-list (their own profile, memberships, `access/me`). A new route that forgets the check fails it.
+
+### 32.9 Dashboard
+- **Members and access** (Settings; the owner sees everyone, a lead their team): role, lead, schedule, number of grants, 2FA status.
+- **A member's page:**
+  - their grants as a table (thing, level, Shell, Secrets, Can share, until);
+  - **Give access**: the Servers or Projects table with its folder rows (DESIGN §10) as the picker, then the level and switches, with their warnings;
+  - the schedule editor (Maintenance's day and time inputs and its time-zone combobox);
+  - **Allow now for…**.
+- **Inviting:** the invite dialog picks Team lead or Member, and can give access in the same step.
+- **For members:**
+  - lists show only what they may see;
+  - actions are hidden by level, from `GET /access/api/me`;
+  - outside their schedule they get one full-page notice with the next opening;
+  - shells and secrets they could use but can't yet show "Needs 2FA".
+- **On server and project pages:** a "People with access" panel for the owner.
+
+### 32.10 Order and risk
+- **22a** ships alone.
+- **22b and 22c** go together: enforcement without a way to give access would lock members out.
+- **Then 22d, 22e and 22f.**
+- **The risk is a missed route**, which the guard test covers; and a slow member path, which the 10-second cache and indexed `$in` filters cover.
+- **No migration:** the workspace has no members yet (owner, Q3).
+
+### 32.11 Decisions (owner, 2026-12-04)
+1. Deploy on a server covers the projects running only on Deploy servers, with their secrets when the grant has Shell. Projects can also be granted on their own.
+2. A machine's own root shell can be granted: Shell on a machine grant.
+3. No existing members, so no migration.
+4. Removing a lead removes the members they invited.
+5. Working hours apply to everything a member does, API keys and OAuth tokens included, through one hook.
+6. Shared workspace variables: members see the non-secret ones; changing them needs Can change shared variables.
+7. A member can create projects on servers they have Use or Deploy on, and gets Deploy on them; Use lets the owner allow that without showing the server.
+8. Project grants keep their own Secrets switch, for secrets without a shell. Granting Shell includes Secrets: no separate warning.
+
+### 32.12 thunder-core changes (the owner makes them; we don't edit `plugins/`)
+- **Removing a member removes the members they invited**, in the same transaction (Q4). Today nothing does.
+- **The owner can update and remove any member** of their workspace. Today `tenantMembers` patch and delete are limited to the member's inviter (`createdBy`), so the owner can't remove someone a lead invited.
+- **Optional:** members list only the members they invited, plus themselves. Today any member can list every member of the workspace, with their emails.

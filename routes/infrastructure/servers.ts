@@ -146,7 +146,7 @@ export default new Router("/api", function servers(router) {
     }),
     hooks: {
       beforeDel: async ({ _id, session }, req) => {
-        const tenant = (await withTenant(req)).tenant._id;
+        const tenant = (await tenantOwner(req, "remove servers")).tenant._id;
         await assertRemovable(_id, tenant);
         await onServerDeleted(_id, tenant);
         await releaseServer(_id, tenant, session);
@@ -283,7 +283,7 @@ export default new Router("/api", function servers(router) {
       handler: async (req) => {
         const { id } = $params.parse(paramsAsJson(req));
         const body = $body.parse(await bodyAsJson(req));
-        const { tenant, user } = await withTenant(req);
+        const { tenant, user } = await tenantOwner(req, "create partitions");
         return Response.json(
           await createOwnPartition({
             tenant: tenant._id,
@@ -305,7 +305,7 @@ export default new Router("/api", function servers(router) {
       handler: async (req) => {
         const { id, name } = $partitionParams.parse(paramsAsJson(req));
         const { size } = $body.parse(await bodyAsJson(req));
-        const { tenant } = await withTenant(req);
+        const { tenant } = await tenantOwner(req, "resize partitions");
         await resizeOwnPartition({
           tenant: tenant._id,
           machine: id,
@@ -326,7 +326,7 @@ export default new Router("/api", function servers(router) {
       shape: () => ({ params: $partitionParams, return: $return }),
       handler: async (req) => {
         const { id, name } = $partitionParams.parse(paramsAsJson(req));
-        const { tenant } = await withTenant(req);
+        const { tenant } = await tenantOwner(req, "remove partitions");
         return Response.json(
           await removeOwnPartition({ tenant: tenant._id, machine: id, name }),
         );
@@ -394,7 +394,7 @@ export default new Router("/api", function servers(router) {
       handler: async (req) => {
         const { id } = $params.parse(paramsAsJson(req));
         const { pairingCode, direct } = $body.parse(await bodyAsJson(req));
-        const { tenant, user } = await withTenant(req);
+        const { tenant, user } = await tenantOwner(req, "accept servers");
         // A saved card first, Free included (PLAN §25.10, 4).
         await payments.requireCard(tenant._id);
 
@@ -420,7 +420,10 @@ export default new Router("/api", function servers(router) {
       shape: () => ({ params: $params }),
       handler: async (req) => {
         const { id } = $params.parse(paramsAsJson(req));
-        await rejectServer(id, (await withTenant(req)).tenant._id);
+        await rejectServer(
+          id,
+          (await tenantOwner(req, "reject servers")).tenant._id,
+        );
         return Response.json({ ok: true });
       },
     };
@@ -535,7 +538,7 @@ export default new Router("/api", function servers(router) {
       shape: () => ({ body: $body, return: $return }),
       handler: async (req) => {
         const body = $body.parse(await bodyAsJson(req));
-        const { tenant, user } = await withTenant(req);
+        const { tenant, user } = await tenantOwner(req, "add servers");
         // A saved card first, Free included (PLAN §25.10, 4).
         await payments.requireCard(tenant._id);
 
@@ -580,7 +583,7 @@ export default new Router("/api", function servers(router) {
     return {
       shape: () => ({ return: $return }),
       handler: async (req) => {
-        const { tenant } = await withTenant(req);
+        const { tenant } = await tenantOwner(req, "add servers");
         const { controlPlaneUrl, downloadBase } = await agentEndpoints();
         const args = [
           `--url ${controlPlaneUrl}`,
