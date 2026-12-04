@@ -277,6 +277,73 @@ for the exact return type.
 `utils/withCachedOnRequest.ts` is the underlying per-request memoization helper (a
 `WeakMap<Request, ...>`); use it to cache expensive per-request computations by key.
 
+## Bans
+
+`auth.api.banUser` (exposed by `routes/users.ts`) sets `banned`, `banReason` and
+`banExpires` on the user. **Do not rely on better-auth to enforce that**, because it
+barely does: it consults `banned` only in a `session.create` hook, i.e. when somebody
+signs in. What actually locked a banned user out was a side effect — `banUser` deletes
+their existing sessions, so cookie requests stopped resolving, and OAuth bearer tokens
+died with them because `withAuthSession` resolves a bearer token's `sid` against the
+`sessions` collection.
+
+**An API key has no session behind it.** It resolves straight from the key to
+`apiKey.createdBy`, so none of the above touched it: a banned user's API key kept working
+indefinitely. That is now closed.
+
+`isUserBanned(user, now?)` in `schemas/user.ts` is the single definition, and
+`withAuthSession` applies it **after** the credential branches so it covers all three:
+
+| Credential | Before | Now |
+| ---------- | ------ | --- |
+| Cookie | blocked, because `banUser` deleted the session | blocked by the check |
+| OAuth bearer | blocked, because its `sid` session was deleted | blocked by the check |
+| **API key** | **kept working** | blocked by the check |
+
+Checking the flag rather than leaning on the session deletion also means a ban holds when
+`banned` was set directly in the database rather than through `banUser`.
+
+- **Silent mode returns `undefined`,** so a banned user is a guest: public routes still
+  answer, anything gated is refused, and a handler calling `withAuthSession(req)` gets
+  **403** with the ban reason. That matches better-auth's own posture — it simply refuses
+  to issue them a session rather than breaking every page.
+- **An elapsed `banExpires` is not a ban.** better-auth clears the fields on the next
+  sign-in; we treat the ban as over without writing on a read path.
+- The schema declares these fields `.nullish()`, not `.optional()`: `unbanUser` writes
+  `null` rather than removing them, and `.optional()` rejects `null`.
+
+### A banned owner's tenants are closed
+
+`withTenant` refuses a tenant whose **owner** is banned, for every member. Without it a
+ban was trivial to route around: invite someone, get banned, carry on operating the
+tenant — and its wallet — through them.
+
+It costs no extra query, because `withTenant` already loads the owner for the RBAC
+cascade. Note what it means: **members of a shared tenant lose access while its owner is
+banned, including ones who did nothing wrong.** That is the intended reading of
+suspending an account, but it is a blast radius worth knowing before you ban somebody.
+
+Banning a *member* does not close the tenant — only the owner does.
+
+### A banned inviter lends nothing
+
+The RBAC cascade in `withAuthGuard` resolves a member's effective role from their
+**inviter's** role, so a ban that stopped at the inviter was routable around one level in:
+get banned, and everybody you invited carried on holding the role you delegated.
+
+`withAuthGuard` now checks the parent member's user and **denies outright** — role
+resolved, no policies, `allow()` always false — when that inviter is banned or their user
+record is gone. Denying is the only safe answer: the obvious-looking fallback to
+`tenant.owner.role` would hand the invitee a *higher* role than the ban just took away.
+
+It costs one projected user lookup, and only on the cascade path (a non-owner member of a
+tenant). The owner's own ban is caught earlier and more cheaply by `withTenant`.
+
+Note that the invitee keeps their *membership*: nothing is deleted, and unbanning the
+inviter restores their access with no repair step. Removing the inviter instead is what
+takes their invitees with them — see
+[Who can see and remove whom](#who-can-see-and-remove-whom).
+
 ## Multi-Tenancy
 
 A tenant is an isolated workspace; membership links users to tenants with a role. Requests
@@ -328,6 +395,7 @@ enforces them if you bypass them:
 - a tenant is useless without its owner membership, and the two must be written in one
   transaction;
 - deleting a tenant has to take every membership with it;
+- removing a member has to take the members they invited with them;
 - the creation gate has to run.
 
 | Method | Does |
@@ -335,6 +403,7 @@ enforces them if you bypass them:
 | `Tenant.create({ input, user, req?, databaseSession? })` | Runs the gate, then writes the tenant and its owner member in one transaction. Returns `{ tenantId, memberId }`. |
 | `Tenant.update({ tenant, input, createdBy?, databaseSession? })` | Updates a tenant's own fields and stamps `updatedAt`. Returns the Mongo result. |
 | `Tenant.del({ tenant, createdBy?, databaseSession? })` | Deletes the tenant and every membership pointing at it, in one transaction. Returns `{ tenants, members }`. |
+| `Tenant.removeInvitees({ tenant, user, databaseSession? })` | Removes everybody below a member — their invitees, and those invitees' invitees, down the tree. Returns the count. See [Removal cascades](#removal-cascades). |
 
 `createdBy` scopes a write to the tenant's creator — the HTTP routes always pass it, so
 one user cannot rename or delete another's tenant. Omit it for an administrative
@@ -415,6 +484,45 @@ would be worse), so keep the gate cheap in that case, or create without a sessio
 > the tenants CRUD, which is isolated by `createdBy`. Both were collection scans before
 > it; re-run setup to pick it up.
 
+### Who can see and remove whom
+
+`routes/tenantMembers.ts` scopes the whole CRUD — `get`, `count`, `update` and `del` — by
+who is asking:
+
+| Caller | Sees and manages |
+| ------ | ---------------- |
+| the tenant **owner** | every member of the tenant |
+| anybody else | only the members **they** invited (`createdBy` is their user) |
+
+Two things this changed, both worth knowing before you build a members screen:
+
+- **A member's list is no longer the whole workspace.** It used to be: any member could
+  `GET /tenantMembers/api/` and read every other member's row, email address included.
+  Now a member sees their own invitees and nothing else — **not even their own row**, whose
+  `createdBy` is their inviter. Use `tenantMemberships.get` (`/tenantMemberships/api/`)
+  for "which tenants am I in, and as what"; that one is scoped to `user: me`.
+- **The owner can now manage members they did not personally invite.** Before, `del` and
+  `patch` were pinned to `createdBy: me` for everyone, so an owner could not remove
+  somebody a lead had invited — nobody could, once the lead was gone.
+
+#### Removal cascades
+
+**Removing a member removes everybody below them**: the people they invited, the people
+*those* invited, all the way down, in the same transaction as the removal itself.
+
+It has to work that way, because an invitee's effective role comes from their inviter
+through the RBAC cascade. Left behind, they keep operating on a role delegated by somebody
+who is no longer in the tenant — and nobody but the owner can even see them to clean up.
+
+`Tenant.removeInvitees({ tenant, user, databaseSession? })` is the operation; `user` is
+the removed member's **user** id, because that is what their invitees carry as
+`createdBy`. It walks one query per level of the tree and returns how many went. Call it
+yourself if you remove a membership outside the HTTP route.
+
+The owner's own membership **cannot** be removed through the route (400): the cascade
+would take everybody they invited, which is the whole tenant, and leave a tenant nobody
+owns. Delete the tenant with `Tenant.del` instead, which clears its memberships properly.
+
 ### Temporary memberships (expiry)
 
 A membership can be time-limited. The inviter opts in by passing `membershipExpiresAt` (an
@@ -454,7 +562,8 @@ Gotchas:
   trail, and the membership is reinstated by `PATCH`ing `expiresAt` to a later date (or
   clearing it). There is no TTL cleanup.
 - `PATCH`ing `expiresAt` to a past date is the way to revoke access immediately.
-- Only the member's inviter can patch/delete them (`isolationFields` pins `createdBy`).
+- The member's inviter can patch/delete them, and so can the tenant owner — see
+  [Who can see and remove whom](#who-can-see-and-remove-whom).
 - Owner memberships created by `routes/tenants.ts` never carry an expiry.
 - A member whose membership expires still exists as a *user*; only tenant-scoped access is
   denied.
@@ -490,6 +599,9 @@ Behaviors worth knowing:
 
 - The whole access-control + policy set is loaded once and **cached for 30 seconds** (via
   `core/utils/cache.ts`). Policy/role edits take up to 30s to take effect.
+- **A banned inviter lends no role.** On the cascade path the parent member's user is
+  checked, and a banned (or deleted) inviter denies the request outright rather than
+  falling back to the owner's role. See [Bans](#bans).
 - **An OAuth/API-key scope is a policy NAME.** This is the single most surprising thing
   about the RBAC model. `scopes` are not a separate namespace: they are matched against
   `accessControlPolicy.name`, and a token's permissions become the intersection of its

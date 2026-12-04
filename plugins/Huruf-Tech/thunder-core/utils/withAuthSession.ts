@@ -4,7 +4,7 @@ import { ObjectId, WithId } from "mongodb";
 import { auth } from "@/lib/auth.ts";
 import { Response } from "@/core/http/response.ts";
 import { sessionModel, sessionSchema } from "@/schemas/session.ts";
-import { userModel, userSchema } from "@/schemas/user.ts";
+import { isUserBanned, userModel, userSchema } from "@/schemas/user.ts";
 import { OAuth2 } from "@/lib/oauth2.ts";
 import { withCachedOnRequest } from "./withCachedOnRequest.ts";
 import { rememberSessionToken } from "@/lib/authBridge.ts";
@@ -24,7 +24,7 @@ export type TWithAuthSession = {
 };
 
 // @ts-expect-error overrides
-const _withAuthSession: TWithAuthSession = async (req, silent) => {
+const resolveCredentials: TWithAuthSession = async (req, silent) => {
   const authorization = req.headers?.get("authorization");
 
   // Match, never strip. `replace` returns the string untouched when the
@@ -160,6 +160,39 @@ const _withAuthSession: TWithAuthSession = async (req, silent) => {
     },
     auth,
   };
+};
+
+/**
+ * Resolves the request, then refuses a user who is banned.
+ *
+ * The check lives here, after the credential branches, so it covers all three
+ * of them. It used to be covered by none: better-auth checks `banned` only
+ * when creating a session, and `banUser` deletes existing sessions — so a
+ * cookie or OAuth-bearer request died because its session had vanished, while
+ * an **API key has no session behind it and kept working indefinitely**.
+ *
+ * Silent mode returns `undefined`, so a banned user is treated as a guest:
+ * public routes still answer, everything gated is refused, and `withAuthSession`
+ * throws 403 for any handler that requires a user. That matches better-auth,
+ * which simply refuses to issue them a session.
+ */
+// @ts-expect-error overrides
+const _withAuthSession: TWithAuthSession = async (req, silent) => {
+  const resolved = await resolveCredentials(req, silent as true);
+
+  if (!resolved) return;
+
+  if (isUserBanned(resolved.user)) {
+    if (silent) return;
+
+    throw Response.forbidden(
+      resolved.user.banReason
+        ? `Your account has been suspended: ${resolved.user.banReason}`
+        : "Your account has been suspended.",
+    );
+  }
+
+  return resolved;
 };
 
 export const withAuthSession: TWithAuthSession = (req, silent) => {

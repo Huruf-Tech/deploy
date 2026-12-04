@@ -172,6 +172,63 @@ export class Tenant {
   }
 
   /**
+   * Removes everyone below a member: the people they invited, the people
+   * *those* invited, and so on to the bottom of the tree.
+   *
+   * It has to cascade. An invitee's effective role comes from their inviter
+   * through the RBAC cascade in `utils/withAuthGuard.ts`, so a member left
+   * behind by their inviter's removal keeps operating on a role delegated by
+   * somebody who is no longer in the tenant — and nobody below the owner can
+   * even see them to clean up, because a member only lists their own invitees.
+   *
+   * `user` is the removed member's **user** id, because that is what their
+   * invitees carry as `createdBy`. Pass a `databaseSession` to make this
+   * atomic with the removal itself; the HTTP route does.
+   *
+   * Returns how many memberships went.
+   */
+  static async removeInvitees(opts: {
+    tenant: ObjectId;
+    user: ObjectId;
+    databaseSession?: ClientSession;
+  }) {
+    const seen = new Set<string>();
+    const ids: ObjectId[] = [];
+
+    // One query per level of the tree, rather than one per member.
+    let frontier = [opts.user];
+
+    while (frontier.length) {
+      const children = await tenantMemberModel.find({
+        tenant: opts.tenant,
+        createdBy: { $in: frontier },
+      }, {
+        session: opts.databaseSession,
+        projection: { user: 1 },
+      }).toArray();
+
+      frontier = [];
+
+      for (const child of children) {
+        // Self-referencing (an owner) and mutual invites would otherwise loop.
+        if (seen.has(child._id.toString())) continue;
+
+        seen.add(child._id.toString());
+        ids.push(child._id);
+        frontier.push(child.user);
+      }
+    }
+
+    if (!ids.length) return 0;
+
+    const { deletedCount } = await tenantMemberModel.deleteMany({
+      _id: { $in: ids },
+    }, { session: opts.databaseSession });
+
+    return deletedCount;
+  }
+
+  /**
    * Deletes a tenant along with every membership pointing at it.
    *
    * The memberships have to go: one left behind refers to a tenant that no

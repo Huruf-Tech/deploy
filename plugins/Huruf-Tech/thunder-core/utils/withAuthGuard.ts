@@ -11,6 +11,15 @@ import {
   accessControlPolicyModel,
   accessControlPolicySchema,
 } from "../schemas/accessControlPolicy.ts";
+import { isUserBanned, userModel } from "../schemas/user.ts";
+
+/** Resolved, but permitted nothing. */
+const denied = (role: string): TAuthGuard => ({
+  role,
+  subRoles: [],
+  policies: [],
+  allow: () => false,
+});
 
 export type TPermitFunction = (scope: string, action?: string) => boolean;
 
@@ -90,6 +99,22 @@ const _withAuthGuard: TWithAuthGuard = async (req) => {
 
       const parentMember = await tenant.getParentMember();
 
+      // A banned inviter lends nothing. `withTenant` already closes a banned
+      // *owner's* tenant, but an inviter part-way down the chain kept handing
+      // their role to everyone they invited, so a ban was still routable
+      // around one level in. Denying is the only safe answer here: falling
+      // back to `tenant.owner.role` would hand the invitee a *higher* role
+      // than the ban took away.
+      if (parentMember) {
+        const parent = await userModel.findOne({ _id: parentMember.user }, {
+          projection: { banned: 1, banExpires: 1 },
+        });
+
+        if (!parent || isUserBanned(parent)) {
+          return denied(tenant.member.role ?? role);
+        }
+      }
+
       role = parentMember?.role ?? tenant.owner.role;
       childRole = tenant.member.role;
     }
@@ -116,14 +141,7 @@ const _withAuthGuard: TWithAuthGuard = async (req) => {
     );
 
     if (!parentSubRoles.includes(childRole) || childGrantsRoot) {
-      return {
-        role: childRole,
-        subRoles: [],
-        policies: [],
-        allow() {
-          return false;
-        },
-      };
+      return denied(childRole);
     }
   }
 
@@ -144,16 +162,7 @@ const _withAuthGuard: TWithAuthGuard = async (req) => {
 
   const resolvedRole = childRole ?? role;
 
-  if (!policyIds?.size) {
-    return {
-      role: resolvedRole,
-      subRoles: [],
-      policies: [],
-      allow() {
-        return false;
-      },
-    };
-  }
+  if (!policyIds?.size) return denied(resolvedRole);
 
   const targetPolicies = Array.from(policyIds).map((id) => policyById.get(id)!);
   const hasRootPolicy = targetPolicies.some((policy) => policy.name === "root");

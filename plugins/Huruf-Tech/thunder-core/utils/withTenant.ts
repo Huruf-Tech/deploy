@@ -10,7 +10,7 @@ import {
   type tenantMemberSchema,
 } from "../schemas/tenantMember.ts";
 import { tenantModel, type tenantSchema } from "@/schemas/tenant.ts";
-import { userModel, userSchema } from "../schemas/user.ts";
+import { isUserBanned, userModel, userSchema } from "../schemas/user.ts";
 
 export type TTenantDetails = {
   tenant: WithId<z.output<typeof tenantSchema>>;
@@ -63,6 +63,18 @@ const _withTenant: TWithTenant = async (req, silent) => {
     const owner = await userModel.findOne(tenant.createdBy);
 
     if (!owner) throw Response.forbidden("Tenant owner not found!");
+
+    // Suspending an account suspends the workspaces it owns. Banning the
+    // owner already stops the owner, but their members kept operating the
+    // tenant - and its wallet - which left an obvious way around a ban:
+    // invite someone, get banned, carry on through them.
+    //
+    // Free to check: the owner is already loaded for the role cascade.
+    if (isUserBanned(owner)) {
+      throw Response.forbidden(
+        "This tenant is unavailable because its owner's account is suspended.",
+      );
+    }
 
     return {
       tenant,

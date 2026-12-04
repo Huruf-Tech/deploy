@@ -11,12 +11,32 @@ import { mongodb } from "@/database.ts";
 import { tenantInviteModel } from "../schemas/tenantInvite.ts";
 import { withTenant } from "../utils/withTenant.ts";
 import { withAuthGuard } from "../utils/withAuthGuard.ts";
+import { withCachedOnRequest } from "../utils/withCachedOnRequest.ts";
+import { Tenant } from "../lib/tenant.ts";
 import { Response } from "@/core/http/response.ts";
+import { ClientSession, ObjectId } from "mongodb";
 
 export default new Router("/api", function tenantMembers(router) {
   const tenantMemberInputSchema = z.object({
     invite: $objectId,
   });
+
+  /**
+   * The member a `DELETE` is about, read while the row still exists.
+   *
+   * `afterDel` needs its `user` to find the people it invited, and by then the
+   * row is gone — so `beforeDel` reads it and this memoizes the read for both.
+   */
+  const removedMember = (
+    req: Request,
+    _id: ObjectId,
+    session?: ClientSession,
+  ) =>
+    withCachedOnRequest(
+      req,
+      "removedMember",
+      () => tenantMemberModel.findOne({ _id }, { session }),
+    );
 
   createCRUD({
     router,
@@ -48,15 +68,47 @@ export default new Router("/api", function tenantMembers(router) {
           throw Response.badRequest("Invalid sub-role selected");
         }
       },
+      async beforeDel({ _id, session }, req) {
+        const member = await removedMember(req, _id, session);
+
+        // Removing the owner's own membership would cascade through everyone
+        // they invited, i.e. the whole tenant, and leave a tenant nobody owns.
+        if (member?.isOwner) {
+          throw Response.badRequest(
+            "The owner's membership cannot be removed. Delete the tenant instead.",
+          );
+        }
+      },
+      async afterDel({ _id, results, session }, req) {
+        // `createCRUD` skips its own check when this hook exists.
+        if (!results.deletedCount) {
+          throw new Error("No record deleted!", { cause: results });
+        }
+
+        // Memoized: this is the read `beforeDel` already did, pre-delete.
+        const member = await removedMember(req, _id);
+
+        if (!member) return;
+
+        await Tenant.removeInvitees({
+          tenant: member.tenant,
+          user: member.user,
+          databaseSession: session,
+        });
+      },
     },
     isolationFields: async (req) => {
-      const { tenant, user } = await withTenant(req);
+      const { tenant, member, user } = await withTenant(req);
 
-      if (["patch", "delete"].includes(req.method.toLowerCase())) {
-        return { tenant: tenant._id, createdBy: user._id };
+      // The owner manages the whole workspace. Everybody else is scoped to the
+      // members they invited themselves — for `patch`/`delete` because a lead
+      // has no business re-roling a peer, and for `get`/`count` because the
+      // member list carries every joined user's email address.
+      if (member.isOwner && user._id.equals(tenant.createdBy)) {
+        return { tenant: tenant._id };
       }
 
-      return { tenant: tenant._id };
+      return { tenant: tenant._id, createdBy: user._id };
     },
   });
 
