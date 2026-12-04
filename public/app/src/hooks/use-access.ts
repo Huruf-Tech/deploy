@@ -12,7 +12,7 @@ type TMe = Awaited<ReturnType<typeof ThunderSDK.access.me>>
 let latest: TMe | null | undefined
 
 /** Whether the caller is the workspace owner, as last read (true until known). */
-export const isOwnerNow = () => latest?.owner ?? true
+export const isOwnerNow = () => !latest || latest.owner
 
 /**
  * What the caller may do here (PLAN §32), refreshed every minute so working
@@ -29,8 +29,9 @@ export function useAccess() {
     return () => clearInterval(timer)
   }, [reload])
 
-  // Unknown yet: as the owner (the server refuses what isn't allowed).
-  const owner = data === undefined || !!data?.owner
+  // Unknown yet, or not readable (before `setup:prod` grants `access` to
+  // everyone): as the owner. The server refuses what isn't allowed.
+  const owner = !data || data.owner
   const server = (id: string) => data?.servers.find((s) => s._id === id)
   const project = (id: string) => data?.projects.find((p) => p._id === id)
   return {
