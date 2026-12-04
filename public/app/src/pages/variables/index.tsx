@@ -50,6 +50,7 @@ import { ago } from "@/lib/format"
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
 import { useIsOwner } from "@/pages/rentals/rental"
+import { useAccess } from "@/hooks/use-access"
 
 function SecretValue({
   variable,
@@ -177,11 +178,23 @@ export function VariableTable({
     both: t("Build and runtime"),
   }
 
-  // A workspace's and its projects' secrets leave in one file: the owner's call.
+  // Who may change and read what (PLAN §32.2): your own always; shared ones
+  // as the owner allows; a project's by its grant. A workspace's secrets
+  // leave in one file only for the owner, a project's also for its Secrets.
   const isOwner = useIsOwner()
+  const access = useAccess()
+  const canWrite =
+    scope.scope === "global" ||
+    (scope.scope === "tenant"
+      ? access.canEditSharedVariables
+      : access.canDeployProject(scope.project ?? ""))
+  const canSecrets =
+    scope.scope === "global" ||
+    (scope.scope === "tenant"
+      ? isOwner
+      : access.canSeeSecrets(scope.project ?? ""))
   const canExport =
-    (scope.scope === "global" || isOwner) &&
-    ThunderSDK.isPermitted("variables", "exportEnv")
+    canSecrets && ThunderSDK.isPermitted("variables", "exportEnv")
   const [exporting, setExporting] = React.useState(false)
   const exportEnv = async () => {
     setExporting(true)
@@ -221,12 +234,20 @@ export function VariableTable({
           <IconFileExport aria-hidden /> {t("Export .env")}
         </Button>
       )}
-      <Button size="sm" variant="outline" onClick={() => setImporting(true)}>
-        <IconFileImport aria-hidden /> {t("Import .env")}
-      </Button>
-      <Button size="sm" onClick={() => setEditing("new")}>
-        <IconPlus aria-hidden /> {t("Add variable")}
-      </Button>
+      {canWrite && (
+        <>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setImporting(true)}
+          >
+            <IconFileImport aria-hidden /> {t("Import .env")}
+          </Button>
+          <Button size="sm" onClick={() => setEditing("new")}>
+            <IconPlus aria-hidden /> {t("Add variable")}
+          </Button>
+        </>
+      )}
     </>
   )
 
@@ -294,7 +315,11 @@ export function VariableTable({
       className: "max-w-40 md:max-w-72",
       cell: (variable) =>
         variable.isSecret ? (
-          <SecretValue variable={variable} scope={scope} />
+          canSecrets ? (
+            <SecretValue variable={variable} scope={scope} />
+          ) : (
+            <span className="text-xs text-muted-foreground">{t("Secret")}</span>
+          )
         ) : (
           <div className="flex items-center gap-1">
             <span
@@ -336,28 +361,29 @@ export function VariableTable({
       id: "actions",
       header: <span className="sr-only">{t("Actions")}</span>,
       className: "w-20",
-      cell: (variable) => (
-        <div className="flex justify-end gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setEditing(variable)}
-            aria-label={t("Edit {{key}}", { key: variable.key })}
-          >
-            <IconPencil />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setDeleting(variable)}
-            aria-label={t("Delete {{key}}?", {
-              key: variable.key,
-            })}
-          >
-            <IconTrash />
-          </Button>
-        </div>
-      ),
+      cell: (variable) =>
+        canWrite && (
+          <div className="flex justify-end gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setEditing(variable)}
+              aria-label={t("Edit {{key}}", { key: variable.key })}
+            >
+              <IconPencil />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setDeleting(variable)}
+              aria-label={t("Delete {{key}}?", {
+                key: variable.key,
+              })}
+            >
+              <IconTrash />
+            </Button>
+          </div>
+        ),
     },
   ]
 
@@ -407,7 +433,7 @@ export function VariableTable({
           ThunderSDK.variables.del({ params: { id }, query: scope })
         }
         onDone={reload}
-        canDelete={ThunderSDK.isPermitted("variables", "del")}
+        canDelete={canWrite && ThunderSDK.isPermitted("variables", "del")}
       />
 
       <ImportEnvDialog

@@ -6,14 +6,8 @@ import { IconAlertTriangle } from "@tabler/icons-react"
 import { getLocalPath } from "@/core/lib/utils"
 
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox"
+import { TimeZoneField } from "@/components/time-zone-field"
+import { browserZone } from "@/lib/time-zone"
 import {
   Field,
   FieldDescription,
@@ -72,16 +66,6 @@ const cronOf = (mode: TMode, time: string, day: number) => {
   const [h, m] = time.split(":").map(Number)
   return `${m || 0} ${h || 0} * * ${mode === "weekly" ? day : "*"}`
 }
-
-const browserZone = () => {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-  } catch {
-    return "UTC"
-  }
-}
-
-const ZONES = ["UTC", ...Intl.supportedValuesOf("timeZone")]
 
 const TONE: Record<TRestartResult["status"], TTone> = {
   ok: "success",
@@ -266,33 +250,11 @@ export function MaintenanceEditor({
             )}
           </div>
 
-          <Field>
-            <FieldLabel htmlFor="s-restart-zone">{t("Time zone")}</FieldLabel>
-            <Combobox
-              items={ZONES}
-              value={value.timezone}
-              onValueChange={(zone: string | null) =>
-                zone && set({ timezone: zone })
-              }
-            >
-              <ComboboxInput
-                id="s-restart-zone"
-                dir="ltr"
-                className="w-full sm:max-w-sm"
-                placeholder="UTC"
-              />
-              <ComboboxContent>
-                <ComboboxEmpty>{t("No time zone found.")}</ComboboxEmpty>
-                <ComboboxList>
-                  {(zone: string) => (
-                    <ComboboxItem key={zone} value={zone}>
-                      {zone}
-                    </ComboboxItem>
-                  )}
-                </ComboboxList>
-              </ComboboxContent>
-            </Combobox>
-          </Field>
+          <TimeZoneField
+            id="s-restart-zone"
+            value={value.timezone}
+            onChange={(timezone) => set({ timezone })}
+          />
 
           {servers.length > 1 && (
             <FieldSet>

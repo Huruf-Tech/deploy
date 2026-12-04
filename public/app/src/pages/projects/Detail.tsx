@@ -90,6 +90,7 @@ import {
 } from "./shared"
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
+import { useAccess } from "@/hooks/use-access"
 
 const TerminalSheet = React.lazy(() => import("@/pages/servers/TerminalSheet"))
 
@@ -171,10 +172,13 @@ function DeployButton({
   const [stopping, setStopping] = React.useState(false)
   const restart = useRestart(project, onDeployed)
   const busy = deploying || !!restart?.busy
+  // Deploying needs Deploy on the project (PLAN §32.2).
+  const access = useAccess()
   const canStop =
     !!project.release && ThunderSDK.isPermitted("projects", "setStoppedProject")
 
   // Stopped: it takes no deploys, so starting is the one action.
+  if (!access.canDeployProject(project._id)) return null
   if (project.stopped)
     return <StartButton projectId={project._id} onDone={onChanged} />
 
@@ -1139,6 +1143,7 @@ type TContainer = TProject["containers"][number]
 /** A project (PLAN §15.6 item 4): deploys, releases, logs, shells, variables, settings. */
 export default function ProjectDetail() {
   const { t } = useTranslation()
+  const access = useAccess()
   const { id = "" } = useParams()
   const location = useLocation()
   const [tab, setTab] = React.useState(
@@ -1293,7 +1298,7 @@ export default function ProjectDetail() {
           >
             <IconFileText aria-hidden /> {t("Logs")}
           </Button>
-          {canShell && (
+          {canShell && access.canShell(c.server) && (
             <Button
               size="xs"
               variant="outline"

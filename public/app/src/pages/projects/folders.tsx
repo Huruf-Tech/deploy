@@ -37,6 +37,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { errorMessage } from "@/lib/utils"
+import { useAccess } from "@/hooks/use-access"
 
 /**
  * Folders on the Projects page (project groups: an API, its database, its
@@ -236,10 +237,13 @@ export function MoveMenu({
   trigger?: React.ReactElement
 }) {
   const { t } = useTranslation()
+  // Folders are the owner's to arrange (PLAN §32.2): moving grants access.
+  const { owner } = useAccess()
   const canMove =
-    kind === "servers"
+    owner &&
+    (kind === "servers"
       ? ThunderSDK.isPermitted("servers", "moveToFolder")
-      : ThunderSDK.isPermitted("projects", "update")
+      : ThunderSDK.isPermitted("projects", "update"))
   if (!canMove) return null
 
   const move = async (folder: string | null) => {
@@ -340,9 +344,10 @@ export function FolderMenu({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [deleting, setDeleting] = React.useState(false)
-  const canUpdate = ThunderSDK.isPermitted(GROUPS[kind], "update")
-  const canDelete = ThunderSDK.isPermitted(GROUPS[kind], "del")
-  if (!canUpdate && !canDelete && !createHref) return null
+  const { owner } = useAccess()
+  const canUpdate = owner && ThunderSDK.isPermitted(GROUPS[kind], "update")
+  const canDelete = owner && ThunderSDK.isPermitted(GROUPS[kind], "del")
+  if (!owner) return null
 
   return (
     <>

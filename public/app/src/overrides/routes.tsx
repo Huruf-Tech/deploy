@@ -24,6 +24,7 @@ import {
   IconUserShield,
   IconScale,
   IconFlag,
+  IconUsers,
 } from "@tabler/icons-react"
 import { ThunderSDK } from "thunder-sdk"
 
@@ -52,6 +53,9 @@ import ControlPlane from "@/pages/admin/ControlPlane"
 import Network from "@/pages/network"
 import AlertRules from "@/pages/alerts"
 import AlertHistory from "@/pages/alerts/History"
+import Members from "@/pages/members"
+import Member from "@/pages/members/Member"
+import { isOwnerNow } from "@/hooks/use-access"
 
 /** Nav groups follow PLAN §15.2; each phase adds its group with a priority in that order. */
 export const routes: TRoutesOverride = {
@@ -168,6 +172,20 @@ export const routes: TRoutesOverride = {
     display: () => ThunderSDK.isPermitted("controlPlane", "overview"),
     Component: ControlPlane,
   },
+  // Members and their access (PLAN §32.9): the owner and team leads.
+  access: {
+    name: "Members",
+    path: "members",
+    group: "Configuration",
+    icon: IconUsers,
+    priority: 5,
+    display: () => ThunderSDK.isPermitted("access", "members"),
+    Component: () => <Outlet />,
+    children: [
+      { index: true, display: false, Component: Members },
+      { path: ":id", display: false, Component: Member },
+    ],
+  },
   // Every member sees plan & usage; only the owner changes it.
   billing: {
     name: "Plan & usage",
@@ -240,7 +258,8 @@ export const routes: TRoutesOverride = {
     group: "Infrastructure",
     icon: IconNetwork,
     priority: 1,
-    display: () => ThunderSDK.isPermitted("networks", "get"),
+    // The owner's alone since access per server and project (PLAN §32.2).
+    display: () => isOwnerNow() && ThunderSDK.isPermitted("networks", "get"),
     Component: Network,
   },
   registries: {
@@ -291,7 +310,7 @@ export const routes: TRoutesOverride = {
     group: "Monitoring",
     icon: IconBell,
     priority: 0,
-    display: () => ThunderSDK.isPermitted("alertRules", "list"),
+    display: () => isOwnerNow() && ThunderSDK.isPermitted("alertRules", "list"),
     Component: AlertRules,
   },
   alertEvents: {

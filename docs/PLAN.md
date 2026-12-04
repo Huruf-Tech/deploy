@@ -1657,9 +1657,13 @@ The owner (2026-12-04): employees see and act only on the servers and projects t
     - Members can no longer resolve variables (`variables/resolve` hands out secrets): the owner's keys only.
     - Tests: `tests/access_test.ts` (nothing by default, folders, machines with Shell and secrets, working hours and Allow now, a lead sharing within limits and narrowing their team, removing a lead removes the team, taking access back); `tests/rbac_test.ts` updated.
 - **22c Dashboard** (§32.9): Members and access, the Give access dialog, and member views that show only what they may see.
+  - **Status: built (pending review), 2026-12-04.** DESIGN §9f. Not built: the "People with access" panel on server and project pages, and giving access in the invite itself (a grant needs the membership, which exists once they join).
 - **22d Team leads** (§32.4): the `lead` and `member` roles, sharing within one's own access, a team bounded by its lead.
+  - **Status: built (pending review), with 22b:** roles, Can share, the bound, a member's new project granted to them and their lead; removing a lead removes their team (thunder-core).
 - **22e Schedules** (§32.5): weekly windows per member, streams ending at the window's close, "Allow now for…".
+  - **Status: built (pending review), with 22b and 22c:** checked in the access hook on every workspace request of a member, so a stream stops at its next read once the window closes.
 - **22f 2FA and the audit trail** (§32.6): Shell and Secrets need 2FA and never work through API keys; every change is a security event.
+  - **Status: built (pending review), with 22b:** shells and secrets refused to a member's API keys and OAuth tokens; §31.3's fresh code still applies; `accessChanged` and `outsideSchedule` security events; the owner emailed when a lead gives Shell or Secrets.
 
 ### Phase 14 — Backlog (after MVP)
 - Ability to upgrade already installed agent along with its deps — **done (pending review):**

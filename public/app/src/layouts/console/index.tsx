@@ -26,6 +26,7 @@ import { NotificationPopover } from "@/core/pages/notifications/notification-pop
 import { features } from "@/core/lib/features"
 import { useLogout } from "@/core/protected"
 import { CardBanner } from "./card-banner"
+import { WorkingHours } from "./working-hours"
 import { AttackModeBanner, AttackModeDialog } from "./attack-mode"
 import { useAttackMode } from "@/hooks/use-attack-mode"
 import { StepUpDialog } from "@/components/step-up"
@@ -191,7 +192,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           // One side gutter for every page, core's and ours (DESIGN §3).
           className="page-transition relative flex min-h-0 w-full flex-1 flex-col md:px-4"
         >
-          {children}
+          <WorkingHours>{children}</WorkingHours>
         </div>
         {shell && <ShellDock open={shellOpen} onOpenChange={setShellOpen} />}
       </SidebarInset>

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { queries } from "@/lib/queries"
 import { FolderDialog } from "@/pages/projects/folders"
 import { AddServerButton } from "./AddServerButton"
+import { useAccess } from "@/hooks/use-access"
 import { ClearCachesButton } from "./ClearCachesButton"
 import { RentServerButton } from "@/pages/rentals/Rentals"
 
@@ -28,7 +29,8 @@ function NewFolderButton() {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
   const [, setParams] = useSearchParams()
-  if (!ThunderSDK.isPermitted("serverGroups", "create")) return null
+  const { owner } = useAccess()
+  if (!owner || !ThunderSDK.isPermitted("serverGroups", "create")) return null
   return (
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>

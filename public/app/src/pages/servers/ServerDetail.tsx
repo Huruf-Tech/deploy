@@ -39,6 +39,7 @@ import { ServerLabels, ServerName } from "./ServerLabels"
 import { HostSetup } from "./HostSetup"
 import { RemoveServerDialog } from "./RemoveServerDialog"
 import { useIsOwner } from "@/pages/rentals/rental"
+import { useAccess } from "@/hooks/use-access"
 import { RentalPanel } from "@/pages/rentals/Rentals"
 import { HostingPanel, OwnerRequests } from "@/pages/rentals/HostingPanel"
 import { PageHeader } from "@/components/console/page-header"
@@ -104,7 +105,10 @@ function LiveMetrics({
   server: string
   onShell: (container: string) => void
 }) {
-  const canShell = ThunderSDK.isPermitted("streams", "openTerminal")
+  // Shells need Shell on this server (PLAN §32.2).
+  const canShell =
+    useAccess().canShell(server) &&
+    ThunderSDK.isPermitted("streams", "openTerminal")
   const { t } = useTranslation()
   const [samples, setSamples] = React.useState<TSample[]>([])
   const [logs, setLogs] = React.useState<string | null>(null)
@@ -429,6 +433,7 @@ export default function ServerDetail() {
   const { t } = useTranslation()
   // Removing servers is the owner's alone (PLAN §32.2).
   const owner = useIsOwner()
+  const access = useAccess()
   const { id = "" } = useParams<{ id: string }>()
   const [live, setLive] = React.useState<TLiveness>()
   const [removing, setRemoving] = React.useState(false)
@@ -497,6 +502,7 @@ export default function ServerDetail() {
             {state === "online" && <AgentUpdate server={server} />}
             <RebootServer server={server} online={state === "online"} />
             {state === "online" &&
+              access.canShell(server._id) &&
               ThunderSDK.isPermitted("streams", "openHostTerminal") && (
                 <Button
                   size="sm"

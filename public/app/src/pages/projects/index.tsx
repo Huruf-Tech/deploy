@@ -48,6 +48,7 @@ import {
 } from "./folders"
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
+import { useAccess } from "@/hooks/use-access"
 
 /** Projects (PLAN §15.6): what runs, where, and how the last deploy went. */
 export default function ProjectsPage() {
@@ -55,6 +56,7 @@ export default function ProjectsPage() {
   const navigate = useNavigate()
   const { data, isLoading, reload } = useCached(queries.projects())
   const selection = useSelection()
+  const access = useAccess()
   const [search, setSearch] = React.useState("")
   const foldersQuery = useCached(queries.folders())
   const folders = foldersQuery.data ?? []
@@ -111,11 +113,12 @@ export default function ProjectsPage() {
       <IconPlus aria-hidden /> {t("New project")}
     </Button>
   )
-  const newFolder = ThunderSDK.isPermitted("projectGroups", "create") && (
-    <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
-      <IconFolderPlus aria-hidden /> {t("New folder")}
-    </Button>
-  )
+  const newFolder = access.owner &&
+    ThunderSDK.isPermitted("projectGroups", "create") && (
+      <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
+        <IconFolderPlus aria-hidden /> {t("New folder")}
+      </Button>
+    )
 
   const columns: TColumn<TProjectSummary>[] = [
     {

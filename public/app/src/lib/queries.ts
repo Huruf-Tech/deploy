@@ -255,6 +255,39 @@ export const queries = {
       ["payments", "config"],
       async ({ signal }) => await ThunderSDK.payments.config({ signal })
     ),
+  /** Servers by name, for pickers (Give access): what the caller sees. */
+  serverNames: () =>
+    query(["servers", "names"], async ({ signal }) =>
+      can("servers", "get")
+        ? (
+            await ThunderSDK.servers.get({
+              signal,
+              params: {},
+              query: {
+                limit: 2_000,
+                project: { name: 1, group: 1, "provider.kind": 1 },
+              },
+            })
+          ).results
+        : []
+    ),
+  /** What the caller may do in this workspace (PLAN §32): the owner has everything. */
+  accessMe: () =>
+    query(["access", "me"], async ({ signal }) =>
+      can("access", "me") ? await ThunderSDK.access.me({ signal }) : null
+    ),
+  /** The members the caller manages: everyone for the owner, a lead's team. */
+  accessMembers: () =>
+    query(
+      ["access", "members"],
+      async ({ signal }) => await ThunderSDK.access.members({ signal })
+    ),
+  accessMember: (id: string) =>
+    query(
+      ["access", "members", id],
+      async ({ signal }) =>
+        await ThunderSDK.access.member({ signal, params: { id } })
+    ),
   /** Attack mode (PLAN §31.1): every dashboard shows a banner while it's on. */
   securityState: () =>
     query(["security", "state"], async ({ signal }) =>

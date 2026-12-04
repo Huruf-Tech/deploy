@@ -231,6 +231,15 @@ Project groups are **folders on the Projects page**, not a nav item, and since 2
   - Without 2FA on, the dialog links to the account's Security tab instead.
   - New shell or secret actions use `withStepUp`; never ask for the code on the page itself.
 
+## 9f. Members and access (PLAN §32)
+
+- **`useAccess()`** (`hooks/use-access.ts`, from `GET /access/api/me`, refreshed every minute) says what the caller may do: the owner everything; a member per server (see, use, deploy, shell) and project (view, deploy, secrets). The server checks everything; the dashboard only hides what would be refused. While unknown it answers as the owner. `isOwnerNow()` serves nav `display` checks (Private network and Alerts are the owner's).
+- **What hides for members:** folder menus, Move to folder and New folder (the owner's alone); Deploy and its menu without Deploy on the project; terminals and the shell dock without Shell on that server; Add and Import variables and row edits without Deploy (shared variables: without Can change shared variables); secret values read "Secret" without Secrets.
+- **Outside working hours** the layout shows one notice instead of the page (`layouts/console/working-hours.tsx`): "Outside your working hours", with when access opens next.
+- **Members** (Configuration → Members, `pages/members/`): the owner sees everyone, a lead their own team, anyone else a note that the owner and leads manage access. The list: member, role (Team lead or Member, and who they report to), access count, working hours, 2FA, membership expiry. Invite sends a thunder-core invite (the owner picks Team lead or Member; a lead invites Members).
+- **A member's page:** 2FA status (a warning when Shell or Secrets wait for it), **Access** (a table of grants with Shell, Secrets and Can share badges, expiry and Take back), **Give access** (Servers or Projects; All, a folder, a machine with its partitions, a server or project; Put projects on it, View or Deploy, explained under the select; Shell or Secrets; Can share for the owner; an optional end date), **Working hours** (a switch for any time; a time zone and windows of day toggles and from/to times; Allow now for 1, 4 or 8 hours), **Shared variables** (the owner's switch), and Remove (a `ConfirmDialog`: their team goes with them).
+- **`TimeZoneField`** (`components/time-zone-field.tsx`) is the time-zone combobox of Maintenance and working hours.
+
 ## 9c. Private network
 
 "Who reaches whom" is a React Flow graph (`src/pages/network/ReachGraph.tsx`, lazy): servers on a circle, one edge per pair (green both ways, red dashed one way, red no link, grey dotted not in the mesh), the registry host starred. The old matrix stays in the DOM, visually hidden, for screen readers.

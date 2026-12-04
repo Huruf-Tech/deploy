@@ -22,6 +22,7 @@ import { StatusDot } from "@/components/console/status"
 import { cn } from "@/lib/utils"
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
+import { useAccess } from "@/hooks/use-access"
 
 // xterm.js loads only when the shell first opens (PLAN §15.5).
 const TerminalView = React.lazy(() =>
@@ -124,10 +125,13 @@ function ServerPicker({
   onChange: (server: string) => void
 }) {
   const { t } = useTranslation()
-  const servers = [...(useCached(queries.placement()).data ?? [])].sort(
-    (a, b) =>
-      Number(b.online) - Number(a.online) || a.name.localeCompare(b.name)
-  )
+  const { canShell } = useAccess()
+  const servers = [...(useCached(queries.placement()).data ?? [])]
+    .filter((s) => canShell(s.server))
+    .sort(
+      (a, b) =>
+        Number(b.online) - Number(a.online) || a.name.localeCompare(b.name)
+    )
 
   return (
     <Select
