@@ -71,6 +71,10 @@ export async function testSession(
   });
   assertEquals(signup.status, 200, JSON.stringify(signup.json));
   const user = new ObjectId(signup.json.user.id);
+  // Invites need a verified email (thunder-core); nothing is mailed in tests.
+  await mongodb.db().collection("users").updateOne({ _id: user }, {
+    $set: { emailVerified: true },
+  });
   tenant = (await call("POST", "/tenants/api", { name })).json.tenantId;
   const tenantId = new ObjectId(tenant);
   if (opts.card !== false) {
