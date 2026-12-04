@@ -13,6 +13,8 @@ export type list$return = {
     source: string;
     sourceType: "github" | "git" | "image" | "template" | "compose";
     servers: number;
+    /** Where it runs now, else where its next deploy places it */
+    serverNames: string[];
     /** Its app class for capacity footprints (PLAN §7.1) */
     template?: {
         _id: string;

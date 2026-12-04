@@ -2,16 +2,19 @@ import React from "react"
 import { ThunderSDK } from "thunder-sdk"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
+import { useNavigate } from "react-router"
 import {
   IconCheck,
+  IconDots,
   IconFolder,
   IconFolderPlus,
   IconFolderSymlink,
   IconPencil,
+  IconPlus,
   IconTrash,
 } from "@tabler/icons-react"
 
-import { ConfirmationDialog } from "@/core/custom/ConfirmationDialog"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -33,13 +36,12 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { StatusBadge } from "@/components/console/status"
 import { errorMessage } from "@/lib/utils"
-import { isLive, type TProjectSummary } from "./shared"
 
 /**
  * Folders on the Projects page (project groups: an API, its database, its
- * cache kept together) and on the Servers page (server groups), the same UI.
+ * cache kept together) and on the Servers page (server groups), the same UI:
+ * a collapsible row in the list's own table (DESIGN §5).
  */
 export type TFolderKind = "projects" | "servers"
 
@@ -186,89 +188,30 @@ export function FolderDialog({
   )
 }
 
-/** A folder on the Projects page: name, how many projects, what's wrong. */
-export function FolderCard({
-  folder,
-  projects,
-  onOpen,
-}: {
-  folder: TFolder
-  projects: TProjectSummary[]
-  onOpen: () => void
-}) {
-  const { t } = useTranslation()
-  const failed = projects.filter(
-    (p) => p.lastDeployment?.status === "failed"
-  ).length
-  const live = projects.filter((p) => isLive(p.lastDeployment?.status)).length
-  return (
-    <FolderTile
-      folder={folder}
-      count={
-        projects.length === 1
-          ? t("1 project")
-          : t("{{count}} projects", { count: projects.length })
-      }
-      onOpen={onOpen}
-      badges={
-        <>
-          {!!failed && (
-            <StatusBadge
-              state="failed"
-              label={t("{{n}} failed", { n: failed })}
-            />
-          )}
-          {!!live && (
-            <StatusBadge
-              state="building"
-              label={t("{{n}} building", { n: live })}
-            />
-          )}
-        </>
-      }
-      hasBadges={!!failed || !!live}
-    />
-  )
-}
-
-/** A folder card of either page: name, how many, and what needs a look. */
-export function FolderTile({
+/** A folder row's content: name, how many, its description, what needs a look. */
+export function FolderLabel({
   folder,
   count,
   badges,
-  hasBadges,
-  onOpen,
 }: {
   folder: TFolder
   count: string
   badges?: React.ReactNode
-  hasBadges?: boolean
-  onOpen: () => void
 }) {
   return (
-    <li className="relative flex min-w-0 items-start gap-3 rounded-[10px] border bg-card p-3 transition-colors hover:bg-accent/50 has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring">
-      <IconFolder
-        className="mt-0.5 size-5 shrink-0 text-brand-text"
-        aria-hidden
-      />
-      <div className="min-w-0 flex-1">
-        {/* Stretched over the card: the whole card opens the folder. */}
-        <button
-          type="button"
-          onClick={onOpen}
-          className="block w-full truncate text-start text-sm font-semibold after:absolute after:inset-0 after:rounded-[10px] focus-visible:outline-none"
-        >
-          {folder.name}
-        </button>
-        <p className="truncate text-xs text-muted-foreground">
-          {count}
-          {folder.description && ` · ${folder.description}`}
-        </p>
-        {hasBadges && (
-          <div className="mt-1.5 flex flex-wrap gap-1">{badges}</div>
-        )}
-      </div>
-    </li>
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <IconFolder className="size-4 shrink-0 text-brand-text" aria-hidden />
+      <span className="truncate font-medium">{folder.name}</span>
+      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+        {count}
+      </span>
+      {folder.description && (
+        <span className="min-w-0 truncate text-xs text-muted-foreground max-md:hidden">
+          · {folder.description}
+        </span>
+      )}
+      {badges}
+    </div>
   )
 }
 
@@ -376,13 +319,14 @@ export function MoveMenu({
   )
 }
 
-/** Rename and delete for an open folder. Deleting keeps what's in it. */
-export function FolderActions({
+/** A folder row's menu: rename, add to it, delete. Deleting keeps what's in it. */
+export function FolderMenu({
   kind = "projects",
   folder,
   ids,
   onRename,
   onDeleted,
+  createHref,
 }: {
   kind?: TFolderKind
   folder: TFolder
@@ -390,21 +334,62 @@ export function FolderActions({
   ids: string[]
   onRename: () => void
   onDeleted: () => void
+  /** "New project here": the create page, with this folder chosen. */
+  createHref?: string
 }) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [deleting, setDeleting] = React.useState(false)
   const canUpdate = ThunderSDK.isPermitted(GROUPS[kind], "update")
   const canDelete = ThunderSDK.isPermitted(GROUPS[kind], "del")
-  if (!canUpdate && !canDelete) return null
+  if (!canUpdate && !canDelete && !createHref) return null
 
   return (
     <>
-      {canUpdate && (
-        <Button size="sm" variant="outline" onClick={onRename}>
-          <IconPencil aria-hidden /> {t("Rename")}
-        </Button>
-      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t("{{name}} folder actions", { name: folder.name })}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <IconDots />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end" className="min-w-48">
+          {createHref && (
+            <DropdownMenuItem onClick={() => navigate(createHref)}>
+              <IconPlus />
+              {t("New project here")}
+            </DropdownMenuItem>
+          )}
+          {canUpdate && (
+            <DropdownMenuItem onClick={onRename}>
+              <IconPencil />
+              {t("Rename")}
+            </DropdownMenuItem>
+          )}
+          {canDelete && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => setDeleting(true)}
+              >
+                <IconTrash />
+                {t("Delete folder…")}
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
       {canDelete && (
-        <ConfirmationDialog
+        <ConfirmDialog
+          open={deleting}
+          onOpenChange={setDeleting}
           title={t("Delete {{name}}?", { name: folder.name })}
           description={
             kind === "servers"
@@ -417,17 +402,8 @@ export function FolderActions({
                   { count: ids.length }
                 )
           }
-          confirmText={t("Delete folder")}
-          trigger={
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-destructive-foreground"
-            >
-              <IconTrash aria-hidden /> {t("Delete")}
-            </Button>
-          }
-          onConfirm={async (dismiss) => {
+          confirmLabel={t("Delete folder")}
+          onConfirm={async () => {
             try {
               if (kind === "servers") {
                 // The server takes its servers out of the folder.
@@ -442,7 +418,7 @@ export function FolderActions({
                 })
               }
               toast.success(t("Folder deleted"))
-              dismiss()
+              setDeleting(false)
               onDeleted()
             } catch (err) {
               toast.error(errorMessage(err) ?? t("Could not delete the folder"))

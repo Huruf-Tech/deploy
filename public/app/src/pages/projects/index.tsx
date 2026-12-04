@@ -1,14 +1,14 @@
 import React from "react"
 import { ThunderSDK } from "thunder-sdk"
-import { Link, useNavigate, useSearchParams } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import {
-  IconArrowLeft,
   IconFolderPlus,
   IconFolderSymlink,
   IconPlus,
   IconRocket,
+  IconServer2,
 } from "@tabler/icons-react"
 
 import { Page } from "@/components/page"
@@ -17,9 +17,14 @@ import { usePolling } from "@/hooks/use-polling"
 import { PageHeader } from "@/components/console/page-header"
 import { StatusBadge } from "@/components/console/status"
 import { Toolbar } from "@/components/console/toolbar"
-import { DataTable, type TColumn } from "@/components/console/data-table"
+import {
+  DataTable,
+  type TColumn,
+  type TRowGroup,
+} from "@/components/console/data-table"
 import { EmptyState } from "@/components/console/empty-state"
 import {
+  GroupCheckbox,
   SelectAllCheckbox,
   SelectCheckbox,
   SelectionBar,
@@ -34,9 +39,9 @@ import {
   type TProjectSummary,
 } from "./shared"
 import {
-  FolderActions,
-  FolderCard,
   FolderDialog,
+  FolderLabel,
+  FolderMenu,
   MoveMenu,
   moveProjects,
   type TFolder,
@@ -53,19 +58,12 @@ export default function ProjectsPage() {
   const [search, setSearch] = React.useState("")
   const foldersQuery = useCached(queries.folders())
   const folders = foldersQuery.data ?? []
-  // The open folder lives in the URL, so back/forward and links work.
-  const [params, setParams] = useSearchParams()
-  const open = folders.find((f) => f._id === params.get("folder"))
   const [editing, setEditing] = React.useState<TFolder | "new" | null>(null)
   // Projects to move into the folder being created from a "Move" menu.
   const [toMove, setToMove] = React.useState<string[]>([])
   const newFolderFor = (ids: string[]) => {
     setToMove(ids)
     setEditing("new")
-  }
-  const openFolder = (id: string | null) => {
-    selection.clear()
-    setParams(id ? { folder: id } : {})
   }
   const refresh = () => {
     reload()
@@ -81,24 +79,35 @@ export default function ProjectsPage() {
   }, 4_000)
 
   const q = search.trim().toLowerCase()
-  // Searching looks everywhere; otherwise the open folder, or what's in none.
-  const rows = q
+  // Searching looks in every folder; folders with no match are hidden.
+  const matching = q
     ? data?.filter((p) =>
-        [p.name, p.slug, p.source].some((s) => s.toLowerCase().includes(q))
+        [p.name, p.slug, p.source, ...p.serverNames].some((s) =>
+          s.toLowerCase().includes(q)
+        )
       )
-    : data?.filter((p) => folderOf(p) === open?._id)
-  const inFolder = (id: string) => (data ?? []).filter((p) => p.group === id)
+    : data
+  const rows = matching?.filter((p) => !folderOf(p))
+  const inFolder = (id: string) =>
+    (matching ?? []).filter((p) => p.group === id)
+  const visibleIds = (matching ?? []).map((p) => p._id)
+  // The bulk move's tick: the folder every selected project is in, if one.
+  const selectedFolders = new Set(
+    (data ?? []).filter((p) => selection.has(p._id)).map(folderOf)
+  )
+  const commonFolder =
+    selectedFolders.size === 1 ? [...selectedFolders][0] : undefined
+  const selectIn = (ids: string[], on: boolean) =>
+    selection.setIds((s) =>
+      on ? [...new Set([...s, ...ids])] : s.filter((id) => !ids.includes(id))
+    )
   const live = data?.filter((p) => isLive(p.lastDeployment?.status)).length
   const failed = data?.filter(
     (p) => p.lastDeployment?.status === "failed"
   ).length
 
   const create = (
-    <Button
-      size="sm"
-      render={<Link to={open ? `./new?group=${open._id}` : "./new"} />}
-      nativeButton={false}
-    >
+    <Button size="sm" render={<Link to="./new" />} nativeButton={false}>
       <IconPlus aria-hidden /> {t("New project")}
     </Button>
   )
@@ -111,12 +120,7 @@ export default function ProjectsPage() {
   const columns: TColumn<TProjectSummary>[] = [
     {
       id: "select",
-      header: (
-        <SelectAllCheckbox
-          selection={selection}
-          ids={(rows ?? []).map((p) => p._id)}
-        />
-      ),
+      header: <SelectAllCheckbox selection={selection} ids={visibleIds} />,
       className: "w-8 pe-0",
       cell: (p) => (
         <SelectCheckbox selection={selection} id={p._id} label={p.name} />
@@ -135,11 +139,15 @@ export default function ProjectsPage() {
           >
             {p.name}
           </Link>
-          <div
-            dir="ltr"
-            className="truncate font-mono text-[11px] text-muted-foreground"
-          >
-            {p.slug}
+          {/* Where it runs: the slug repeats the name, so the servers take its line. */}
+          <div className="flex max-w-64 min-w-0 items-center gap-1 text-xs text-muted-foreground">
+            <IconServer2 className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{p.serverNames.join(", ") || "—"}</span>
+            {p.publicPort && (
+              <span dir="ltr" className="shrink-0 font-mono">
+                :{p.publicPort}
+              </span>
+            )}
           </div>
         </div>
       ),
@@ -181,7 +189,7 @@ export default function ProjectsPage() {
         return (
           <div className="flex min-w-0 items-center gap-2">
             <DeploymentStatus status={last.status} />
-            <span className="min-w-0 truncate text-xs text-muted-foreground max-lg:hidden">
+            <span className="max-w-72 min-w-0 truncate text-xs text-muted-foreground max-lg:hidden">
               {last.commit?.message ?? shortSha(last.commit?.sha)}
             </span>
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -200,42 +208,6 @@ export default function ProjectsPage() {
       cell: (p) => (p.release !== undefined ? `#${p.release}` : "—"),
     },
     {
-      id: "servers",
-      header: t("Servers"),
-      align: "end",
-      className: "max-sm:hidden",
-      sortValue: (p) => p.servers,
-      cell: (p) => (
-        <span>
-          {p.servers}
-          {p.publicPort && (
-            <span
-              dir="ltr"
-              className="ms-2 font-mono text-xs text-muted-foreground"
-            >
-              :{p.publicPort}
-            </span>
-          )}
-        </span>
-      ),
-    },
-    ...(q && folders.length
-      ? [
-          {
-            id: "folder",
-            header: t("Folder"),
-            className: "max-md:hidden",
-            sortValue: (p: TProjectSummary) =>
-              folders.find((f) => f._id === folderOf(p))?.name,
-            cell: (p: TProjectSummary) => (
-              <span className="text-muted-foreground">
-                {folders.find((f) => f._id === folderOf(p))?.name ?? "—"}
-              </span>
-            ),
-          },
-        ]
-      : []),
-    {
       id: "move",
       header: <span className="sr-only">{t("Actions")}</span>,
       align: "end",
@@ -253,78 +225,107 @@ export default function ProjectsPage() {
     },
   ]
 
-  return (
-    <Page className="flex flex-col gap-4 py-5">
-      {open ? (
-        <>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="-mb-2 self-start text-muted-foreground"
-            onClick={() => openFolder(null)}
-          >
-            <IconArrowLeft className="icon-flip-rtl" aria-hidden />
-            {t("All projects")}
-          </Button>
-          <PageHeader
-            title={open.name}
-            status={
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {rows?.length === 1
-                  ? t("1 project")
-                  : t("{{count}} projects", { count: rows?.length ?? 0 })}
-              </span>
-            }
-            description={open.description || t("A folder of projects.")}
-            actions={
-              <>
-                <FolderActions
-                  folder={open}
-                  ids={inFolder(open._id).map((p) => p._id)}
-                  onRename={() => setEditing(open)}
-                  onDeleted={() => {
-                    openFolder(null)
-                    refresh()
-                  }}
-                />
-                {create}
-              </>
-            }
+  const groups: TRowGroup<TProjectSummary>[] = folders.flatMap((f) => {
+    const inside = inFolder(f._id)
+    if (q && !inside.length) return []
+    const ids = inside.map((p) => p._id)
+    const failed = inside.filter(
+      (p) => p.lastDeployment?.status === "failed"
+    ).length
+    const building = inside.filter((p) =>
+      isLive(p.lastDeployment?.status)
+    ).length
+    return [
+      {
+        id: f._id,
+        rows: inside,
+        selected: !!ids.length && ids.every(selection.has),
+        select: (
+          <GroupCheckbox
+            ids={ids}
+            isSelected={selection.has}
+            onChange={selectIn}
+            label={t("Select everything in {{name}}", { name: f.name })}
           />
-        </>
-      ) : (
-        <PageHeader
-          title={t("Projects")}
-          status={
-            !!data?.length && (
-              <span className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
-                {data.length === 1
-                  ? t("1 project")
-                  : t("{{count}} projects", { count: data.length })}
-                {!!live && (
-                  <StatusBadge
-                    state="building"
-                    label={t("{{n}} building", { n: live })}
-                  />
-                )}
+        ),
+        content: (
+          <FolderLabel
+            folder={f}
+            count={
+              inside.length === 1
+                ? t("1 project")
+                : t("{{count}} projects", { count: inside.length })
+            }
+            badges={
+              <>
                 {!!failed && (
                   <StatusBadge
                     state="failed"
                     label={t("{{n}} failed", { n: failed })}
                   />
                 )}
-              </span>
-            )
-          }
-          description={t("Apps and services running on your servers.")}
-          actions={
-            <>
-              {newFolder}
-              {create}
-            </>
-          }
-        />
-      )}
+                {!!building && (
+                  <StatusBadge
+                    state="building"
+                    label={t("{{n}} building", { n: building })}
+                  />
+                )}
+              </>
+            }
+          />
+        ),
+        actions: (
+          <FolderMenu
+            folder={f}
+            ids={(data ?? [])
+              .filter((p) => p.group === f._id)
+              .map((p) => p._id)}
+            onRename={() => setEditing(f)}
+            onDeleted={refresh}
+            createHref={
+              ThunderSDK.isPermitted("projects", "create")
+                ? `./new?group=${f._id}`
+                : undefined
+            }
+          />
+        ),
+      },
+    ]
+  })
+
+  return (
+    <Page className="flex flex-col gap-4 py-5">
+      <PageHeader
+        title={t("Projects")}
+        status={
+          !!data?.length && (
+            <span className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+              {data.length === 1
+                ? t("1 project")
+                : t("{{count}} projects", { count: data.length })}
+              {!!live && (
+                <StatusBadge
+                  state="building"
+                  label={t("{{n}} building", { n: live })}
+                />
+              )}
+              {!!failed && (
+                <StatusBadge
+                  state="failed"
+                  label={t("{{n}} failed", { n: failed })}
+                />
+              )}
+            </span>
+          )
+        }
+        description={t("Apps and services running on your servers.")}
+        actions={
+          <>
+            {newFolder}
+            {create}
+          </>
+        }
+      />
 
       {!isLoading && !data?.length && !folders.length ? (
         <EmptyState
@@ -346,7 +347,7 @@ export default function ProjectsPage() {
                 <MoveMenu
                   ids={selection.ids}
                   folders={folders}
-                  current={open?._id}
+                  current={commonFolder}
                   onMoved={() => {
                     selection.clear()
                     refresh()
@@ -362,49 +363,18 @@ export default function ProjectsPage() {
               )
             }
           />
-          {!q && !open && folders.length > 0 && (
-            <section
-              aria-labelledby="folders-title"
-              className="flex flex-col gap-2"
-            >
-              <h2 id="folders-title" className="text-sm font-semibold">
-                {t("Folders")}
-              </h2>
-              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {folders.map((f) => (
-                  <FolderCard
-                    key={f._id}
-                    folder={f}
-                    projects={inFolder(f._id)}
-                    onOpen={() => openFolder(f._id)}
-                  />
-                ))}
-              </ul>
-            </section>
-          )}
-          {!q && !open && folders.length > 0 && (
-            <h2 className="-mb-2 text-sm font-semibold">
-              {t("Not in a folder")}
-            </h2>
-          )}
           <div aria-live="polite">
             <DataTable
               label={t("Projects")}
               columns={columns}
               rows={rows}
+              groups={groups}
+              expandAll={!!q}
               rowId={(p) => p._id}
               isSelected={(p) => selection.has(p._id)}
               loading={isLoading}
               empty={
-                q
-                  ? t("No projects match the filter.")
-                  : open
-                    ? t(
-                        "This folder is empty. Move projects here from their menu, or create one."
-                      )
-                    : data?.length
-                      ? t("Every project is in a folder.")
-                      : t("No projects yet.")
+                q ? t("No projects match the filter.") : t("No projects yet.")
               }
               onRowClick={(p) => navigate(`./${p._id}`)}
             />
@@ -433,7 +403,6 @@ export default function ProjectsPage() {
             selection.clear()
           }
           refresh()
-          if (editing === "new") openFolder(id)
         }}
       />
 

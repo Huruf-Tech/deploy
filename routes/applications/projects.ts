@@ -79,6 +79,9 @@ export default new Router("/api", function projects(router) {
       source: z.string().describe("Short description, e.g. acme/shop@main"),
       sourceType: z.enum(["github", "git", "image", "template", "compose"]),
       servers: z.number(),
+      serverNames: z.array(z.string()).describe(
+        "Where it runs now, else where its next deploy places it",
+      ),
       template: z.object({ _id: z.string(), name: z.string() }).optional()
         .describe("Its app class for capacity footprints (PLAN §7.1)"),
       runtime: z.object({ cpuReserve: z.number(), memReserveMb: z.number() }),
@@ -102,7 +105,9 @@ export default new Router("/api", function projects(router) {
           limit: 500,
         }).toArray();
         const ids = projects.map((p) => p._id);
-        const [latest, releases, templates] = await Promise.all([
+        const where = (p: (typeof projects)[number]) =>
+          p.placedOn.length ? p.placedOn : p.servers;
+        const [latest, releases, templates, serverNames] = await Promise.all([
           deploymentModel.aggregate<
             { _id: ObjectId; status: string; createdAt: Date; commit?: unknown }
           >([
@@ -135,6 +140,7 @@ export default new Router("/api", function projects(router) {
               ),
             },
           }, { projection: { name: 1 } }).toArray(),
+          names(projects.flatMap(where)),
         ]);
 
         return Response.json(projects.map((p) => {
@@ -160,6 +166,9 @@ export default new Router("/api", function projects(router) {
               : "template",
             sourceType: p.source.type,
             servers: p.servers.length,
+            serverNames: where(p).map((s) =>
+              serverNames.get(s.toHexString()) ?? "Removed server"
+            ),
             ...(template
               ? { template: { _id: template._id, name: template.name } }
               : {}),

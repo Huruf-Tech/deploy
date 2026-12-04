@@ -4,6 +4,7 @@ import {
   IconArrowDown,
   IconArrowUp,
   IconChevronDown,
+  IconChevronRight,
   IconChevronUp,
   IconSelector,
 } from "@tabler/icons-react"
@@ -32,15 +33,68 @@ export type TColumn<T> = {
   sticky?: boolean
 }
 
-// Opaque, so scrolled cells pass under it; it takes the row's hover and
-// selection tint over the card itself.
+/**
+ * A collapsible row holding others, e.g. a folder (DESIGN §5, groups and
+ * nesting). Groups come before the rows in none, in the order given.
+ */
+export type TRowGroup<T> = {
+  id: string
+  rows: T[]
+  /** Its cell in the "select" column: a checkbox for everything in it. */
+  select?: React.ReactNode
+  /** Spans the columns between select and the sticky end: name, count, badges. */
+  content: React.ReactNode
+  /** Its cell in the sticky end column: the group's own menu. */
+  actions?: React.ReactNode
+  selected?: boolean
+}
+
+// Opaque, so scrolled cells pass under it; it takes the row's hover, open
+// menu and selection tint over the card itself.
 const stickyEnd =
-  "sticky end-0 z-[1] bg-card [tr:hover>&]:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] [tr:has([aria-expanded=true])>&]:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] [tr[data-state=selected]>&]:bg-muted"
+  "sticky end-0 z-[1] bg-card [tr:hover>&]:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] [tr:has([data-popup-open])>&]:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] [tr[data-state=selected]>&]:bg-muted"
+
+/** Opens or closes a group or a row's children, in the tree column. */
+function Expander({
+  open,
+  label,
+  onToggle,
+}: {
+  open: boolean
+  label: string
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-label={label}
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle()
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="-ms-1 inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      <IconChevronRight
+        aria-hidden
+        className={cn(
+          "icon-flip-rtl size-4 transition-transform duration-150 ease-out motion-reduce:transition-none",
+          open && "rotate-90 rtl:-rotate-90"
+        )}
+      />
+    </button>
+  )
+}
 
 /**
  * The default list (DESIGN §5): real table markup, 36 px rows,
  * client sorting, loading and empty states. Rows open with `onRowClick` (and
  * Enter when focused). Selection and row menus go in `columns`.
+ *
+ * Groups (folders) are collapsible rows above the rest, closed at first;
+ * `subRows` nests a row's children under it (a machine's partitions), open at
+ * first. Both indent in the `treeColumn` and keep the table's sorting.
  */
 export function DataTable<T>({
   label,
@@ -53,6 +107,10 @@ export function DataTable<T>({
   isSelected,
   limit,
   className,
+  groups,
+  subRows,
+  treeColumn = "name",
+  expandAll,
 }: {
   /** Accessible name of the table. */
   label: string
@@ -67,28 +125,123 @@ export function DataTable<T>({
   /** Shows the first rows (after sorting) with a "Show more" toggle for the rest. */
   limit?: number
   className?: string
+  groups?: TRowGroup<T>[]
+  /** A row's children, shown under it when it's open. */
+  subRows?: (row: T) => T[] | undefined
+  /** The column that indents and holds the expand buttons. */
+  treeColumn?: string
+  /** Every group and row open, e.g. while a filter is on. */
+  expandAll?: boolean
 }) {
   const { t } = useTranslation()
   const [sort, setSort] = React.useState<{ id: string; desc: boolean }>()
   const [expanded, setExpanded] = React.useState(false)
-
-  const sorted = React.useMemo(() => {
-    const col = columns.find((c) => c.id === sort?.id)
-    if (!rows || !col?.sortValue) return rows
-    const key = col.sortValue
-    return [...rows].sort((a, b) => {
-      const x = key(a) ?? ""
-      const y = key(b) ?? ""
-      const c =
-        typeof x === "number" && typeof y === "number"
-          ? x - y
-          : String(x).localeCompare(String(y), undefined, { numeric: true })
-      return sort!.desc ? -c : c
+  // Groups start closed and rows with children open: these are the flipped ones.
+  const [flipped, setFlipped] = React.useState<Set<string>>(new Set())
+  const flip = (key: string) =>
+    setFlipped((s) => {
+      const next = new Set(s)
+      if (!next.delete(key)) next.add(key)
+      return next
     })
-  }, [rows, columns, sort])
+  const isOpen = (key: string, byDefault: boolean) =>
+    expandAll || flipped.has(key) !== byDefault
+
+  const sortRows = React.useCallback(
+    (list: T[]) => {
+      const col = columns.find((c) => c.id === sort?.id)
+      if (!col?.sortValue) return list
+      const key = col.sortValue
+      return [...list].sort((a, b) => {
+        const x = key(a) ?? ""
+        const y = key(b) ?? ""
+        const c =
+          typeof x === "number" && typeof y === "number"
+            ? x - y
+            : String(x).localeCompare(String(y), undefined, { numeric: true })
+        return sort!.desc ? -c : c
+      })
+    },
+    [columns, sort]
+  )
+  const sorted = React.useMemo(
+    () => (rows ? sortRows(rows) : rows),
+    [rows, sortRows]
+  )
+  // Every row's tree cell keeps room for the button, so names line up.
+  const tree =
+    !!groups?.length || (!!subRows && !!rows?.some((r) => subRows(r)?.length))
+  const hasSelect = columns[0]?.id === "select"
+  const endSticky = !!columns.at(-1)?.sticky
 
   const hidden = limit && sorted ? Math.max(0, sorted.length - limit) : 0
   const shown = hidden && !expanded ? sorted!.slice(0, limit) : sorted
+
+  function renderRow(row: T, depth: number): React.ReactNode {
+    const id = rowId(row)
+    const children = subRows?.(row) ?? []
+    const open = !!children.length && isOpen(`r:${id}`, true)
+    return (
+      <React.Fragment key={id}>
+        <TableRow
+          tabIndex={onRowClick ? 0 : undefined}
+          data-state={isSelected?.(row) ? "selected" : undefined}
+          onClick={
+            onRowClick &&
+            ((e) => {
+              // A menu opened from a cell is portalled out of the row,
+              // but React still bubbles its clicks here.
+              if (e.currentTarget.contains(e.target as Node)) onRowClick(row)
+            })
+          }
+          onKeyDown={
+            onRowClick &&
+            ((e) => {
+              if (e.key === "Enter" && e.target === e.currentTarget)
+                onRowClick(row)
+            })
+          }
+          className={cn(
+            onRowClick &&
+              "cursor-pointer focus-visible:bg-muted focus-visible:outline-none"
+          )}
+        >
+          {columns.map((col) => (
+            <TableCell
+              key={col.id}
+              className={cn(
+                "h-9 px-3 py-1.5",
+                col.align === "end" && "text-end tabular-nums",
+                col.sticky && stickyEnd,
+                col.className
+              )}
+            >
+              {tree && col.id === treeColumn ? (
+                <div
+                  className="flex min-w-0 items-center gap-1"
+                  style={{ paddingInlineStart: depth * 20 }}
+                >
+                  {children.length ? (
+                    <Expander
+                      open={open}
+                      label={open ? t("Collapse") : t("Expand")}
+                      onToggle={() => flip(`r:${id}`)}
+                    />
+                  ) : (
+                    <span className="-ms-1 size-6 shrink-0" />
+                  )}
+                  <div className="min-w-0 flex-1">{col.cell(row)}</div>
+                </div>
+              ) : (
+                col.cell(row)
+              )}
+            </TableCell>
+          ))}
+        </TableRow>
+        {open && sortRows(children).map((child) => renderRow(child, depth + 1))}
+      </React.Fragment>
+    )
+  }
 
   const toggle = (id: string) =>
     setSort((s) =>
@@ -169,7 +322,7 @@ export function DataTable<T>({
                 ))}
               </TableRow>
             ))
-          ) : !sorted?.length ? (
+          ) : !sorted?.length && !groups?.length ? (
             <TableRow className="hover:bg-transparent">
               <TableCell
                 colSpan={columns.length}
@@ -179,47 +332,65 @@ export function DataTable<T>({
               </TableCell>
             </TableRow>
           ) : (
-            shown!.map((row) => (
-              <TableRow
-                key={rowId(row)}
-                tabIndex={onRowClick ? 0 : undefined}
-                data-state={isSelected?.(row) ? "selected" : undefined}
-                onClick={
-                  onRowClick &&
-                  ((e) => {
-                    // A menu opened from a cell is portalled out of the row,
-                    // but React still bubbles its clicks here.
-                    if (e.currentTarget.contains(e.target as Node))
-                      onRowClick(row)
-                  })
-                }
-                onKeyDown={
-                  onRowClick &&
-                  ((e) => {
-                    if (e.key === "Enter" && e.target === e.currentTarget)
-                      onRowClick(row)
-                  })
-                }
-                className={cn(
-                  onRowClick &&
-                    "cursor-pointer focus-visible:bg-muted focus-visible:outline-none"
-                )}
-              >
-                {columns.map((col) => (
-                  <TableCell
-                    key={col.id}
-                    className={cn(
-                      "h-9 px-3 py-1.5",
-                      col.align === "end" && "text-end tabular-nums",
-                      col.sticky && stickyEnd,
-                      col.className
-                    )}
-                  >
-                    {col.cell(row)}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))
+            <>
+              {groups?.map((group) => {
+                const open = isOpen(`g:${group.id}`, false)
+                const span =
+                  columns.length - (hasSelect ? 1 : 0) - (endSticky ? 1 : 0)
+                return (
+                  <React.Fragment key={`g:${group.id}`}>
+                    <TableRow
+                      data-state={group.selected ? "selected" : undefined}
+                      className="cursor-pointer"
+                      onClick={(e) => {
+                        if (e.currentTarget.contains(e.target as Node))
+                          flip(`g:${group.id}`)
+                      }}
+                    >
+                      {hasSelect && (
+                        <TableCell
+                          className={cn(
+                            "h-9 px-3 py-1.5",
+                            columns[0].className
+                          )}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {group.select}
+                        </TableCell>
+                      )}
+                      <TableCell colSpan={span} className="h-9 px-3 py-1.5">
+                        <div className="flex min-w-0 items-center gap-1">
+                          {group.rows.length ? (
+                            <Expander
+                              open={open}
+                              label={open ? t("Collapse") : t("Expand")}
+                              onToggle={() => flip(`g:${group.id}`)}
+                            />
+                          ) : (
+                            <span className="-ms-1 size-6 shrink-0" />
+                          )}
+                          {group.content}
+                        </div>
+                      </TableCell>
+                      {endSticky && (
+                        <TableCell
+                          className={cn(
+                            "h-9 px-3 py-1.5 text-end",
+                            stickyEnd,
+                            columns.at(-1)!.className
+                          )}
+                        >
+                          {group.actions}
+                        </TableCell>
+                      )}
+                    </TableRow>
+                    {open &&
+                      sortRows(group.rows).map((row) => renderRow(row, 1))}
+                  </React.Fragment>
+                )
+              })}
+              {shown!.map((row) => renderRow(row, 0))}
+            </>
           )}
         </TableBody>
       </Table>

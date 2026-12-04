@@ -1,12 +1,12 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { Link, useSearchParams } from "react-router"
+import { Link } from "react-router"
 import { ThunderSDK } from "thunder-sdk"
 import { toast } from "sonner"
 import {
   IconActivityHeartbeat,
   IconAlertTriangle,
-  IconArrowLeft,
+  IconChevronRight,
   IconFolderSymlink,
   IconBrandDocker,
   IconCloudDownload,
@@ -27,7 +27,12 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { EmptyState } from "@/components/console/empty-state"
 import { StatusBadge } from "@/components/console/status"
-import { DataTable, type TColumn } from "@/components/console/data-table"
+import {
+  DataTable,
+  type TColumn,
+  type TRowGroup,
+} from "@/components/console/data-table"
+import { GroupCheckbox } from "@/components/selection-bar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Meter } from "@/components/console/meter"
 import { usePolling } from "@/hooks/use-polling"
@@ -54,9 +59,9 @@ import {
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
 import {
-  FolderActions,
   FolderDialog,
-  FolderTile,
+  FolderLabel,
+  FolderMenu,
   MoveMenu,
   moveServers,
   type TFolder,
@@ -391,9 +396,16 @@ function ServerCard({
 const pct = (used: number, total: number) =>
   total > 0 ? `${Math.round((used / total) * 100)}%` : "—"
 
-/** The default view: one dense row per server. */
+/**
+ * The default view: one dense row per server, folders as collapsible rows
+ * and a machine's partitions nested under it (DESIGN §5).
+ */
 function ServerTable({
   servers,
+  rows,
+  groups,
+  subRows,
+  expandAll,
   liveness,
   selectedIds,
   toggleSelect,
@@ -404,7 +416,13 @@ function ServerTable({
   onLabel,
   move,
 }: {
+  /** Every listed server, to name a partition's machine. */
   servers: TServer[]
+  /** The servers in no folder, partitions under their machine excluded. */
+  rows: TServer[]
+  groups: TRowGroup<TServer>[]
+  subRows: (s: TServer) => TServer[] | undefined
+  expandAll: boolean
   liveness: Map<string, TLiveness>
   selectedIds: string[]
   toggleSelect: (id: string) => void
@@ -440,12 +458,7 @@ function ServerTable({
       cell: (s) => {
         const machine = machineOf(s, servers)
         return (
-          <div
-            className={cn(
-              "min-w-40",
-              machine && "ms-3 border-s-2 border-border ps-3"
-            )}
-          >
+          <div className="min-w-40">
             <Link
               to={`./${s._id}`}
               state={{ name: s.name }}
@@ -608,9 +621,13 @@ function ServerTable({
       <DataTable
         label={t("Servers")}
         columns={columns}
-        rows={servers}
+        rows={rows}
+        groups={groups}
+        subRows={subRows}
+        expandAll={expandAll}
         rowId={(s) => s._id}
         isSelected={(s) => selectedIds.includes(s._id)}
+        empty={t("No servers match.")}
       />
     </div>
   )
@@ -720,15 +737,9 @@ export default function ServerCards({
   // Clicking a label chip shows only the servers that carry it, in any folder.
   const [label, setLabel] = React.useState<[string, string] | null>(null)
   const filterByLabel = (next: [string, string] | null) => setLabel(next)
-  // Folders, as on the Projects page; the open one lives in the URL, so
-  // back/forward and links work.
+  // Folders, as on the Projects page: collapsible rows in the same table.
   const foldersQuery = useCached(queries.serverFolders())
   const folders: TFolder[] = foldersQuery.data ?? []
-  const groupsQuery = useCached(queries.serverGroupsOf())
-  const all = groupsQuery.data ?? []
-  const [params, setParams] = useSearchParams()
-  const open = folders.find((f) => f._id === params.get("folder"))
-  const openFolder = (id: string | null) => setParams(id ? { folder: id } : {})
   const [editing, setEditing] = React.useState<TFolder | "new" | null>(null)
   // Servers to move into the folder being created from a "Move" menu.
   const [toMove, setToMove] = React.useState<string[]>([])
@@ -736,23 +747,17 @@ export default function ServerCards({
     setToMove(ids)
     setEditing("new")
   }
-  const hasFolders = folders.length > 0
-  // The open folder's servers; otherwise those in none, unless a label looks
-  // everywhere.
+  // Every folder's servers come in the one list: folders group them here.
+  // ponytail: grouped per page of the list (100 by default); a folder's
+  // servers on another page show there. Fetch folders' counts if it matters.
   React.useEffect(() => {
-    const filters = {
-      ...(label ? { [`labels.${label[0]}`]: { $eq: label[1] } } : {}),
-      ...(open
-        ? { group: { $eq: { type: "objectId" as const, value: open._id } } }
-        : hasFolders && !label
-          ? { group: { $eq: { type: "null" as const, value: "" } } }
-          : {}),
-    }
     setPage(0)
-    setFilters(Object.keys(filters).length ? filters : undefined)
+    setFilters(
+      label ? { [`labels.${label[0]}`]: { $eq: label[1] } } : undefined
+    )
     // setPage and setFilters come from the list page and may change identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [label, open?._id, hasFolders])
+  }, [label])
   const [liveness, setLiveness] = React.useState<Map<string, TLiveness>>(
     new Map()
   )
@@ -770,7 +775,6 @@ export default function ServerCards({
   const refreshFolders = () => {
     refetch()
     foldersQuery.reload()
-    groupsQuery.reload()
   }
   const moveMenu = (s: TServer) => (
     <MoveMenu
@@ -839,6 +843,109 @@ export default function ServerCards({
     refetch()
   }
 
+  // Folders and nesting: a partition sits under its machine when both are in
+  // the same folder (or both in none); otherwise it shows in its own folder.
+  const folderOf = (s: TServer) =>
+    folders.some((f) => f._id === s.group) ? (s.group ?? undefined) : undefined
+  const parentOf = (s: TServer) => {
+    const machine = machineOf(s, servers)
+    return machine && folderOf(machine) === folderOf(s) ? machine : undefined
+  }
+  const subRows = (s: TServer) =>
+    isMachine(s) ? servers.filter((p) => parentOf(p)?._id === s._id) : undefined
+  const topLevel = (list: TServer[]) => list.filter((s) => !parentOf(s))
+  const inFolder = (id: string) => servers.filter((s) => folderOf(s) === id)
+  const unfiled = servers.filter((s) => !folderOf(s))
+  const selectIn = (ids: string[], on: boolean) =>
+    ids
+      .filter((id) => selectedIds.includes(id) !== on)
+      .forEach((id) => toggleSelect(id))
+  const selectedFolders = new Set(
+    servers.filter((s) => selectedIds.includes(s._id)).map(folderOf)
+  )
+  const commonFolder =
+    selectedFolders.size === 1 ? [...selectedFolders][0] : undefined
+  const folderMenu = (f: TFolder) => (
+    <FolderMenu
+      kind="servers"
+      folder={f}
+      ids={inFolder(f._id).map((s) => s._id)}
+      onRename={() => setEditing(f)}
+      onDeleted={refreshFolders}
+    />
+  )
+  const folderLabel = (f: TFolder) => {
+    const inside = inFolder(f._id)
+    const pending = inside.filter((s) => s.status === "pending").length
+    const offline = inside.filter(
+      (s) => s.status === "active" && !liveness.get(s._id)?.online
+    ).length
+    return (
+      <FolderLabel
+        folder={f}
+        count={
+          inside.length === 1
+            ? t("1 server")
+            : t("{{count}} servers", { count: inside.length })
+        }
+        badges={
+          <>
+            {!!offline && (
+              <StatusBadge
+                state="failed"
+                label={t("{{n}} offline", { n: offline })}
+              />
+            )}
+            {!!pending && (
+              <StatusBadge
+                state="building"
+                label={t("{{n}} pending", { n: pending })}
+              />
+            )}
+          </>
+        }
+      />
+    )
+  }
+  // A label filter hides the folders it finds nothing in.
+  const shownFolders = folders.filter(
+    (f) => !label || inFolder(f._id).length > 0
+  )
+  const groups: TRowGroup<TServer>[] = shownFolders.map((f) => {
+    const ids = inFolder(f._id).map((s) => s._id)
+    return {
+      id: f._id,
+      rows: topLevel(inFolder(f._id)),
+      selected: !!ids.length && ids.every((id) => selectedIds.includes(id)),
+      select: (
+        <GroupCheckbox
+          ids={ids}
+          isSelected={(id) => selectedIds.includes(id)}
+          onChange={selectIn}
+          label={t("Select everything in {{name}}", { name: f.name })}
+        />
+      ),
+      content: folderLabel(f),
+      actions: folderMenu(f),
+    }
+  })
+  const card = (server: TServer) => (
+    <ServerCard
+      key={server._id}
+      server={server}
+      machine={machineOf(server, servers)?.name}
+      live={liveness.get(server._id)}
+      onAccept={() => setAccepting(server)}
+      onReject={() => reject(server)}
+      onPing={() => ping(server)}
+      onPrepare={() => prepare(server)}
+      onLabel={(key, value) => filterByLabel([key, value])}
+      selected={selectedIds.includes(server._id)}
+      onSelect={() => toggleSelect(server._id)}
+      move={moveMenu(server)}
+    />
+  )
+
   const ping = async (server: TServer) => {
     const { seq } = await ThunderSDK.servers.ping({
       params: { id: server._id },
@@ -867,53 +974,13 @@ export default function ServerCards({
       )}
       <RentalRequests />
       <OwnerRequests />
-      {open && (
-        <div className="flex flex-col gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="self-start text-muted-foreground"
-            onClick={() => openFolder(null)}
-          >
-            <IconArrowLeft className="icon-flip-rtl" aria-hidden />
-            {t("All servers")}
-          </Button>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="flex items-baseline gap-2 text-lg font-semibold">
-                <span className="truncate">{open.name}</span>
-                <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                  {servers.length === 1
-                    ? t("1 server")
-                    : t("{{count}} servers", { count: servers.length })}
-                </span>
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {open.description || t("A folder of servers.")}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <FolderActions
-                kind="servers"
-                folder={open}
-                ids={all.filter((s) => s.group === open._id).map((s) => s._id)}
-                onRename={() => setEditing(open)}
-                onDeleted={() => {
-                  openFolder(null)
-                  refreshFolders()
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
       {selectedIds.length > 0 && (
         <div className="flex justify-end">
           <MoveMenu
             kind="servers"
             ids={selectedIds}
             folders={folders}
-            current={open?._id}
+            current={commonFolder}
             onMoved={refreshFolders}
             onNewFolder={newFolderFor}
             trigger={
@@ -930,77 +997,20 @@ export default function ServerCards({
         selectedIds={selectedIds}
         liveness={liveness}
       />
-      {!label && !open && hasFolders && (
-        <>
-          <section
-            aria-labelledby="server-folders-title"
-            className="flex flex-col gap-2"
-          >
-            <h2 id="server-folders-title" className="text-sm font-semibold">
-              {t("Folders")}
-            </h2>
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {folders.map((f) => {
-                const inside = all.filter((s) => s.group === f._id)
-                const pending = inside.filter(
-                  (s) => s.status === "pending"
-                ).length
-                const offline = inside.filter(
-                  (s) => s.status === "active" && !liveness.get(s._id)?.online
-                ).length
-                return (
-                  <FolderTile
-                    key={f._id}
-                    folder={f}
-                    count={
-                      inside.length === 1
-                        ? t("1 server")
-                        : t("{{count}} servers", { count: inside.length })
-                    }
-                    hasBadges={!!offline || !!pending}
-                    badges={
-                      <>
-                        {!!offline && (
-                          <StatusBadge
-                            state="failed"
-                            label={t("{{n}} offline", { n: offline })}
-                          />
-                        )}
-                        {!!pending && (
-                          <StatusBadge
-                            state="building"
-                            label={t("{{n}} pending", { n: pending })}
-                          />
-                        )}
-                      </>
-                    }
-                    onOpen={() => openFolder(f._id)}
-                  />
-                )
-              })}
-            </ul>
-          </section>
-          <h2 className="-mb-1 text-sm font-semibold">
-            {t("Not in a folder")}
-          </h2>
-        </>
-      )}
       {isLoading ? (
         <Skeleton className="h-40 rounded-[10px]" />
-      ) : !servers.length && !label && (open || (hasFolders && all.length)) ? (
-        <p className="rounded-[10px] border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-          {open
-            ? t("This folder is empty. Move servers here from their menu.")
-            : t("Every server is in a folder.")}
-        </p>
       ) : !servers.length && !label ? (
         <AddServerHint />
       ) : (
         <>
-          {/* Desktop: the dense table; phones: cards. */}
+          {/* Desktop: the dense table; phones: cards, a folder each. */}
           <div className="max-md:hidden">
             <ServerTable
-              servers={grouped(servers)}
+              servers={servers}
+              rows={topLevel(unfiled)}
+              groups={groups}
+              subRows={subRows}
+              expandAll={!!label}
               liveness={liveness}
               selectedIds={selectedIds}
               toggleSelect={toggleSelect}
@@ -1012,26 +1022,31 @@ export default function ServerCards({
               move={moveMenu}
             />
           </div>
-          <div
-            className="grid gap-3 sm:grid-cols-2 md:hidden"
-            aria-live="polite"
-          >
-            {grouped(servers).map((server) => (
-              <ServerCard
-                key={server._id}
-                server={server}
-                machine={machineOf(server, servers)?.name}
-                live={liveness.get(server._id)}
-                onAccept={() => setAccepting(server)}
-                onReject={() => reject(server)}
-                onPing={() => ping(server)}
-                onPrepare={() => prepare(server)}
-                onLabel={(key, value) => filterByLabel([key, value])}
-                selected={selectedIds.includes(server._id)}
-                onSelect={() => toggleSelect(server._id)}
-                move={moveMenu(server)}
-              />
+          <div className="flex flex-col gap-3 md:hidden" aria-live="polite">
+            {shownFolders.map((f) => (
+              <details
+                key={f._id}
+                open={!!label}
+                className="group rounded-[10px] border bg-card"
+              >
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
+                  <IconChevronRight
+                    aria-hidden
+                    className="icon-flip-rtl size-4 shrink-0 text-muted-foreground transition-transform duration-150 ease-out group-open:rotate-90 motion-reduce:transition-none rtl:group-open:-rotate-90"
+                  />
+                  {folderLabel(f)}
+                  <span onClick={(e) => e.preventDefault()}>
+                    {folderMenu(f)}
+                  </span>
+                </summary>
+                <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
+                  {grouped(inFolder(f._id)).map(card)}
+                </div>
+              </details>
             ))}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {grouped(unfiled).map(card)}
+            </div>
           </div>
         </>
       )}
@@ -1058,7 +1073,6 @@ export default function ServerCards({
           if (toMove.length && (await moveServers(toMove, id)))
             toast.error(t("Could not move the servers into the folder"))
           refreshFolders()
-          if (editing === "new") openFolder(id)
         }}
       />
     </Container>

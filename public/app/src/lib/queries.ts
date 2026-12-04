@@ -99,19 +99,6 @@ export const queries = {
           ).results
         : []
     ),
-  /** Which folder each server is in, for the folder cards' counts. */
-  serverGroupsOf: () =>
-    query(["servers", "groups"], async ({ signal }) =>
-      can("servers", "get")
-        ? (
-            await ThunderSDK.servers.get({
-              signal,
-              params: {},
-              query: { limit: 2_000, project: { group: 1, status: 1 } },
-            })
-          ).results
-        : []
-    ),
   domains: (project: string) =>
     query(["domains", project], async ({ signal }) =>
       can("domains", "list")

@@ -2192,5 +2192,12 @@
   "Stopped. Its containers stop on each server's next check-in.": "Stopped. Its containers stop on each server's next check-in.",
   "Could not stop the project": "Could not stop the project",
   "Starting. Its containers start on each server's next check-in.": "Starting. Its containers start on each server's next check-in.",
-  "Could not start the project": "Could not start the project"
+  "Could not start the project": "Could not start the project",
+  "Collapse": "Collapse",
+  "Expand": "Expand",
+  "Select everything in {{name}}": "Select everything in {{name}}",
+  "{{name}} folder actions": "{{name}} folder actions",
+  "New project here": "New project here",
+  "Delete folder…": "Delete folder…",
+  "No servers match.": "No servers match."
 }

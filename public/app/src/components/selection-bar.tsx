@@ -65,6 +65,35 @@ export function SelectAllCheckbox({
 }
 
 /**
+ * A folder row's checkbox (DESIGN §5): checked when everything in it is,
+ * partial when some is; it selects or clears all of it.
+ */
+export function GroupCheckbox({
+  ids,
+  isSelected,
+  onChange,
+  label,
+}: {
+  ids: string[]
+  isSelected: (id: string) => boolean
+  onChange: (ids: string[], on: boolean) => void
+  label: string
+}) {
+  const picked = ids.filter(isSelected).length
+  return (
+    <Checkbox
+      aria-label={label}
+      disabled={!ids.length}
+      checked={!!ids.length && picked === ids.length}
+      indeterminate={picked > 0 && picked < ids.length}
+      onCheckedChange={(on) => onChange(ids, on)}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    />
+  )
+}
+
+/**
  * The floating bar of core's list pages, for custom ones: the count, delete
  * (with confirmation) and clear. `remove` deletes one item; failures are
  * counted, not thrown, so the rest still go.
