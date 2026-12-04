@@ -44,6 +44,15 @@ import {
 import { serverModel } from "@/schemas/infrastructure/server.ts";
 import { projectReach } from "@/lib/domains/reach.ts";
 import { runsSchedules } from "@/lib/deploy/specs.ts";
+import {
+  accessIn,
+  onlyIds,
+  P_DEPLOY,
+  projectFlags,
+  projectIds,
+  serverIds,
+  USE,
+} from "@/lib/access/access.ts";
 
 /** Projects and their deployments (PLAN §9.3, §10, §15.6). */
 export default new Router("/api", function projects(router) {
@@ -99,7 +108,12 @@ export default new Router("/api", function projects(router) {
       shape: () => ({ return: $return }),
       handler: async (req) => {
         const { tenant } = await withTenant(req);
-        const projects = await projectModel.find({ tenant: tenant._id }, {
+        // Members list only the projects they see (PLAN §32.8).
+        const visible = onlyIds(projectIds(await accessIn(req)));
+        const projects = await projectModel.find({
+          tenant: tenant._id,
+          ...visible,
+        }, {
           projection: { deployKeyEnc: 0 },
           sort: { name: 1 },
           limit: 500,
@@ -213,8 +227,14 @@ export default new Router("/api", function projects(router) {
 
     return {
       shape: () => ({ return: $return }),
-      handler: async (req) =>
-        Response.json(await placement((await withTenant(req)).tenant._id)),
+      // Members pick from the servers they may put projects on (Use or Deploy).
+      handler: async (req) => {
+        const rows = await placement((await withTenant(req)).tenant._id);
+        const ids = serverIds(await accessIn(req), USE);
+        return Response.json(
+          ids ? rows.filter((r) => ids.includes(String(r.server))) : rows,
+        );
+      },
     };
   });
 
@@ -360,7 +380,9 @@ export default new Router("/api", function projects(router) {
           ...rest
         } = project as typeof project & { deployKeyEnc?: string };
         return Response.json({
-          ...(project.source.type === "compose"
+          // A pasted compose file often holds passwords: for those who may change it.
+          ...(project.source.type === "compose" &&
+              projectFlags(await accessIn(req), project._id) & P_DEPLOY
             ? { compose: await openCompose(project) }
             : {}),
           networkWarnings: await networkWarnings(tenant._id, project._id),

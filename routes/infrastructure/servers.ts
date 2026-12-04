@@ -35,6 +35,7 @@ import {
 import type { ObjectId } from "mongodb";
 import { latestAgent, requestAgentUpdate } from "@/lib/agents/updates.ts";
 import { tenantOwner } from "@/lib/billing/owner.ts";
+import { accessIn, onlyIds, serverIds } from "@/lib/access/access.ts";
 import { rebootServer } from "@/lib/pool/pool.ts";
 import {
   agentEndpoints,
@@ -141,8 +142,10 @@ export default new Router("/api", function servers(router) {
       "identity.signPublicKey": 0,
       "identity.boxPublicKey": 0,
     },
+    // Members list and reach only the servers they see (PLAN §32.8).
     isolationFields: async (req) => ({
       tenant: (await withTenant(req)).tenant._id,
+      ...onlyIds(serverIds(await accessIn(req))),
     }),
     hooks: {
       beforeDel: async ({ _id, session }, req) => {
@@ -610,7 +613,14 @@ export default new Router("/api", function servers(router) {
       shape: () => ({ return: $return }),
       handler: async (req) =>
         Response.json(
-          await serverLiveness((await withTenant(req)).tenant._id),
+          await serverLiveness((await withTenant(req)).tenant._id).then(
+            async (rows) => {
+              const ids = serverIds(await accessIn(req));
+              return ids
+                ? rows.filter((r) => ids.includes(String(r.server)))
+                : rows;
+            },
+          ),
         ),
     };
   });

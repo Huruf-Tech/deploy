@@ -48,6 +48,8 @@ export const syncDeployAccessControl = async () => {
     "storages",
     // Rented servers (PLAN §26): everyone sees them; renting checks for the owner.
     "rentals",
+    // Members and their access (PLAN §32); the handlers check who manages whom.
+    "access",
     // The market, renting machines out and their earnings (PLAN §30):
     // everyone looks; changes check for the owner.
     "market",
@@ -102,9 +104,25 @@ export const syncDeployAccessControl = async () => {
 
   await ACManager.resolveRole("operator", [...member, shell]);
   await ACManager.resolveRole("deployer", member);
+  // Access per server and project (PLAN §32): the roles only decide who may
+  // invite; what a member reaches comes from their grants (hooks/access.ts).
+  // A lead invites members; members invite nobody (one level).
+  await ACManager.resolveRole("lead", [...member, shell]);
+  await ACManager.resolveRole("member", [...member, shell]);
 
-  await ACManager.setSubRole("user", ["operator", "deployer"]);
-  await ACManager.setSubRole("admin", ["operator", "deployer"]);
+  await ACManager.setSubRole("user", [
+    "lead",
+    "member",
+    "operator",
+    "deployer",
+  ]);
+  await ACManager.setSubRole("admin", [
+    "lead",
+    "member",
+    "operator",
+    "deployer",
+  ]);
+  await ACManager.setSubRole("lead", ["member"]);
 };
 
 if (import.meta.main) {

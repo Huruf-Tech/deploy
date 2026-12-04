@@ -215,7 +215,9 @@ export default new Router("/api", function variables(router) {
       shape: () => ({ query: $scoped, return: $return }),
       handler: async (req) => {
         const scoped = $scoped.parse(queryAsJson(req));
-        if (scoped.scope !== "global") {
+        // The workspace's own for the owner; a project's also for members
+        // with its secrets, which the access hook checks (PLAN §32.2).
+        if (scoped.scope === "tenant") {
           await tenantOwner(req, "export its variables");
         }
         const { owner } = await context(req, scoped);

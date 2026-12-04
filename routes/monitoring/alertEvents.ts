@@ -2,7 +2,9 @@ import z from "zod";
 import { Router } from "@/core/http/router.ts";
 import { queryAsJson } from "@/core/http/utils.ts";
 import { withTenant } from "@/plugins/Huruf-Tech/thunder-core/utils/withTenant.ts";
+import { ObjectId } from "mongodb";
 import { listEvents } from "@/lib/monitoring/rules.ts";
+import { accessIn, projectIds, serverIds } from "@/lib/access/access.ts";
 import { $alertEvent } from "@/schemas/monitoring/alert.ts";
 
 /** Alert history (PLAN §13): episodes with their delivery state. */
@@ -29,7 +31,17 @@ export default new Router("/api", function alertEvents(router) {
       handler: async (req) => {
         const query = $query.parse(queryAsJson(req));
         const { tenant } = await withTenant(req);
-        return Response.json(await listEvents(tenant._id, query));
+        const access = await accessIn(req);
+        const servers = serverIds(access), projects = projectIds(access);
+        const ids = (list: string[]) => list.map((id) => new ObjectId(id));
+        return Response.json(
+          await listEvents(tenant._id, {
+            ...query,
+            ...(servers && projects
+              ? { only: { servers: ids(servers), projects: ids(projects) } }
+              : {}),
+          }),
+        );
       },
     };
   });

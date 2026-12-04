@@ -110,6 +110,6 @@ export const tenantsModule = (sdk) => {
     methods.update.__scope = "tenants";
     methods.del.__scope = "tenants";
     sdk["_moduleGroup"].set(methods, "IAM");
-    sdk["_moduleMetadata"].set(methods, { "crud": { "schema": { "$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "properties": { "name": { "type": "string" }, "logo": { "type": "string", "format": "uri" }, "createdBy": { "tsType": "string" }, "createdAt": { "default": "2026-12-04T10:19:27.881Z", "type": "string", "format": "date-time" } }, "required": ["name", "createdBy", "createdAt"], "additionalProperties": false }, "insertSchema": { "$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "properties": { "name": { "type": "string" }, "logo": { "type": "string", "format": "uri" } }, "required": ["name"] } } });
+    sdk["_moduleMetadata"].set(methods, { "crud": { "schema": { "$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "properties": { "name": { "type": "string" }, "logo": { "type": "string", "format": "uri" }, "createdBy": { "tsType": "string" }, "createdAt": { "default": "2026-12-04T12:50:04.500Z", "type": "string", "format": "date-time" } }, "required": ["name", "createdBy", "createdAt"], "additionalProperties": false }, "insertSchema": { "$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "properties": { "name": { "type": "string" }, "logo": { "type": "string", "format": "uri" } }, "required": ["name"] } } });
     return methods;
 };

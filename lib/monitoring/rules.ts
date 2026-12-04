@@ -283,12 +283,25 @@ export async function deleteRule(tenant: ObjectId, id: ObjectId) {
 /** Recent episodes, newest first; offline ones show once their grace ends. */
 export async function listEvents(
   tenant: ObjectId,
-  opts: { open?: boolean; limit: number },
+  opts: {
+    open?: boolean;
+    limit: number;
+    /** A member's: events of the projects and servers they see (PLAN §32.8). */
+    only?: { servers: ObjectId[]; projects: ObjectId[] };
+  },
 ) {
   const events = await alertEventModel.find({
     tenant,
     firedAt: { $lte: new Date() },
     ...(opts.open ? { open: true } : {}),
+    ...(opts.only
+      ? {
+        $or: [
+          { project: { $in: opts.only.projects } },
+          { project: { $exists: false }, server: { $in: opts.only.servers } },
+        ],
+      }
+      : {}),
   }, {
     sort: { firedAt: -1 },
     limit: opts.limit,

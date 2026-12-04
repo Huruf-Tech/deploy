@@ -92,7 +92,7 @@ Deno.test({
               `${method} ${path}: ${JSON.stringify(json)}`,
             );
             assert(
-              String(json).includes("Only the tenant owner"),
+              /Only the (tenant )?owner/.test(String(json?.message ?? json)),
               String(json),
             );
           }
@@ -100,7 +100,7 @@ Deno.test({
       );
 
       await t.step(
-        "members resolve with the owner's account variables",
+        "resolving variables is the owner's",
         async () => {
           await owner.call("POST", "/variables/api", {
             scope: "global",
@@ -112,8 +112,14 @@ Deno.test({
             key: "MEMBER_ONLY",
             value: "x",
           });
-          const { json } = await asDeployer("GET", "/variables/api/resolve");
-          assertEquals(json.env, { OWNER_REGION: "eu-west" });
+          // Resolving hands out secrets: the owner's keys only since
+          // access per server and project (PLAN §32.2).
+          assertEquals(
+            (await asDeployer("GET", "/variables/api/resolve")).status,
+            403,
+          );
+          const { json } = await owner.call("GET", "/variables/api/resolve");
+          assertEquals(json.env.OWNER_REGION, "eu-west");
         },
       );
       await t.step(

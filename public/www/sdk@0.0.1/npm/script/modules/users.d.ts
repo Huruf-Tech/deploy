@@ -71,6 +71,9 @@ export type get$return = {
         phoneNumberVerificationCode?: string | undefined;
         phoneNumberVerificationRequestAt?: Date | undefined;
         role: string;
+        banned?: (boolean | null) | undefined;
+        banReason?: (string | null) | undefined;
+        banExpires?: (Date | null) | undefined;
         createdAt: Date;
         updatedAt: Date;
         _id: string;

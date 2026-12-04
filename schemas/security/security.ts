@@ -12,6 +12,9 @@ export const $securityEventKind = z.enum([
   "shellOpened",
   "attackModeOn",
   "attackModeOff",
+  // Access per server and project (PLAN §32.6).
+  "accessChanged",
+  "outsideSchedule",
 ]);
 
 export const $securityEvent = z.object({

@@ -40,6 +40,7 @@ const ingress_js_1 = require("./modules/ingress.js");
 const alertEvents_js_1 = require("./modules/alertEvents.js");
 const alertRules_js_1 = require("./modules/alertRules.js");
 const controlPlane_js_1 = require("./modules/controlPlane.js");
+const access_js_1 = require("./modules/access.js");
 const security_js_1 = require("./modules/security.js");
 const _well_known_js_1 = require("./modules/.well-known.js");
 const accessControl_js_1 = require("./modules/accessControl.js");
@@ -167,6 +168,7 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "alertEvents",
         "alertRules",
         "controlPlane",
+        "access",
         "security",
         "wellKnown",
         "accessControl",
@@ -373,6 +375,12 @@ Object.defineProperty(ThunderSDK, "controlPlane", {
     configurable: true,
     writable: true,
     value: (0, controlPlane_js_1.controlPlaneModule)(_a)
+});
+Object.defineProperty(ThunderSDK, "access", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: (0, access_js_1.accessModule)(_a)
 });
 Object.defineProperty(ThunderSDK, "security", {
     enumerable: true,
