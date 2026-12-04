@@ -82,7 +82,7 @@ export default function ProjectsPage() {
   // Searching looks in every folder; folders with no match are hidden.
   const matching = q
     ? data?.filter((p) =>
-        [p.name, p.slug, p.source, ...p.serverNames].some((s) =>
+        [p.name, p.slug, p.source, ...(p.serverNames ?? [])].some((s) =>
           s.toLowerCase().includes(q)
         )
       )
@@ -142,7 +142,7 @@ export default function ProjectsPage() {
           {/* Where it runs: the slug repeats the name, so the servers take its line. */}
           <div className="flex max-w-64 min-w-0 items-center gap-1 text-xs text-muted-foreground">
             <IconServer2 className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{p.serverNames.join(", ") || "—"}</span>
+            <span className="truncate">{p.serverNames?.join(", ") || "—"}</span>
             {p.publicPort && (
               <span dir="ltr" className="shrink-0 font-mono">
                 :{p.publicPort}
