@@ -46,5 +46,7 @@ export function useAccess() {
     canShell: (id: string) => owner || !!server(id)?.shell,
     canDeployProject: (id: string) => owner || !!project(id)?.deploy,
     canSeeSecrets: (id: string) => owner || !!project(id)?.secrets,
+    /** A cloud operator with Launch on a shared connection (PLAN §33.8). */
+    canLaunchCloud: !owner && !!data?.clouds?.some((c) => c.launch),
   }
 }

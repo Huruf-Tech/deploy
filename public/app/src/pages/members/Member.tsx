@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import {
   IconArrowLeft,
+  IconCloud,
   IconFolder,
   IconPlus,
   IconRocket,
@@ -18,7 +19,7 @@ import { Panel } from "@/components/console/panel"
 import { DataTable, type TColumn } from "@/components/console/data-table"
 import { StatusBadge } from "@/components/console/status"
 import { ConfirmDialog } from "@/components/confirm-dialog"
-import { TimeZoneField } from "@/components/time-zone-field"
+import { ScheduleWindows } from "@/components/schedule-windows"
 import { browserZone } from "@/lib/time-zone"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -95,11 +96,14 @@ export default function MemberPage() {
       header: t("To"),
       sortValue: (g) => g.name,
       cell: (g) => {
-        const Icon = g.target.kind.endsWith("Folder")
-          ? IconFolder
-          : g.target.kind.toLowerCase().includes("server")
-            ? IconServer2
-            : IconRocket
+        const Icon =
+          g.target.kind === "cloudConnection"
+            ? IconCloud
+            : g.target.kind.endsWith("Folder")
+              ? IconFolder
+              : g.target.kind.toLowerCase().includes("server")
+                ? IconServer2
+                : IconRocket
         return (
           <span className="flex min-w-40 items-center gap-2">
             <Icon
@@ -259,6 +263,7 @@ export default function MemberPage() {
         onOpenChange={setGiving}
         member={id}
         owner={owner}
+        cloudOperator={data.role === "cloudOperator"}
         onSaved={changed}
       />
       <ConfirmDialog
@@ -286,11 +291,13 @@ export default function MemberPage() {
 }
 
 const levelLabel = (t: (k: string) => string, level: string) =>
-  level === "use"
-    ? t("Put projects on it")
-    : level === "view"
-      ? t("View")
-      : t("Deploy")
+  ({
+    use: t("Put projects on it"),
+    view: t("View"),
+    deploy: t("Deploy"),
+    power: t("Start and stop machines"),
+    launch: t("Launch machines"),
+  })[level] ?? level
 
 /** What to give access to: everything, a folder, a server (a machine brings its partitions) or a project. */
 function GiveAccessDialog({
@@ -298,12 +305,15 @@ function GiveAccessDialog({
   onOpenChange,
   member,
   owner,
+  cloudOperator,
   onSaved,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   member: string
   owner: boolean
+  /** Cloud connections are shared with cloud operators only (PLAN §33.8). */
+  cloudOperator: boolean
   onSaved: () => void
 }) {
   const { t } = useTranslation()
@@ -311,7 +321,10 @@ function GiveAccessDialog({
   const serverFolders = useCached(queries.serverFolders()).data ?? []
   const projects = useCached(queries.projects()).data ?? []
   const projectFolders = useCached(queries.folders()).data ?? []
-  const [what, setWhat] = React.useState<"servers" | "projects">("servers")
+  const clouds = useCached(queries.clouds()).data ?? []
+  const [what, setWhat] = React.useState<"servers" | "projects" | "clouds">(
+    "servers"
+  )
   const [target, setTarget] = React.useState("all")
   const [level, setLevel] = React.useState("view")
   const [shell, setShell] = React.useState(false)
@@ -321,6 +334,7 @@ function GiveAccessDialog({
   const [busy, setBusy] = React.useState(false)
 
   const onServers = what === "servers"
+  const onClouds = what === "clouds"
   const [kind, idOf] = target.split(":") as [string, string | undefined]
 
   const save = async () => {
@@ -339,8 +353,8 @@ function GiveAccessDialog({
           },
           level: level as "view",
           ...(onServers && shell ? { shell: true } : {}),
-          ...(!onServers && secrets ? { secrets: true } : {}),
-          ...(share ? { share: true } : {}),
+          ...(what === "projects" && secrets ? { secrets: true } : {}),
+          ...(share && !onClouds ? { share: true } : {}),
           ...(until ? { expiresAt: new Date(`${until}T23:59:59`) } : {}),
         },
       })
@@ -378,13 +392,20 @@ function GiveAccessDialog({
                 items={[
                   { value: "servers", label: t("Servers") },
                   { value: "projects", label: t("Projects") },
+                  ...(owner && cloudOperator
+                    ? [{ value: "clouds", label: t("Clouds") }]
+                    : []),
                 ]}
                 value={what}
                 onValueChange={(v) => {
                   if (!v) return
                   setWhat(v as "servers")
-                  setTarget("all")
-                  setLevel("view")
+                  setTarget(
+                    v === "clouds" && clouds[0]
+                      ? `cloudConnection:${clouds[0]._id}`
+                      : "all"
+                  )
+                  setLevel(v === "clouds" ? "power" : "view")
                 }}
               >
                 <SelectTrigger className="w-36">
@@ -393,8 +414,28 @@ function GiveAccessDialog({
                 <SelectContent>
                   <SelectItem value="servers">{t("Servers")}</SelectItem>
                   <SelectItem value="projects">{t("Projects")}</SelectItem>
+                  {owner && cloudOperator && (
+                    <SelectItem value="clouds">{t("Clouds")}</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
+              {onClouds ? (
+                <Select
+                  value={target}
+                  onValueChange={(v) => v && setTarget(v)}
+                >
+                  <SelectTrigger className="min-w-0 flex-1">
+                    <SelectValue placeholder={t("No cloud connections")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {clouds.map((c) => (
+                      <SelectItem key={c._id} value={`cloudConnection:${c._id}`}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
               <Select value={target} onValueChange={(v) => v && setTarget(v)}>
                 <SelectTrigger className="min-w-0 flex-1">
                   <SelectValue />
@@ -443,6 +484,7 @@ function GiveAccessDialog({
                   </SelectGroup>
                 </SelectContent>
               </Select>
+              )}
             </div>
           </Field>
 
@@ -453,15 +495,36 @@ function GiveAccessDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {onServers && (
-                  <SelectItem value="use">{t("Put projects on it")}</SelectItem>
+                {onClouds ? (
+                  <>
+                    <SelectItem value="power">
+                      {t("Start and stop machines")}
+                    </SelectItem>
+                    <SelectItem value="launch">{t("Launch machines")}</SelectItem>
+                  </>
+                ) : (
+                  <>
+                    {onServers && (
+                      <SelectItem value="use">
+                        {t("Put projects on it")}
+                      </SelectItem>
+                    )}
+                    <SelectItem value="view">{t("View")}</SelectItem>
+                    <SelectItem value="deploy">{t("Deploy")}</SelectItem>
+                  </>
                 )}
-                <SelectItem value="view">{t("View")}</SelectItem>
-                <SelectItem value="deploy">{t("Deploy")}</SelectItem>
               </SelectContent>
             </Select>
             <FieldDescription>
-              {onServers
+              {onClouds
+                ? level === "power"
+                  ? t(
+                      "Start, stop and reboot this connection's machines they can see, and keep them running past their schedule."
+                    )
+                  : t(
+                      "Also launch machines with it, within its allowed regions and sizes. They get Deploy on what they launch."
+                    )
+                : onServers
                 ? level === "use"
                   ? t(
                       "They can put projects here without seeing the server or what else runs on it."
@@ -481,7 +544,7 @@ function GiveAccessDialog({
             </FieldDescription>
           </Field>
 
-          {onServers ? (
+          {onClouds ? null : onServers ? (
             <label className="flex items-start gap-2 text-[13px]">
               <Checkbox
                 checked={shell}
@@ -512,7 +575,7 @@ function GiveAccessDialog({
               </span>
             </label>
           )}
-          {owner && (
+          {owner && !onClouds && (
             <label className="flex items-start gap-2 text-[13px]">
               <Checkbox
                 checked={share}
@@ -544,7 +607,7 @@ function GiveAccessDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {t("Cancel")}
           </Button>
-          <Button disabled={busy} onClick={save}>
+          <Button disabled={busy || (onClouds && !idOf)} onClick={save}>
             {t("Give access")}
           </Button>
         </DialogFooter>
@@ -552,8 +615,6 @@ function GiveAccessDialog({
     </Dialog>
   )
 }
-
-const DAYS = [1, 2, 3, 4, 5, 6, 0]
 
 /** Working hours: any time, or weekly windows in a time zone; and "Allow now". */
 function WorkingHoursPanel({
@@ -570,10 +631,6 @@ function WorkingHoursPanel({
     member.schedule ?? null
   )
   const [busy, setBusy] = React.useState(false)
-  const day = (d: number) =>
-    new Intl.DateTimeFormat(language, { weekday: "short" }).format(
-      new Date(Date.UTC(2023, 0, 1 + d))
-    )
 
   const save = async (schedule: TSchedule | null) => {
     setBusy(true)
@@ -604,13 +661,6 @@ function WorkingHoursPanel({
       toast.error(errorMessage(e) ?? t("Could not save"))
     }
   }
-  const setWindow = (i: number, patch: Partial<TSchedule["windows"][number]>) =>
-    draft &&
-    setDraft({
-      ...draft,
-      windows: draft.windows.map((w, j) => (j === i ? { ...w, ...patch } : w)),
-    })
-
   return (
     <Panel
       title={t("Working hours")}
@@ -639,84 +689,8 @@ function WorkingHoursPanel({
         </p>
       ) : (
         <>
-          <TimeZoneField
-            id="hours-zone"
-            value={draft.timezone}
-            onChange={(timezone) => setDraft({ ...draft, timezone })}
-          />
-          {draft.windows.map((w, i) => (
-            <div key={i} className="flex flex-wrap items-center gap-3">
-              <div
-                className="flex flex-wrap gap-1"
-                role="group"
-                aria-label={t("Days")}
-              >
-                {DAYS.map((d) => (
-                  <Button
-                    key={d}
-                    size="xs"
-                    variant={w.days.includes(d) ? "default" : "outline"}
-                    aria-pressed={w.days.includes(d)}
-                    onClick={() =>
-                      setWindow(i, {
-                        days: w.days.includes(d)
-                          ? w.days.filter((x) => x !== d)
-                          : [...w.days, d],
-                      })
-                    }
-                  >
-                    {day(d)}
-                  </Button>
-                ))}
-              </div>
-              <Input
-                type="time"
-                aria-label={t("From")}
-                value={w.from}
-                onChange={(e) => setWindow(i, { from: e.target.value })}
-                className="w-28"
-              />
-              <span className="text-muted-foreground">–</span>
-              <Input
-                type="time"
-                aria-label={t("To")}
-                value={w.to}
-                onChange={(e) => setWindow(i, { to: e.target.value })}
-                className="w-28"
-              />
-              {draft.windows.length > 1 && (
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("Remove these hours")}
-                  onClick={() =>
-                    setDraft({
-                      ...draft,
-                      windows: draft.windows.filter((_, j) => j !== i),
-                    })
-                  }
-                >
-                  <IconTrash />
-                </Button>
-              )}
-            </div>
-          ))}
+          <ScheduleWindows id="hours-zone" value={draft} onChange={setDraft} />
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                setDraft({
-                  ...draft,
-                  windows: [
-                    ...draft.windows,
-                    { days: [6], from: "10:00", to: "14:00" },
-                  ],
-                })
-              }
-            >
-              <IconPlus aria-hidden /> {t("More hours")}
-            </Button>
             <Button
               size="sm"
               disabled={busy || draft.windows.some((w) => !w.days.length)}

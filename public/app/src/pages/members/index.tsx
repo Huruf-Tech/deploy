@@ -245,6 +245,7 @@ function InviteDialog({
                 items={[
                   { value: "member", label: t("Member") },
                   { value: "lead", label: t("Team lead") },
+                  { value: "cloudOperator", label: t("Cloud operator") },
                 ]}
                 value={role}
                 onValueChange={(v) => v && setRole(v)}
@@ -255,6 +256,9 @@ function InviteDialog({
                 <SelectContent>
                   <SelectItem value="member">{t("Member")}</SelectItem>
                   <SelectItem value="lead">{t("Team lead")}</SelectItem>
+                  <SelectItem value="cloudOperator">
+                    {t("Cloud operator")}
+                  </SelectItem>
                 </SelectContent>
               </Select>
               <FieldDescription>
@@ -262,7 +266,11 @@ function InviteDialog({
                   ? t(
                       "A team lead invites their own team and passes on the access you mark as shareable."
                     )
-                  : t("A member can't invite anyone.")}
+                  : role === "cloudOperator"
+                    ? t(
+                        "A member who can also start, stop or launch machines with the cloud connections you share with them."
+                      )
+                    : t("A member can't invite anyone.")}
               </FieldDescription>
             </Field>
           )}
