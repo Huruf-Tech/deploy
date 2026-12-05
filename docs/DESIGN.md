@@ -240,6 +240,15 @@ Project groups are **folders on the Projects page**, not a nav item, and since 2
 - **A member's page:** 2FA status (a warning when Shell or Secrets wait for it), **Access** (a table of grants with Shell, Secrets and Can share badges, expiry and Take back), **Give access** (Servers or Projects; All, a folder, a machine with its partitions, a server or project; Put projects on it, View or Deploy, explained under the select; Shell or Secrets; Can share for the owner; an optional end date), **Working hours** (a switch for any time; a time zone and windows of day toggles and from/to times; Allow now for 1, 4 or 8 hours), **Shared variables** (the owner's switch), and Remove (a `ConfirmDialog`: their team goes with them).
 - **`TimeZoneField`** (`components/time-zone-field.tsx`) is the time-zone combobox of Maintenance and working hours.
 
+## 9g. Clouds (PLAN §33)
+
+- **Clouds** (Infrastructure → Clouds, `pages/clouds/`) lists the user's own connections (they're the user's, not the workspace's); when no plan of theirs includes cloud machines it shows that instead, with a link to plans. **Connect AWS** offers Role (recommended) or Access keys.
+- **A connection's page keeps the provider apart from each feature** (owner, 2026-12-05): **Connection** is the sign-in (finishing a role: Open CloudFormation or Download the template, its parameters as copyable values, then the RoleArn) and nothing about servers; **Servers** is its own panel with its switch and defaults. A later feature (registry, storage, DNS) is another panel like Servers, never fields mixed into Connection.
+- **Add server → Cloud** (`pages/servers/CloudLaunch.tsx`): New machine (name, region, processor, size with its monthly price, disk, Run apps directly, and a closed "Network and power schedule"); Existing machine (the owner's: a region's machines with Link to a matching server or Install the agent). A cloud operator with Launch sees only Cloud. Progress is a timeline; a machine that doesn't join offers its console output and Terminate.
+- **The server page's machine panel** (`CloudPanel.tsx`): state badge, facts, Start / Stop / Reboot (Start outside the schedule asks for how long), Keep running for 1, 4 or 8 h, the power schedule with "About $X a month saved" and warnings (partitions, projects with domains that run only there), and a menu (Change size, Grow the disk, Unlink, Terminate with the name typed and fresh 2FA) for the connection's owner.
+- **Stopped is not Offline:** a cloud machine stopped on purpose reads **Stopped** or **Stopped by schedule** (neutral), sorts after online servers, and isn't counted offline on the Overview.
+- **`ScheduleWindows`** (`components/schedule-windows.tsx`, helpers in `lib/weekly.ts`) is the one weekly-windows editor: members' working hours and machines' power schedules.
+
 ## 9c. Private network
 
 "Who reaches whom" is a React Flow graph (`src/pages/network/ReachGraph.tsx`, lazy): servers on a circle, one edge per pair (green both ways, red dashed one way, red no link, grey dotted not in the mesh), the registry host starred. The old matrix stays in the DOM, visually hidden, for screen readers.
