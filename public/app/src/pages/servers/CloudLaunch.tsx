@@ -541,7 +541,7 @@ function ExistingMachines({
       header: t("Machine"),
       cell: (i) => (
         <div className="min-w-32">
-          <div className="font-medium">{i.name ?? i.id}</div>
+          <div className="max-w-56 truncate font-medium">{i.name ?? i.id}</div>
           <div dir="ltr" className="font-mono text-xs text-muted-foreground">
             {i.type} · {i.publicIp ?? i.privateIp ?? i.id}
           </div>
@@ -562,7 +562,10 @@ function ExistingMachines({
       align: "end",
       cell: (i) =>
         i.linked ? (
-          <span className="text-xs text-muted-foreground">
+          <span
+            className="block max-w-36 truncate text-xs text-muted-foreground"
+            title={i.linked.name}
+          >
             {t("Linked to {{name}}", { name: i.linked.name })}
           </span>
         ) : i.match ? (
