@@ -33,6 +33,30 @@ Deno.test("Entitlements falls back to Free without a current period", async () =
   assertEquals(result.limits, free.limits);
 });
 
+Deno.test("Entitlements: a snapshot keeps what it has, the plan fills what it lacks", async () => {
+  const entitlements = new Entitlements({
+    currentPeriod: () =>
+      Promise.resolve({
+        plan: new ObjectId(),
+        limitsSnapshot: { servers: 50 },
+        // Bought before cloud machines existed.
+        featuresSnapshot: { autoscale: false },
+      } as never),
+    freePlan: () => Promise.resolve(free as never),
+    planNow: () =>
+      Promise.resolve({
+        limits: { servers: 99, cloudMachines: 10 },
+        features: { autoscale: true, cloudMachines: true },
+      } as never),
+  });
+  const result = await entitlements.resolve(new ObjectId());
+  assertEquals(result.limits, { servers: 50, cloudMachines: 10 } as never);
+  assertEquals(
+    result.features,
+    { autoscale: false, cloudMachines: true } as never,
+  );
+});
+
 Deno.test("Entitlements uses the current period's snapshot and caches it", async () => {
   let active = true;
   const { entitlements, reads } = build(() => active);

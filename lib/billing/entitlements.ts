@@ -21,6 +21,13 @@ export type TEntitlementSources = {
   freePlan(): Promise<
     { plan?: ObjectId; limits: TPlanLimits; features: TPlanFeatures }
   >;
+  /**
+   * The plan as it is now. A period's snapshot predates limits and features
+   * added since; those come from here instead of reading as off.
+   */
+  planNow?(plan: ObjectId): Promise<
+    { limits: TPlanLimits; features: TPlanFeatures }
+  >;
   /** Lazy renewal, before the current period is read (PLAN §22.3). */
   renew?(tenant: ObjectId): Promise<void>;
   /** Over-limit enforcement with the resolved plan (PLAN §22.5). */
@@ -46,12 +53,15 @@ export class Entitlements {
     // Billing upkeep rides on resolution; a failure there never blocks the request.
     await this.sources.renew?.(tenant).catch(this.onError);
     const period = await this.sources.currentPeriod(tenant, new Date());
+    // What the snapshot has stays as bought; what it lacks is the plan's now.
+    const now = period && await this.sources.planNow?.(period.plan)
+      .catch(() => undefined);
     const entitlements: TEntitlements = period
       ? {
         source: "period",
         plan: period.plan,
-        limits: period.limitsSnapshot,
-        features: period.featuresSnapshot,
+        limits: { ...now?.limits, ...period.limitsSnapshot },
+        features: { ...now?.features, ...period.featuresSnapshot },
       }
       : { source: "free", ...(await this.sources.freePlan()) };
 

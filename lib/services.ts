@@ -53,6 +53,15 @@ const freePlan = cache(async () => {
 export const entitlements: Entitlements = new Entitlements({
   currentPeriod: (tenant, now) => billing.currentPeriod(tenant, now),
   freePlan,
+  planNow: async (plan) => {
+    const doc = await planModel.findOne({ _id: plan }, {
+      projection: { limits: 1, features: 1 },
+    });
+    return {
+      limits: $planLimits.parse(doc?.limits ?? {}),
+      features: $planFeatures.parse(doc?.features ?? {}),
+    };
+  },
   renew: (tenant): Promise<void> => billing.renewIfDue(tenant),
   enforce: (tenant, resolved): Promise<void> =>
     billing.enforceLimits(tenant, resolved),
