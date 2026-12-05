@@ -2694,5 +2694,8 @@
   "Moved money between wallets": "حوّل أموالًا بين المحافظ",
   "Changed a wallet's overdraft limit": "غيّر حد السحب على المكشوف لمحفظة",
   "Wallets": "المحافظ",
-  "What platform admins changed: plans, billing and rentals, settings, users and roles. Customers never see these.": "ما غيّره مسؤولو المنصة: الخطط والفوترة والاستئجار والإعدادات والمستخدمون والأدوار. لا يراها العملاء أبدًا."
+  "What platform admins changed: plans, billing and rentals, settings, users and roles. Customers never see these.": "ما غيّره مسؤولو المنصة: الخطط والفوترة والاستئجار والإعدادات والمستخدمون والأدوار. لا يراها العملاء أبدًا.",
+  "Could not export the audit log": "تعذّر تصدير سجل التدقيق",
+  "The entries the filters show, at most 31 days at a time (the last 31 days without a time filter).": "السجلات التي تعرضها عوامل التصفية، بحد أقصى 31 يومًا في كل مرة (آخر 31 يومًا دون تصفية زمنية).",
+  "Export CSV": "تصدير CSV"
 }

@@ -1,7 +1,9 @@
 import z from "zod";
 import { Router } from "@/core/http/router.ts";
 import { queryAsJson } from "@/core/http/utils.ts";
+import { withAuthSession } from "@/plugins/Huruf-Tech/thunder-core/utils/withAuthSession.ts";
 import { auditFilter, listAudit } from "@/lib/audit/read.ts";
+import { exportRange, exportResponse } from "@/lib/audit/export.ts";
 import { $auditQuery, $auditView } from "@/schemas/security/audit.ts";
 
 /**
@@ -30,6 +32,17 @@ export default new Router("/api", function auditAdmin(router) {
         return Response.json(
           await listAudit(auditFilter({ staff: true }, q), { cursor, limit }),
         );
+      },
+    };
+  });
+
+  router.get("/export", function exportCsv() {
+    return {
+      shape: () => ({ query: $auditQuery, return: z.string() }),
+      handler: async (req) => {
+        const q = exportRange($auditQuery.parse(queryAsJson(req)));
+        const { user } = await withAuthSession(req);
+        return await exportResponse(user, auditFilter({ staff: true }, q));
       },
     };
   });

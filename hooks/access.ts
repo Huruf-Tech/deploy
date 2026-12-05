@@ -319,7 +319,7 @@ const RULES: Record<string, Record<string, TRule> | "owner"> = {
   storages: { list: "allow" },
   alertEvents: { list: "filtered" },
   // The audit log (PLAN §35.7): the handler narrows to their own entries.
-  auditEvents: { list: "filtered" },
+  auditEvents: { list: "filtered", exportCsv: "filtered" },
   // Cloud machines (PLAN §33.8): the handlers check the connection's owner
   // or a cloud operator's Power and Launch on it.
   cloudMachines: {

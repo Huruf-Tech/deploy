@@ -5,6 +5,7 @@ import { queryAsJson } from "@/core/http/utils.ts";
 import { withAuthSession } from "@/plugins/Huruf-Tech/thunder-core/utils/withAuthSession.ts";
 import { accessIn } from "@/lib/access/access.ts";
 import { auditFilter, listAudit } from "@/lib/audit/read.ts";
+import { exportRange, exportResponse } from "@/lib/audit/export.ts";
 import {
   $auditQuery,
   $auditView,
@@ -67,6 +68,20 @@ export default new Router("/api", function auditEvents(router) {
         return Response.json(
           await listAudit(auditFilter(base, q), { cursor, limit, tenant }),
         );
+      },
+    };
+  });
+
+  // CSV (PLAN §35.9, 24e): on every plan, what the caller may see, with the
+  // page's filters; at most 31 days or 100,000 rows, streamed.
+  router.get("/export", function exportCsv() {
+    return {
+      shape: () => ({ query: $query, return: z.string() }),
+      handler: async (req) => {
+        const { account, ...q } = $query.parse(queryAsJson(req));
+        const { base } = await visible(req, account);
+        const { user } = await withAuthSession(req);
+        return await exportResponse(user, auditFilter(base, exportRange(q)));
       },
     };
   });

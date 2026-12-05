@@ -397,6 +397,46 @@ Deno.test({
         );
       });
 
+      await t.step(
+        "CSV export: what the caller may see, bounded (24e)",
+        async () => {
+          const csv = await asOwner(
+            "GET",
+            `/auditEvents/api/export?ref=${project}`,
+          );
+          assertEquals(csv.status, 200, String(csv.json));
+          assert(csv.headers.get("content-type")?.startsWith("text/csv"));
+          const lines = String(csv.json).trim().split("\r\n");
+          assert(lines[0].startsWith("time,user,email,role,via"));
+          assertEquals(lines.length, 1 + sessions.length);
+          for (const s of sessions) assert(csv.json.includes(s.email));
+
+          const theirs = await asMember(
+            "GET",
+            `/auditEvents/api/export?ref=${project}`,
+          );
+          assertEquals(theirs.status, 200);
+          const rows = String(theirs.json).trim().split("\r\n").slice(1);
+          assertEquals(rows.length, 1);
+          assert(rows[0].includes(member.email));
+
+          // At most 31 days at a time.
+          const since = new Date(Date.now() - 40 * 86_400_000).toISOString();
+          const wide = await asOwner(
+            "GET",
+            `/auditEvents/api/export?since=${since}`,
+          );
+          assertEquals(wide.status, 400);
+
+          // Rate-limited: ten an hour.
+          let status = 200;
+          for (let i = 0; i < 10 && status === 200; i++) {
+            status = (await asMember("GET", "/auditEvents/api/export")).status;
+          }
+          assertEquals(status, 429);
+        },
+      );
+
       await t.step("pages are keyset, newest first", async () => {
         const first = await asOwner("GET", "/auditEvents/api?limit=2");
         assertEquals(first.json.results.length, 2);

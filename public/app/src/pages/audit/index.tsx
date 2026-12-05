@@ -1,7 +1,9 @@
 import * as React from "react"
 import { useSearchParams } from "react-router"
 import { useTranslation } from "react-i18next"
-import { IconX } from "@tabler/icons-react"
+import { IconDownload, IconX } from "@tabler/icons-react"
+import { ThunderSDK } from "thunder-sdk"
+import { toast } from "sonner"
 
 import { Page } from "@/components/page"
 import { PageHeader } from "@/components/console/page-header"
@@ -21,6 +23,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useAccess } from "@/hooks/use-access"
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
+import { errorMessage } from "@/lib/utils"
 import { AuditTable, type TAuditFilters } from "./AuditTable"
 import { ACTIONS, ADMIN_AREAS, AREAS, VIAS } from "./labels"
 
@@ -148,6 +151,34 @@ export default function AuditLog({ admin }: { admin?: boolean }) {
         .map((a) => ({ value: `action:${a}`, label: t(ACTIONS[a]) })),
     ]),
   ]
+  const [exporting, setExporting] = React.useState(false)
+  /** The filtered entries as CSV (24e): at most 31 days, the last 31 without a time filter. */
+  const exportCsv = async () => {
+    setExporting(true)
+    try {
+      const axiosConfig = { responseType: "text" as const }
+      const { account: _, ...staff } = filters
+      const csv = admin
+        ? await ThunderSDK.auditAdmin.exportCsv({ query: staff, axiosConfig })
+        : await ThunderSDK.auditEvents.exportCsv({
+            query: filters,
+            axiosConfig,
+          })
+      const url = URL.createObjectURL(
+        new Blob([String(csv)], { type: "text/csv" })
+      )
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      toast.error(errorMessage(e) ?? t("Could not export the audit log"))
+    } finally {
+      setExporting(false)
+    }
+  }
+
   const actionValue = get("action")
     ? `action:${get("action")}`
     : get("area")
@@ -158,6 +189,19 @@ export default function AuditLog({ admin }: { admin?: boolean }) {
     <Page className="flex flex-col gap-4 py-5">
       <PageHeader
         title={t("Audit log")}
+        actions={
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={exporting}
+            onClick={exportCsv}
+            title={t(
+              "The entries the filters show, at most 31 days at a time (the last 31 days without a time filter)."
+            )}
+          >
+            <IconDownload aria-hidden /> {t("Export CSV")}
+          </Button>
+        }
         description={
           admin
             ? t(

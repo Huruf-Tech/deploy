@@ -2694,5 +2694,8 @@
   "Moved money between wallets": "Moved money between wallets",
   "Changed a wallet's overdraft limit": "Changed a wallet's overdraft limit",
   "Wallets": "Wallets",
-  "What platform admins changed: plans, billing and rentals, settings, users and roles. Customers never see these.": "What platform admins changed: plans, billing and rentals, settings, users and roles. Customers never see these."
+  "What platform admins changed: plans, billing and rentals, settings, users and roles. Customers never see these.": "What platform admins changed: plans, billing and rentals, settings, users and roles. Customers never see these.",
+  "Could not export the audit log": "Could not export the audit log",
+  "The entries the filters show, at most 31 days at a time (the last 31 days without a time filter).": "The entries the filters show, at most 31 days at a time (the last 31 days without a time filter).",
+  "Export CSV": "Export CSV"
 }
