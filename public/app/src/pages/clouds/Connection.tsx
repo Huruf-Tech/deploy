@@ -1,4 +1,5 @@
 import * as React from "react"
+import { withStepUp } from "@/lib/step-up"
 import { ThunderSDK } from "thunder-sdk"
 import { Link, useNavigate, useParams } from "react-router"
 import { useTranslation } from "react-i18next"
@@ -125,10 +126,12 @@ function SignInPanel({
     setBusy(true)
     setError(null)
     try {
-      const res = await ThunderSDK.clouds.update({
-        params: { id: connection._id },
-        body,
-      })
+      const res = await withStepUp(() =>
+        ThunderSDK.clouds.update({
+          params: { id: connection._id },
+          body,
+        })
+      )
       if (res.verified === false) setError(res.error ?? t("Could not sign in"))
       else toast.success(t("Saved"))
       onChanged()
@@ -142,9 +145,11 @@ function SignInPanel({
     setBusy(true)
     setError(null)
     try {
-      const res = await ThunderSDK.clouds.verify({
-        params: { id: connection._id },
-      })
+      const res = await withStepUp(() =>
+        ThunderSDK.clouds.verify({
+          params: { id: connection._id },
+        })
+      )
       if (res.ok)
         toast.success(t("Signed in to account {{id}}", { id: res.accountId }))
       else setError(res.error ?? t("Could not sign in"))
@@ -321,10 +326,12 @@ function RemoveDialog({
   const remove = async () => {
     setBusy(true)
     try {
-      await ThunderSDK.clouds.del({
-        params: { id: connection._id },
-        query: { removeSchedules: schedules ? "true" : "false" },
-      })
+      await withStepUp(() =>
+        ThunderSDK.clouds.del({
+          params: { id: connection._id },
+          query: { removeSchedules: schedules ? "true" : "false" },
+        })
+      )
       toast.success(t("Connection removed"))
       onOpenChange(false)
       onRemoved()

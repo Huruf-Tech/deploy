@@ -1,4 +1,5 @@
 import * as React from "react"
+import { withStepUp } from "@/lib/step-up"
 import { ThunderSDK } from "thunder-sdk"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -89,10 +90,12 @@ export function ServersDefaults({
   const save = async (body: { enabled?: boolean; defaults?: TDefaults }) => {
     setBusy(true)
     try {
-      await ThunderSDK.clouds.update({
-        params: { id: connection._id },
-        body: { servers: body },
-      })
+      await withStepUp(() =>
+        ThunderSDK.clouds.update({
+          params: { id: connection._id },
+          body: { servers: body },
+        })
+      )
       toast.success(t("Saved"))
       onSaved()
     } catch (e) {
@@ -109,8 +112,12 @@ export function ServersDefaults({
       defaults: {
         ...draft,
         tags: tagsOf(tags),
-        ...(allowedRegions.length ? { allowedRegions } : { allowedRegions: undefined }),
-        ...(allowedTypes.length ? { allowedTypes } : { allowedTypes: undefined }),
+        ...(allowedRegions.length
+          ? { allowedRegions }
+          : { allowedRegions: undefined }),
+        ...(allowedTypes.length
+          ? { allowedTypes }
+          : { allowedTypes: undefined }),
       },
     })
   }
@@ -244,7 +251,9 @@ export function ServersDefaults({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>{t("The default network")}</SelectItem>
+                  <SelectItem value={NONE}>
+                    {t("The default network")}
+                  </SelectItem>
                   {(options?.subnets ?? []).map((s) => (
                     <SelectItem key={s.id} value={s.id}>
                       {s.name ? `${s.name} (${s.id})` : s.id} · {s.zone}
@@ -361,7 +370,12 @@ export function ServersDefaults({
               </FieldDescription>
             </Field>
           </div>
-          <Button type="submit" size="sm" className="self-start" disabled={busy}>
+          <Button
+            type="submit"
+            size="sm"
+            className="self-start"
+            disabled={busy}
+          >
             {t("Save")}
           </Button>
         </form>

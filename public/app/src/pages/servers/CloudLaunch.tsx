@@ -1,4 +1,5 @@
 import * as React from "react"
+import { withStepUp } from "@/lib/step-up"
 import { getLocalPath } from "@/core/lib/utils"
 import { ThunderSDK } from "thunder-sdk"
 import { Link } from "react-router"
@@ -226,21 +227,23 @@ function LaunchForm({
     setBusy(true)
     setError(null)
     try {
-      const { session } = await ThunderSDK.cloudMachines.launch({
-        body: {
-          connection: id,
-          region,
-          instanceType: type,
-          arch,
-          diskGb: disk,
-          name: name.trim(),
-          ...(direct ? { direct: true } : {}),
-          ...(subnet !== NONE ? { subnetId: subnet } : {}),
-          ...(group !== NONE ? { securityGroupId: group } : {}),
-          ...(key !== NONE ? { keyName: key } : {}),
-          ...(schedule ? { schedule } : {}),
-        },
-      })
+      const { session } = await withStepUp(() =>
+        ThunderSDK.cloudMachines.launch({
+          body: {
+            connection: id,
+            region,
+            instanceType: type,
+            arch,
+            diskGb: disk,
+            name: name.trim(),
+            ...(direct ? { direct: true } : {}),
+            ...(subnet !== NONE ? { subnetId: subnet } : {}),
+            ...(group !== NONE ? { securityGroupId: group } : {}),
+            ...(key !== NONE ? { keyName: key } : {}),
+            ...(schedule ? { schedule } : {}),
+          },
+        })
+      )
       onStarted(session)
     } catch (e) {
       setError(errorMessage(e) ?? t("Could not launch the machine"))
@@ -511,27 +514,31 @@ function ExistingMachines({
   }
   const link = (i: TInstance) =>
     run(i, async () => {
-      await ThunderSDK.cloudMachines.link({
-        body: {
-          connection: id,
-          region,
-          instanceId: i.id,
-          server: i.match!._id,
-        },
-      })
+      await withStepUp(() =>
+        ThunderSDK.cloudMachines.link({
+          body: {
+            connection: id,
+            region,
+            instanceId: i.id,
+            server: i.match!._id,
+          },
+        })
+      )
       toast.success(t("Linked to {{name}}", { name: i.match!.name }))
       reload()
     })
   const install = (i: TInstance) =>
     run(i, async () => {
-      const { session } = await ThunderSDK.cloudMachines.installRemotely({
-        body: {
-          connection: id,
-          region,
-          instanceId: i.id,
-          ...(direct ? { direct: true } : {}),
-        },
-      })
+      const { session } = await withStepUp(() =>
+        ThunderSDK.cloudMachines.installRemotely({
+          body: {
+            connection: id,
+            region,
+            instanceId: i.id,
+            ...(direct ? { direct: true } : {}),
+          },
+        })
+      )
       onStarted(session)
     })
 
@@ -758,7 +765,9 @@ export function CloudProgress({
         confirmLabel={t("Terminate")}
         onConfirm={async () => {
           try {
-            await ThunderSDK.cloudMachines.abandon({ params: { id: session } })
+            await withStepUp(() =>
+              ThunderSDK.cloudMachines.abandon({ params: { id: session } })
+            )
             toast.success(t("Machine terminated"))
             setTerminating(false)
           } catch (e) {

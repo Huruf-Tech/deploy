@@ -25,6 +25,18 @@ export type setAttack$return = {
     /** This account is listed in ATTACK_MODE_ADMINS */
     canControl: boolean;
 };
+export type passkeyOptions$return = {
+    [K in string]: unknown;
+};
+export type confirmPasskey$body = {
+    /** The credential's toJSON() */
+    response: {
+        [K in string]: unknown;
+    };
+};
+export type confirmPasskey$return = {
+    until: Date;
+};
 export type confirm$body = {
     code: string;
 };
@@ -37,6 +49,9 @@ export const securityModule = (sdk: typeof BaseSDK) => {
         state$return: state$return,
         setAttack$body: setAttack$body,
         setAttack$return: setAttack$return,
+        passkeyOptions$return: passkeyOptions$return,
+        confirmPasskey$body: confirmPasskey$body,
+        confirmPasskey$return: confirmPasskey$return,
         confirm$body: confirm$body,
         confirm$return: confirm$return,
     };
@@ -99,6 +114,62 @@ export const securityModule = (sdk: typeof BaseSDK) => {
             return res;
         }, data);
     },
+        passkeyOptions(data?: {
+        params?: undefined,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<passkeyOptions$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("security", "passkeyOptions");
+
+            const method = "post";
+            const toPath = compile("security/api/stepUp/passkey/options");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        confirmPasskey(data: {
+        params?: undefined,
+        query?: undefined,
+        body: confirmPasskey$body,
+    } & TRequestOptions<confirmPasskey$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("security", "confirmPasskey");
+
+            const method = "post";
+            const toPath = compile("security/api/stepUp/passkey");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
         confirm(data: {
         params?: undefined,
         query?: undefined,
@@ -131,6 +202,8 @@ export const securityModule = (sdk: typeof BaseSDK) => {
 
     (methods.state as any).__scope = "security";
     (methods.setAttack as any).__scope = "security";
+    (methods.passkeyOptions as any).__scope = "security";
+    (methods.confirmPasskey as any).__scope = "security";
     (methods.confirm as any).__scope = "security";
 
     sdk["_moduleGroup"].set(methods, "Security");

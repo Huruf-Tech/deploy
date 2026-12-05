@@ -43,6 +43,46 @@ export const securityModule = (sdk) => {
                 return res;
             }, data);
         },
+        passkeyOptions(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("security", "passkeyOptions");
+                const method = "post";
+                const toPath = compile("security/api/stepUp/passkey/options");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
+        confirmPasskey(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("security", "confirmPasskey");
+                const method = "post";
+                const toPath = compile("security/api/stepUp/passkey");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
         confirm(data) {
             return sdk.resolveAxiosResponse(async () => {
                 sdk.checkPermission("security", "confirm");
@@ -66,6 +106,8 @@ export const securityModule = (sdk) => {
     };
     methods.state.__scope = "security";
     methods.setAttack.__scope = "security";
+    methods.passkeyOptions.__scope = "security";
+    methods.confirmPasskey.__scope = "security";
     methods.confirm.__scope = "security";
     sdk["_moduleGroup"].set(methods, "Security");
     return methods;

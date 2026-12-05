@@ -2456,5 +2456,14 @@
   "Enter the stack name and the three parameters exactly as below (use the copy buttons), then <b>Next</b>, and <b>Next</b> again on the options page.": "أدخل اسم المكدّس والمعاملات الثلاثة كما هي أدناه تمامًا (استخدم أزرار النسخ)، ثم <b>Next</b>، ثم <b>Next</b> مرة أخرى في صفحة الخيارات.",
   "On the last page, tick <b>I acknowledge that AWS CloudFormation might create IAM resources with custom names</b>, then <b>Submit</b> (or <b>Create stack</b>).": "في الصفحة الأخيرة، فعّل <b>I acknowledge that AWS CloudFormation might create IAM resources with custom names</b>، ثم <b>Submit</b> (أو <b>Create stack</b>).",
   "Wait for <b>CREATE_COMPLETE</b> (under a minute), open the stack's <b>Outputs</b> tab, copy <b>RoleArn</b>, paste it below and press <b>Connect</b>.": "انتظر حتى تظهر <b>CREATE_COMPLETE</b> (أقل من دقيقة)، وافتح تبويب <b>Outputs</b> في المكدّس، وانسخ <b>RoleArn</b>، والصقه أدناه واضغط <b>ربط</b>.",
-  "Sign in to the AWS account you're connecting, then press <b>Open CloudFormation</b>: the template and its parameters are filled in.": "سجّل الدخول إلى حساب AWS الذي تربطه، ثم اضغط <b>فتح CloudFormation</b>: القالب ومعاملاته معبّأة مسبقًا."
+  "Sign in to the AWS account you're connecting, then press <b>Open CloudFormation</b>: the template and its parameters are filled in.": "سجّل الدخول إلى حساب AWS الذي تربطه، ثم اضغط <b>فتح CloudFormation</b>: القالب ومعاملاته معبّأة مسبقًا.",
+  "The passkey prompt was closed. Try again.": "أُغلقت نافذة مفتاح المرور. حاول مرة أخرى.",
+  "The passkey couldn't be checked": "تعذّر التحقق من مفتاح المرور",
+  "Confirm it's you first": "أكّد هويتك أولًا",
+  "This browser can't use passkeys. Use another browser, or turn on two-factor authentication in your account.": "لا يدعم هذا المتصفح مفاتيح المرور. استخدم متصفحًا آخر، أو فعّل المصادقة الثنائية في حسابك.",
+  "Shells, secret values and cloud changes need a passkey or a code from an authenticator app. Add a passkey or turn on two-factor authentication in your account, then try again.": "تحتاج الطرفيات والقيم السرية وتغييرات السحابة إلى مفتاح مرور أو رمز من تطبيق المصادقة. أضف مفتاح مرور أو فعّل المصادقة الثنائية في حسابك، ثم حاول مجددًا.",
+  "Use your passkey, or the code from your authenticator app. It's good for 10 minutes.": "استخدم مفتاح المرور أو الرمز من تطبيق المصادقة. يبقى صالحًا 10 دقائق.",
+  "Use your passkey. It's good for 10 minutes.": "استخدم مفتاح المرور. يبقى صالحًا 10 دقائق.",
+  "Use a passkey": "استخدام مفتاح مرور",
+  "Or the code": "أو الرمز"
 }

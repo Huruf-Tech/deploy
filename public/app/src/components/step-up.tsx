@@ -1,6 +1,7 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { ThunderSDK } from "thunder-sdk"
+import { IconFingerprint } from "@tabler/icons-react"
 
 import { getAuthUrl } from "@/core/lib/utils"
 import { errorMessage } from "@/lib/utils"
@@ -15,9 +16,18 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { setStepUpAsker, type TStepUpAsk } from "@/lib/step-up"
+import {
+  confirmWithPasskey,
+  passkeysWork,
+  setStepUpAsker,
+  type TStepUpAsk,
+} from "@/lib/step-up"
 
-/** Asks for a fresh 2FA code for `withStepUp` (`lib/step-up.ts`). Mounted once, in the shell. */
+/**
+ * Asks to confirm it's you for `withStepUp` (`lib/step-up.ts`): a passkey
+ * first when the account has one, else (or also) a code from the
+ * authenticator app. Mounted once, in the shell.
+ */
 export function StepUpDialog() {
   const { t } = useTranslation()
   const id = React.useId()
@@ -40,33 +50,56 @@ export function StepUpDialog() {
     setRequest(undefined)
   }
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const run = async (confirm: () => PromiseLike<unknown>, failed: string) => {
     setBusy(true)
     setError(undefined)
     try {
-      await ThunderSDK.security.confirm({ body: { code } })
+      await confirm()
       close(true)
     } catch (e) {
-      setError(errorMessage(e) ?? t("That code isn't right"))
+      // Closing the browser's passkey prompt isn't an error worth a message.
+      if ((e as Error)?.name === "NotAllowedError") {
+        setError(t("The passkey prompt was closed. Try again."))
+      } else {
+        setError(errorMessage(e) ?? failed)
+      }
     } finally {
       setBusy(false)
     }
   }
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    void run(
+      () => ThunderSDK.security.confirm({ body: { code } }),
+      t("That code isn't right")
+    )
+  }
+  const usePasskey = () =>
+    void run(confirmWithPasskey, t("The passkey couldn't be checked"))
+
+  const passkey = !!request?.passkey && passkeysWork()
+  const totp = !!request?.twoFactorEnabled
+  const errorText = error && (
+    <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
+      {error}
+    </p>
+  )
 
   return (
     <Dialog open={!!request} onOpenChange={(open) => !open && close(false)}>
       <DialogContent className="sm:max-w-sm">
-        {request?.twoFactorEnabled === false ? (
+        {!passkey && !totp ? (
           <>
             <DialogHeader>
-              <DialogTitle>
-                {t("Turn on two-factor authentication")}
-              </DialogTitle>
+              <DialogTitle>{t("Confirm it's you first")}</DialogTitle>
               <DialogDescription>
-                {t(
-                  "Shells and secret values need a code from an authenticator app. Turn on two-factor authentication in your account, then try again."
-                )}
+                {request?.passkey
+                  ? t(
+                      "This browser can't use passkeys. Use another browser, or turn on two-factor authentication in your account."
+                    )
+                  : t(
+                      "Shells, secret values and cloud changes need a passkey or a code from an authenticator app. Add a passkey or turn on two-factor authentication in your account, then try again."
+                    )}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -88,36 +121,49 @@ export function StepUpDialog() {
             <DialogHeader>
               <DialogTitle>{t("Confirm it's you")}</DialogTitle>
               <DialogDescription>
-                {t(
-                  "Enter the code from your authenticator app. It's good for 10 minutes."
-                )}
+                {passkey && totp
+                  ? t(
+                      "Use your passkey, or the code from your authenticator app. It's good for 10 minutes."
+                    )
+                  : passkey
+                    ? t("Use your passkey. It's good for 10 minutes.")
+                    : t(
+                        "Enter the code from your authenticator app. It's good for 10 minutes."
+                      )}
               </DialogDescription>
             </DialogHeader>
-            <div className="grid gap-1.5">
-              <Label htmlFor={id}>{t("Code")}</Label>
-              <Input
-                id={id}
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={8}
+            {passkey && (
+              <Button
+                type="button"
+                size="lg"
+                disabled={busy}
+                onClick={usePasskey}
                 autoFocus
-                dir="ltr"
-                className="font-mono tracking-widest"
-                aria-invalid={!!error}
-                aria-describedby={error ? `${id}-error` : undefined}
-              />
-              {error && (
-                <p
-                  id={`${id}-error`}
-                  role="alert"
-                  className="text-xs text-destructive"
-                >
-                  {error}
-                </p>
-              )}
-            </div>
+              >
+                <IconFingerprint aria-hidden /> {t("Use a passkey")}
+              </Button>
+            )}
+            {totp && (
+              <div className="grid gap-1.5">
+                <Label htmlFor={id}>
+                  {passkey ? t("Or the code") : t("Code")}
+                </Label>
+                <Input
+                  id={id}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={8}
+                  autoFocus={!passkey}
+                  dir="ltr"
+                  className="font-mono tracking-widest"
+                  aria-invalid={!!error}
+                  aria-describedby={error ? `${id}-error` : undefined}
+                />
+              </div>
+            )}
+            {errorText}
             <DialogFooter>
               <Button
                 type="button"
@@ -126,9 +172,15 @@ export function StepUpDialog() {
               >
                 {t("Cancel")}
               </Button>
-              <Button type="submit" disabled={busy || code.length < 6}>
-                {t("Confirm")}
-              </Button>
+              {totp && (
+                <Button
+                  type="submit"
+                  variant={passkey ? "outline" : "default"}
+                  disabled={busy || code.length < 6}
+                >
+                  {t("Confirm")}
+                </Button>
+              )}
             </DialogFooter>
           </form>
         )}

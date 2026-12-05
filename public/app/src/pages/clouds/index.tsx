@@ -1,4 +1,5 @@
 import * as React from "react"
+import { withStepUp } from "@/lib/step-up"
 import { getLocalPath } from "@/core/lib/utils"
 import { ThunderSDK } from "thunder-sdk"
 import { Link, useNavigate } from "react-router"
@@ -205,23 +206,25 @@ function ConnectDialog({
     setBusy(true)
     setError(null)
     try {
-      const { _id } = await ThunderSDK.clouds.create({
-        body: {
-          name: text("name"),
-          provider: "aws",
-          auth:
-            signIn === "role"
-              ? { mode: "role" }
-              : {
-                  mode: "keys",
-                  accessKeyId: text("accessKeyId"),
-                  secretAccessKey: text("secretAccessKey"),
-                  ...(text("schedulerRoleArn")
-                    ? { schedulerRoleArn: text("schedulerRoleArn") }
-                    : {}),
-                },
-        },
-      })
+      const { _id } = await withStepUp(() =>
+        ThunderSDK.clouds.create({
+          body: {
+            name: text("name"),
+            provider: "aws",
+            auth:
+              signIn === "role"
+                ? { mode: "role" }
+                : {
+                    mode: "keys",
+                    accessKeyId: text("accessKeyId"),
+                    secretAccessKey: text("secretAccessKey"),
+                    ...(text("schedulerRoleArn")
+                      ? { schedulerRoleArn: text("schedulerRoleArn") }
+                      : {}),
+                  },
+          },
+        })
+      )
       toast.success(
         signIn === "role"
           ? t("Now create the role in your AWS account")

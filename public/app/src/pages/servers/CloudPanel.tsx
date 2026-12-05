@@ -111,22 +111,28 @@ export function CloudPanel({
         reboot: t("Rebooting"),
       }[action],
       () =>
-        ThunderSDK.cloudMachines.power({
-          params: { id: server },
-          body: {
-            action,
-            ...(hours ? { until: new Date(Date.now() + hours * 3_600_000) } : {}),
-          },
-        })
+        withStepUp(() =>
+          ThunderSDK.cloudMachines.power({
+            params: { id: server },
+            body: {
+              action,
+              ...(hours
+                ? { until: new Date(Date.now() + hours * 3_600_000) }
+                : {}),
+            },
+          })
+        )
     )
   const keep = (hours: number | null) =>
     act(hours ? t("Kept running") : t("Back on its schedule"), () =>
-      ThunderSDK.cloudMachines.keepOn({
-        params: { id: server },
-        body: {
-          until: hours ? new Date(Date.now() + hours * 3_600_000) : null,
-        },
-      })
+      withStepUp(() =>
+        ThunderSDK.cloudMachines.keepOn({
+          params: { id: server },
+          body: {
+            until: hours ? new Date(Date.now() + hours * 3_600_000) : null,
+          },
+        })
+      )
     )
 
   const outside = data.expectedOff === "schedule"
@@ -264,38 +270,41 @@ export function CloudPanel({
         </div>
       )}
 
-      {data.schedule && data.can.power && !removed && data.state !== "stopped" && (
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          {data.keepUntil ? (
-            <>
-              <span>
-                {t("Kept running until {{when}}.", {
-                  when: dateTime(data.keepUntil),
-                })}
-              </span>
-              <Button size="xs" variant="outline" onClick={() => keep(null)}>
-                {t("Back on schedule")}
-              </Button>
-            </>
-          ) : (
-            <>
-              <span className="text-muted-foreground">
-                {t("Keep running past the schedule for")}
-              </span>
-              {[1, 4, 8].map((h) => (
-                <Button
-                  key={h}
-                  size="xs"
-                  variant="outline"
-                  onClick={() => keep(h)}
-                >
-                  {t("{{n}} h", { n: h })}
+      {data.schedule &&
+        data.can.power &&
+        !removed &&
+        data.state !== "stopped" && (
+          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+            {data.keepUntil ? (
+              <>
+                <span>
+                  {t("Kept running until {{when}}.", {
+                    when: dateTime(data.keepUntil),
+                  })}
+                </span>
+                <Button size="xs" variant="outline" onClick={() => keep(null)}>
+                  {t("Back on schedule")}
                 </Button>
-              ))}
-            </>
-          )}
-        </div>
-      )}
+              </>
+            ) : (
+              <>
+                <span className="text-muted-foreground">
+                  {t("Keep running past the schedule for")}
+                </span>
+                {[1, 4, 8].map((h) => (
+                  <Button
+                    key={h}
+                    size="xs"
+                    variant="outline"
+                    onClick={() => keep(h)}
+                  >
+                    {t("{{n}} h", { n: h })}
+                  </Button>
+                ))}
+              </>
+            )}
+          </div>
+        )}
 
       {data.can.manage && !removed && data.capabilities.powerSchedules && (
         <PowerSchedule machine={data} server={server} onSaved={refresh} />
@@ -324,7 +333,9 @@ export function CloudPanel({
         confirmLabel={t("Unlink")}
         onConfirm={() =>
           act(t("Unlinked"), async () => {
-            await ThunderSDK.cloudMachines.unlink({ params: { id: server } })
+            await withStepUp(() =>
+              ThunderSDK.cloudMachines.unlink({ params: { id: server } })
+            )
             setDialog(null)
           })
         }
@@ -394,11 +405,15 @@ function PowerSchedule({
   const save = async (schedule: TWeekly | null) => {
     setBusy(true)
     try {
-      await ThunderSDK.cloudMachines.powerSchedule({
-        params: { id: server },
-        body: { schedule },
-      })
-      toast.success(schedule ? t("Power schedule saved") : t("Runs all the time"))
+      await withStepUp(() =>
+        ThunderSDK.cloudMachines.powerSchedule({
+          params: { id: server },
+          body: { schedule },
+        })
+      )
+      toast.success(
+        schedule ? t("Power schedule saved") : t("Runs all the time")
+      )
       onSaved()
     } catch (e) {
       toast.error(errorMessage(e) ?? t("Could not save"))
@@ -441,7 +456,9 @@ function PowerSchedule({
             on
               ? setDraft({
                   timezone: browserZone(),
-                  windows: [{ days: [1, 2, 3, 4, 5], from: "08:00", to: "20:00" }],
+                  windows: [
+                    { days: [1, 2, 3, 4, 5], from: "08:00", to: "20:00" },
+                  ],
                 })
               : (setDraft(null), machine.schedule && save(null))
           }
@@ -466,9 +483,12 @@ function PowerSchedule({
               )}
               {machine.warnings.map((p) => (
                 <li key={p}>
-                  {t("{{name}} has domains and runs only here: its site is down while this is off.", {
-                    name: p,
-                  })}
+                  {t(
+                    "{{name}} has domains and runs only here: its site is down while this is off.",
+                    {
+                      name: p,
+                    }
+                  )}
                 </li>
               ))}
             </ul>
@@ -517,10 +537,12 @@ function ResizeDialog({
   const resize = async () => {
     setBusy(true)
     try {
-      await ThunderSDK.cloudMachines.resize({
-        params: { id: server },
-        body: { instanceType: type },
-      })
+      await withStepUp(() =>
+        ThunderSDK.cloudMachines.resize({
+          params: { id: server },
+          body: { instanceType: type },
+        })
+      )
       toast.success(t("Resized to {{type}}", { type }))
       onOpenChange(false)
       onDone()
@@ -588,10 +610,12 @@ function DiskDialog({
   const grow = async () => {
     setBusy(true)
     try {
-      await ThunderSDK.cloudMachines.growDisk({
-        params: { id: server },
-        body: { gb },
-      })
+      await withStepUp(() =>
+        ThunderSDK.cloudMachines.growDisk({
+          params: { id: server },
+          body: { gb },
+        })
+      )
       toast.success(t("The disk is growing; reboot to use the new space"))
       onOpenChange(false)
       onDone()
