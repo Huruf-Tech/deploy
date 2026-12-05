@@ -433,3 +433,58 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name: "audit: staff actions are on Admin → Audit log only (§35.7)",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const staff = await testSession("audits-staff");
+    const user = await testSession("audits-user");
+    const key = `AUDIT_TEST_${Date.now()}`;
+    try {
+      await db.collection("users").updateOne({ _id: staff.user }, {
+        $set: { role: "admin" },
+      });
+      const created = await staff.call("POST", "/envs/api", {
+        key,
+        value: "staff-only-value",
+      });
+      assertEquals(created.status, 200, JSON.stringify(created.json));
+
+      const [entry] = await entries({
+        user: staff.user,
+        action: "envs.create",
+      });
+      assertEquals(entry.staff, true);
+      // Never in a workspace's log, even with a workspace open.
+      assertEquals(entry.tenant, undefined);
+      assertEquals(entry.fields.sort(), ["key", "value"]);
+      assert(!JSON.stringify(entry).includes("staff-only-value"));
+
+      const admin = await staff.call("GET", "/auditAdmin/api?area=envs");
+      assertEquals(admin.status, 200, JSON.stringify(admin.json));
+      assert(
+        admin.json.results.some((e: { _id: string }) =>
+          e._id === String(entry._id)
+        ),
+      );
+      // Nor on the admin's own account page.
+      const mine = await staff.call("GET", "/auditEvents/api?account=true");
+      assert(
+        mine.json.results.every((e: { _id: string }) =>
+          e._id !== String(entry._id)
+        ),
+      );
+      // Customers can't read it.
+      assertEquals((await user.call("GET", "/auditAdmin/api")).status, 403);
+    } finally {
+      await auditSettled();
+      await Promise.all([
+        audit.deleteMany({ user: { $in: [staff.user, user.user] } }),
+        db.collection("envs").deleteMany({ key }),
+      ]);
+      for (const s of [staff, user]) await s.cleanup();
+    }
+  },
+});

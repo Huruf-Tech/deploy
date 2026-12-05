@@ -223,6 +223,14 @@ export const queries = {
         : { results: [] }
     ),
 
+  /** Admin → Audit log: the platform's staff entries (PLAN §35.7). */
+  auditAdmin: (q: TQueryOf<typeof ThunderSDK.auditAdmin.list>) =>
+    query(["auditAdmin", JSON.stringify(q)], async ({ signal }) =>
+      can("auditAdmin", "list")
+        ? await ThunderSDK.auditAdmin.list({ query: q, signal })
+        : { results: [] }
+    ),
+
   billing: () =>
     query(
       ["billing"],

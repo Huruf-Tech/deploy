@@ -22,7 +22,7 @@ import { useAccess } from "@/hooks/use-access"
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
 import { AuditTable, type TAuditFilters } from "./AuditTable"
-import { ACTIONS, AREAS, VIAS } from "./labels"
+import { ACTIONS, ADMIN_AREAS, AREAS, VIAS } from "./labels"
 
 const ANY = "any"
 const RANGES = ["24h", "7d", "30d"] as const
@@ -80,9 +80,12 @@ const startOf = (day: string | null, plus = 0) => {
  * Monitoring → Audit log (PLAN §35.9): who did what, from where and through
  * what. Filters live in the URL, so links from elsewhere land filtered.
  */
-export default function AuditLog() {
+export default function AuditLog({ admin }: { admin?: boolean }) {
   const { t } = useTranslation()
-  const { owner } = useAccess()
+  const { owner: workspaceOwner } = useAccess()
+  // Admin → Audit log: the platform's staff entries, nothing of a workspace.
+  const owner = workspaceOwner && !admin
+  const areas = admin ? ADMIN_AREAS : AREAS
   const [params, setParams] = useSearchParams()
   const get = (k: string) => params.get(k) ?? undefined
   const set = (patch: Record<string, string | undefined>) =>
@@ -98,7 +101,7 @@ export default function AuditLog() {
       { replace: true }
     )
 
-  const account = get("view") === "account"
+  const account = !admin && get("view") === "account"
   const range = get("range")
   const me = useCached(queries.me()).data
   const members = useCached(
@@ -107,7 +110,7 @@ export default function AuditLog() {
 
   const filters: TAuditFilters = {
     ...(account ? { account: "true" as const } : {}),
-    ...(get("user") && !account ? { user: get("user") } : {}),
+    ...(get("user") && (admin || !account) ? { user: get("user") } : {}),
     ...(get("ref") ? { ref: get("ref") } : {}),
     ...(get("action")
       ? { action: get("action") }
@@ -138,7 +141,7 @@ export default function AuditLog() {
   ]
   const actions = [
     { value: ANY, label: t("Any action") },
-    ...Object.entries(AREAS).flatMap(([area, name]) => [
+    ...Object.entries(areas).flatMap(([area, name]) => [
       { value: `area:${area}`, label: t("All of {{area}}", { area: t(name) }) },
       ...Object.keys(ACTIONS)
         .filter((a) => a.startsWith(`${area}.`))
@@ -156,34 +159,40 @@ export default function AuditLog() {
       <PageHeader
         title={t("Audit log")}
         description={
-          owner
+          admin
             ? t(
-                "Who did what, from where and through what. You see everyone's activity in this workspace."
+                "What platform admins changed: plans, billing and rentals, settings, users and roles. Customers never see these."
               )
-            : t(
-                "What you did, from where and through what. The workspace's owner sees everyone's."
-              )
+            : owner
+              ? t(
+                  "Who did what, from where and through what. You see everyone's activity in this workspace."
+                )
+              : t(
+                  "What you did, from where and through what. The workspace's owner sees everyone's."
+                )
         }
       />
       <Toolbar>
-        <ToggleGroup
-          value={account ? "account" : "workspace"}
-          onValueChange={(v) =>
-            v &&
-            set({
-              view: v === "account" ? "account" : undefined,
-              user: undefined,
-            })
-          }
-          aria-label={t("Whose entries")}
-        >
-          <ToggleGroupItem value="workspace" className="h-7 px-2.5 text-xs">
-            {t("Workspace")}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="account" className="h-7 px-2.5 text-xs">
-            {t("Your account")}
-          </ToggleGroupItem>
-        </ToggleGroup>
+        {!admin && (
+          <ToggleGroup
+            value={account ? "account" : "workspace"}
+            onValueChange={(v) =>
+              v &&
+              set({
+                view: v === "account" ? "account" : undefined,
+                user: undefined,
+              })
+            }
+            aria-label={t("Whose entries")}
+          >
+            <ToggleGroupItem value="workspace" className="h-7 px-2.5 text-xs">
+              {t("Workspace")}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="account" className="h-7 px-2.5 text-xs">
+              {t("Your account")}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        )}
         {owner && !account && (
           <Choice
             label={t("Person")}
@@ -204,7 +213,7 @@ export default function AuditLog() {
           items={actions}
         >
           <SelectItem value={ANY}>{t("Any action")}</SelectItem>
-          {Object.entries(AREAS).map(([area, name]) => (
+          {Object.entries(areas).map(([area, name]) => (
             <SelectGroup key={area}>
               <SelectLabel>{t(name)}</SelectLabel>
               <SelectItem value={`area:${area}`}>
@@ -282,7 +291,7 @@ export default function AuditLog() {
           </Button>
         )}
       </Toolbar>
-      <AuditTable filters={filters} label={t("Audit log")} />
+      <AuditTable filters={filters} label={t("Audit log")} admin={admin} />
     </Page>
   )
 }

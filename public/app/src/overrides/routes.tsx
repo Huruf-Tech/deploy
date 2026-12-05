@@ -169,6 +169,15 @@ export const routes: TRoutesOverride = {
     display: () => ThunderSDK.isPermitted("earnings", "summary"),
     Component: Earnings,
   },
+  // What platform admins changed (PLAN §35.7); never in a customer's log.
+  auditAdmin: {
+    name: "Audit log",
+    path: "auditLog",
+    group: "Admin",
+    icon: IconListSearch,
+    display: () => ThunderSDK.isPermitted("auditAdmin", "list"),
+    Component: () => <AuditLog admin />,
+  },
   controlPlane: {
     name: "Control plane",
     path: "controlPlane",

@@ -47,6 +47,7 @@ export function AuditTable({
   empty,
   compact,
   bare,
+  admin,
 }: {
   filters: TAuditFilters
   label: string
@@ -55,9 +56,16 @@ export function AuditTable({
   compact?: boolean
   /** Inside a panel: no border of its own. */
   bare?: boolean
+  /** Admin → Audit log: the platform's staff entries (PLAN §35.7). */
+  admin?: boolean
 }) {
   const { t } = useTranslation()
-  const { data } = useCached(queries.auditEvents({ ...filters, limit: PAGE }))
+  const { data } = useCached(
+    (admin ? queries.auditAdmin : queries.auditEvents)({
+      ...filters,
+      limit: PAGE,
+    })
+  )
   const key = JSON.stringify(filters)
   const [more, setMore] = React.useState<{
     key: string
@@ -73,9 +81,10 @@ export function AuditTable({
   const loadMore = async () => {
     setLoading(true)
     try {
-      const page = await ThunderSDK.auditEvents.list({
-        query: { ...filters, limit: PAGE, cursor: next },
-      })
+      const query = { ...filters, limit: PAGE, cursor: next }
+      const page = admin
+        ? await ThunderSDK.auditAdmin.list({ query })
+        : await ThunderSDK.auditEvents.list({ query })
       setMore({
         key,
         rows: [...(extra?.rows ?? []), ...page.results],
