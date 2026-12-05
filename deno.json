@@ -77,6 +77,7 @@
     "@aws-sdk/client-ssm": "npm:@aws-sdk/client-ssm@^3.1179.0",
     "@aws-sdk/client-sts": "npm:@aws-sdk/client-sts@^3.1179.0",
     "@cliffy/prompt": "jsr:@cliffy/prompt@^1.0.0-rc.8",
+    "@modelcontextprotocol/sdk": "npm:@modelcontextprotocol/sdk@^1.32.2",
     "@simplewebauthn/server": "npm:@simplewebauthn/server@^13.3.3",
     "@std/assert": "jsr:@std/assert@^1.0.19",
     "@std/cli": "jsr:@std/cli@^1.0.25",

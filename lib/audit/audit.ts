@@ -53,6 +53,9 @@ const vias = new WeakMap<Request, TAuditVia>();
  */
 export const tagAuditVia = (req: Request, via: TAuditVia) => vias.set(req, via);
 
+/** How a request was tagged, if it was (an MCP tool's inner call, §35.8). */
+export const taggedVia = (req: Request) => vias.get(req);
+
 const asId = (v: unknown) =>
   typeof v === "string" && /^[a-f0-9]{24}$/.test(v)
     ? new ObjectId(v)

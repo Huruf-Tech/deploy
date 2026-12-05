@@ -16,6 +16,7 @@ import {
   auditWho,
   overVolume,
   recordAudit,
+  taggedVia,
   type TAuditEntry,
 } from "@/lib/audit/audit.ts";
 
@@ -31,6 +32,8 @@ export const SKIP_SCOPES: Record<string, string> = {
   ingress: "Traefik and frps carry no user",
   githubHooks:
     "GitHub's push hooks carry no user; a push deploy is a deployment",
+  mcp:
+    "The MCP layer records each tool call itself, once (§35.8); its inner calls carry the tool",
 };
 
 /** Writes (and read-only POSTs) left out on purpose, each with its reason (§35.2). */
@@ -351,6 +354,11 @@ export default {
     if (skipped(scope, action)) return;
     if (READS.has(req.method) && !SENSITIVE.has(action)) return;
     if (!worthRecording(res.status)) return;
+    // An MCP tool reading logs is recorded once, as the tool call (§35.8).
+    if (
+      SENSITIVE.has(action) && !SHELLS.has(action) &&
+      taggedVia(req)?.kind === "mcp"
+    ) return;
     // Resolved by the guard and cached for the request: no query.
     const session = await withAuthSession(req, true).catch(() => undefined);
     if (!session) return;

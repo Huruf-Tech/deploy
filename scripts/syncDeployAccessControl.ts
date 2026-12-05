@@ -1,4 +1,5 @@
 import { ACManager } from "@/plugins/Huruf-Tech/thunder-core/lib/accessControlManager.ts";
+import { accessControlPolicyModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/accessControlPolicy.ts";
 
 /**
  * Huruf Deploy permissions (PLAN §16 Phase 0). Idempotent: ACManager upserts
@@ -66,7 +67,80 @@ export const syncDeployAccessControl = async () => {
     // workspace (the access hook decides who does what).
     "clouds",
     "cloudMachines",
+    // The MCP server (PLAN §34): what a tool may call is narrowed further by
+    // the token's `mcp.*` scopes below.
+    "mcp",
   ]);
+  // MCP scopes (PLAN §34.3). A scope is a policy name, and a token's scopes
+  // pick which of its role's policies apply: a token granted `mcp.read`
+  // reaches only these routes, so each tier is enforced by RBAC on every inner
+  // call a tool makes. The roles below hold these policies for that reason.
+  const mcpPolicies: [string, string, string[]][] = [
+    ["mcp.read", "See your servers, projects, deployments, logs and alerts", [
+      "mcp",
+      "me.get",
+      "tenantMemberships.get",
+      "access.me",
+      "servers.get",
+      "servers.liveness",
+      "servers.profile",
+      "servers.partitions",
+      "projects.list",
+      "projects.get",
+      "projects.placementInfo",
+      "projects.releases",
+      "projects.reach",
+      "projects.deployments",
+      "projects.deployment",
+      "alertEvents.list",
+      "domains.list",
+      "domains.get",
+      "variables.list",
+      "streams.openLogs",
+      "streams.openBuild",
+      "streams.read",
+      "streams.close",
+    ]],
+    [
+      "mcp.operate",
+      "Deploy, cancel, roll back, restart, stop and start projects",
+      [
+        "mcp",
+        "projects.deployProject",
+        "projects.cancelDeployment",
+        "projects.rollbackProject",
+        "projects.restartProject",
+        "projects.setStoppedProject",
+        "projects.clearCache",
+      ],
+    ],
+    [
+      "mcp.manage",
+      "Create, change and delete projects, variables and domains",
+      [
+        "mcp",
+        "projects.create",
+        "projects.update",
+        "projects.del",
+        "variables.create",
+        "variables.update",
+        "variables.del",
+        "domains.create",
+        "domains.check",
+        "domains.update",
+        "domains.del",
+      ],
+    ],
+  ];
+  const mcp = [];
+  for (const [name, description, permissions] of mcpPolicies) {
+    mcp.push(await ACManager.resolvePolicy(name, permissions));
+    // Shown on the consent screen instead of the scope's name.
+    await accessControlPolicyModel.updateOne({ name }, {
+      $set: { description },
+    });
+  }
+
   // Older setups granted every stream handler through `deploy`.
   await ACManager.denyFromPolicy("deploy", ["streams"]);
 
@@ -95,6 +169,7 @@ export const syncDeployAccessControl = async () => {
     shell,
     variableApi,
     domainApi,
+    ...mcp,
   ]);
 
   // Roles a workspace owner can invite members with.
@@ -106,6 +181,7 @@ export const syncDeployAccessControl = async () => {
     deploy,
     variableApi,
     domainApi,
+    ...mcp,
   ];
 
   await ACManager.resolveRole("operator", [...member, shell]);

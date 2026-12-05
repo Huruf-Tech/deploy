@@ -30,7 +30,12 @@ const CLOUD_SCOPES = new Set(["clouds", "cloudMachines"]);
 
 /** Attack mode: open to everyone, so apps keep running and admins can get in. */
 const OPEN_SCOPES = new Set(["agents", "ingress", "githubHooks"]);
-const OPEN_HANDLERS = new Set(["payments.webhook", "walletTopups.webhook"]);
+const OPEN_HANDLERS = new Set([
+  "payments.webhook",
+  "walletTopups.webhook",
+  // MCP's read tools keep working; its changes are refused on their inner calls.
+  "mcp.call",
+]);
 const OPEN_AUTH = /^\/auth\/api\/(sign-in|sign-out|two-factor|passkey)\b/;
 /** Reads still refused in attack mode: they hand out secrets, open streams or change things. */
 const CLOSED_READS: Record<string, Set<string> | "all"> = {
