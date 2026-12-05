@@ -3,13 +3,7 @@ import { ThunderSDK } from "thunder-sdk"
 import { Link, useNavigate, useParams } from "react-router"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import {
-  IconArrowLeft,
-  IconDownload,
-  IconExternalLink,
-  IconRefresh,
-  IconTrash,
-} from "@tabler/icons-react"
+import { IconArrowLeft, IconRefresh, IconTrash } from "@tabler/icons-react"
 
 import { Page } from "@/components/page"
 import { PageHeader } from "@/components/console/page-header"
@@ -39,23 +33,10 @@ import { dateTime } from "@/lib/format"
 import { errorMessage } from "@/lib/utils"
 import { ConnectionStatus } from "./ConnectionStatus"
 import { providerName } from "./labels"
+import { RoleSetupGuide } from "./RoleSetupGuide"
 import { ServersDefaults } from "./ServersDefaults"
 
 type TDetail = Awaited<ReturnType<typeof ThunderSDK.clouds.get>>
-
-/** The CloudFormation template as a file, for "Upload a template file". */
-async function downloadTemplate() {
-  const yaml = await ThunderSDK.clouds.awsTemplate()
-  const url = URL.createObjectURL(
-    new Blob([String(yaml)], { type: "text/yaml" })
-  )
-  const a = Object.assign(document.createElement("a"), {
-    href: url,
-    download: "huruf-deploy-aws.yaml",
-  })
-  a.click()
-  URL.revokeObjectURL(url)
-}
 
 /**
  * One cloud connection (PLAN §33.5): its Connection (how we sign in) and,
@@ -138,7 +119,9 @@ function SignInPanel({
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
-  const patch = async (body: Parameters<typeof ThunderSDK.clouds.update>[0]["body"]) => {
+  const patch = async (
+    body: Parameters<typeof ThunderSDK.clouds.update>[0]["body"]
+  ) => {
     setBusy(true)
     setError(null)
     try {
@@ -162,7 +145,8 @@ function SignInPanel({
       const res = await ThunderSDK.clouds.verify({
         params: { id: connection._id },
       })
-      if (res.ok) toast.success(t("Signed in to account {{id}}", { id: res.accountId }))
+      if (res.ok)
+        toast.success(t("Signed in to account {{id}}", { id: res.accountId }))
       else setError(res.error ?? t("Could not sign in"))
       onChanged()
     } finally {
@@ -198,63 +182,7 @@ function SignInPanel({
       }
       bodyClassName="flex flex-col gap-4 p-4"
     >
-      {waiting && setup && (
-        <ol className="flex list-decimal flex-col gap-3 ps-5 text-[13px]">
-          <li>
-            {t("Create the role in your AWS account with CloudFormation.")}
-            <div className="mt-2 flex flex-wrap gap-2">
-              {setup.quickCreateUrl && (
-                <Button
-                  size="sm"
-                  render={
-                    <a
-                      href={setup.quickCreateUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    />
-                  }
-                  nativeButton={false}
-                >
-                  <IconExternalLink aria-hidden /> {t("Open CloudFormation")}
-                </Button>
-              )}
-              <Button size="sm" variant="outline" onClick={downloadTemplate}>
-                <IconDownload aria-hidden /> {t("Download the template")}
-              </Button>
-            </div>
-            {!setup.quickCreateUrl && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                {t(
-                  "In CloudFormation, create a stack, upload the template and enter these parameters:"
-                )}
-              </p>
-            )}
-            <KeyValue
-              className="mt-2"
-              items={[
-                {
-                  label: "ConnectionId",
-                  value: setup.connectionId,
-                  copy: setup.connectionId,
-                },
-                {
-                  label: "ExternalId",
-                  value: setup.externalId,
-                  copy: setup.externalId,
-                },
-                {
-                  label: "TrustedPrincipal",
-                  value: setup.trustedPrincipal,
-                  copy: setup.trustedPrincipal,
-                },
-              ]}
-            />
-          </li>
-          <li>
-            {t("When the stack is done, paste its RoleArn output here.")}
-          </li>
-        </ol>
-      )}
+      {waiting && setup && <RoleSetupGuide setup={setup} />}
 
       {!waiting && (
         <KeyValue
