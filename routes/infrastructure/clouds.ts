@@ -15,6 +15,7 @@ import {
   verifyConnection,
 } from "@/lib/cloud/connections.ts";
 import { cloudProvider } from "@/lib/cloud/provider.ts";
+import { tellCloudOwner } from "@/lib/cloud/notify.ts";
 import { AWS_TEMPLATE, trustedPrincipal } from "@/lib/cloud/aws/template.ts";
 import {
   $cloudProvider,
@@ -150,6 +151,11 @@ export default new Router("/api", function clouds(router) {
         const _id = await createConnection(user, body);
         // Keys are checked at once; a role once its ARN is pasted back.
         if (body.auth.mode === "keys") await verifyConnection(user, _id);
+        tellCloudOwner(
+          req,
+          await ownConnection(user, _id),
+          `Cloud connection "${body.name}" added`,
+        );
         return Response.json({ _id: _id.toString() });
       },
     };
@@ -197,7 +203,22 @@ export default new Router("/api", function clouds(router) {
       handler: async (req) => {
         const { id } = $params.parse(paramsAsJson(req));
         const body = $body.parse(await bodyAsJson(req));
-        const checked = await updateConnection(await me(req), id, body);
+        const user = await me(req);
+        const checked = await updateConnection(user, id, body);
+        const changed = [
+          body.name && "its name",
+          (body.roleArn || body.accessKeyId || body.secretAccessKey ||
+            body.schedulerRoleArn) && "how it signs in",
+          body.servers && "its Servers settings",
+        ].filter(Boolean).join(", ");
+        if (changed) {
+          const doc = await ownConnection(user, id);
+          tellCloudOwner(
+            req,
+            doc,
+            `Cloud connection "${doc.name}": ${changed} changed`,
+          );
+        }
         return Response.json({
           ok: true,
           ...(checked
@@ -235,7 +256,10 @@ export default new Router("/api", function clouds(router) {
       handler: async (req) => {
         const { id } = $params.parse(paramsAsJson(req));
         const { removeSchedules } = $query.parse(queryAsJson(req));
-        await deleteConnection(await me(req), id, removeSchedules === "true");
+        const user = await me(req);
+        const doc = await ownConnection(user, id);
+        await deleteConnection(user, id, removeSchedules === "true");
+        tellCloudOwner(req, doc, `Cloud connection "${doc.name}" removed`);
         return Response.json({ ok: true });
       },
     };

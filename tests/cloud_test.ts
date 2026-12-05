@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import "@/serve.base.ts";
 import { mongodb } from "@/database.ts";
 import { entitlements } from "@/lib/services.ts";
+import { Mailer } from "@/plugins/Huruf-Tech/thunder-core/lib/mailer.ts";
 import { registerAgent } from "@/lib/agents/servers.ts";
 import "@/lib/cloud/providers.ts";
 import {
@@ -142,9 +143,9 @@ Deno.test({
       accessKeyId: "AKIAEXAMPLEEXAMPLE01",
       secretAccessKey: "secretsecretsecretsecret",
     };
-    const as = (who: typeof owner) =>
-    (method: string, path: string, body?: unknown) =>
-      who.call(method, path, body, { "x-tenant-id": owner.tenant });
+    const as =
+      (who: typeof owner) => (method: string, path: string, body?: unknown) =>
+        who.call(method, path, body, { "x-tenant-id": owner.tenant });
     const join = async (who: typeof owner, role: string) => {
       const invite = await owner.call("POST", "/tenantInvites/api", {
         email: who.email,
@@ -166,6 +167,13 @@ Deno.test({
 
     let connection = "";
     let server: ObjectId;
+    const mails: { to?: string; subject?: string }[] = [];
+    Mailer.onSendMail = (mail) => void mails.push(mail);
+    const mailed = async (subject: RegExp) => {
+      // Activity emails are sent without holding up the request.
+      await new Promise((r) => setTimeout(r, 50));
+      return mails.some((m) => subject.test(m.subject ?? ""));
+    };
 
     try {
       await t.step("connecting needs a plan that includes it", async () => {
@@ -175,12 +183,25 @@ Deno.test({
           auth: keys,
         });
         assertEquals(res.status, 403);
-        assertEquals((await owner.call("GET", "/clouds/api/plan")).json.enabled, false);
+        assertEquals(
+          (await owner.call("GET", "/clouds/api/plan")).json.enabled,
+          false,
+        );
 
         await plan({ cloudMachines: true }, {
           cloudConnections: 1,
           cloudMachines: 5,
         });
+        // Every cloud change needs a 2FA code from the last 10 minutes.
+        const unconfirmed = await owner.call("POST", "/clouds/api", {
+          name: "Main AWS",
+          provider: "aws",
+          auth: keys,
+        });
+        assertEquals(unconfirmed.status, 403);
+        assertEquals(unconfirmed.json.code, "STEP_UP_REQUIRED");
+        await owner.stepUp();
+        await op.stepUp();
         const made = await owner.call("POST", "/clouds/api", {
           name: "Main AWS",
           provider: "aws",
@@ -194,6 +215,7 @@ Deno.test({
           auth: keys,
         });
         assertEquals(second.status, 403, "one connection on this plan");
+        assert(await mailed(/Cloud connection "Main AWS" added/));
       });
 
       await t.step(
@@ -252,6 +274,7 @@ Deno.test({
         const token = spec.userData.match(/'--join-token' '([^']+)'/)?.[1];
         assert(token, "the join token is in the user data");
         assert(last("setPowerSchedule"), "the schedule is saved in the cloud");
+        assert(await mailed(/Machine "web-1" \(t3.small\) launched/));
 
         const progress = await owner.call(
           "GET",
@@ -259,21 +282,25 @@ Deno.test({
         );
         assertMatch(progress.json.steps[0].message, /Launched i-/);
 
-        const hello = await registerAgent({
-          tenant: owner.tenant,
-          signPublicKey: "sign-cloud-web-1",
-          boxPublicKey: publicKey,
-          joinToken: token,
-          inventory: {
-            hostname: "ip-10-0-0-5",
-            os: "Ubuntu 24.04",
-            arch: "amd64",
-            cpuCores: 2,
-            memory: 2 * 2 ** 30,
-            disk: 30 * 2 ** 30,
-            agentVersion: "0.1.22",
+        const hello = await registerAgent(
+          {
+            tenant: owner.tenant,
+            signPublicKey: "sign-cloud-web-1",
+            boxPublicKey: publicKey,
+            joinToken: token,
+            inventory: {
+              hostname: "ip-10-0-0-5",
+              os: "Ubuntu 24.04",
+              arch: "amd64",
+              cpuCores: 2,
+              memory: 2 * 2 ** 30,
+              disk: 30 * 2 ** 30,
+              agentVersion: "0.1.22",
+            },
           },
-        }, `fp-cloud-web-1-${tenant}`, null);
+          `fp-cloud-web-1-${tenant}`,
+          null,
+        );
         server = new ObjectId(hello.server);
         const doc = await db.collection("servers").findOne({ _id: server });
         assertEquals(doc!.name, "web-1");
@@ -311,126 +338,147 @@ Deno.test({
         assertEquals(doc!.cloud.poweredOff, undefined);
       });
 
-      await t.step("cloud operators see only what's shared with them", async () => {
-        const memberId = await join(plain, "member");
-        const operatorId = await join(op, "cloudOperator");
-        const grant = (member: string, body: unknown) =>
-          owner.call("POST", `/access/api/members/${member}/grants`, body);
-        const share = {
-          target: { kind: "cloudConnection", id: connection },
-          level: "power",
-        };
+      await t.step(
+        "cloud operators see only what's shared with them",
+        async () => {
+          const memberId = await join(plain, "member");
+          const operatorId = await join(op, "cloudOperator");
+          const grant = (member: string, body: unknown) =>
+            owner.call("POST", `/access/api/members/${member}/grants`, body);
+          const share = {
+            target: { kind: "cloudConnection", id: connection },
+            level: "power",
+          };
 
-        assertEquals((await grant(memberId, share)).status, 400);
-        assertEquals(
-          (await as(op)("GET", "/cloudMachines/api/connections")).json,
-          [],
-        );
-        assertEquals((await grant(operatorId, share)).status, 200);
-        const listed = await as(op)("GET", "/cloudMachines/api/connections");
-        assertEquals(listed.json.length, 1);
-        assertEquals(listed.json[0].launch, false);
+          assertEquals((await grant(memberId, share)).status, 400);
+          assertEquals(
+            (await as(op)("GET", "/cloudMachines/api/connections")).json,
+            [],
+          );
+          assertEquals((await grant(operatorId, share)).status, 200);
+          const listed = await as(op)("GET", "/cloudMachines/api/connections");
+          assertEquals(listed.json.length, 1);
+          assertEquals(listed.json[0].launch, false);
 
-        // Power needs the server too.
-        const power = () =>
-          as(op)("POST", `/cloudMachines/api/servers/${server}/power`, {
-            action: "reboot",
+          // Power needs the server too.
+          const power = () =>
+            as(op)("POST", `/cloudMachines/api/servers/${server}/power`, {
+              action: "reboot",
+            });
+          assertEquals((await power()).status, 404);
+          await grant(operatorId, {
+            target: { kind: "server", id: String(server) },
+            level: "view",
           });
-        assertEquals((await power()).status, 404);
-        await grant(operatorId, {
-          target: { kind: "server", id: String(server) },
-          level: "view",
-        });
-        assertEquals((await power()).status, 200);
-        // Never the schedule, size or life of a machine.
-        assertEquals(
-          (await as(op)("PUT", `/cloudMachines/api/servers/${server}/schedule`, {
-            schedule: null,
-          })).status,
-          403,
-        );
-        // Launching needs Launch, within the allowed sizes.
-        const launch = (instanceType: string) =>
-          as(op)("POST", "/cloudMachines/api/launch", {
+          assertEquals((await power()).status, 200);
+          assert(await mailed(/rebooted by a cloud operator/));
+          // Never the schedule, size or life of a machine.
+          assertEquals(
+            (await as(op)(
+              "PUT",
+              `/cloudMachines/api/servers/${server}/schedule`,
+              {
+                schedule: null,
+              },
+            )).status,
+            403,
+          );
+          // Launching needs Launch, within the allowed sizes.
+          const launch = (instanceType: string) =>
+            as(op)("POST", "/cloudMachines/api/launch", {
+              connection,
+              region: "eu-west-1",
+              instanceType,
+              arch: "amd64",
+              diskGb: 20,
+              name: "op-1",
+            });
+          assertEquals((await launch("t3.small")).status, 404);
+          await grant(operatorId, { ...share, level: "launch" });
+          assertEquals((await launch("m7i.large")).status, 403);
+        },
+      );
+
+      await t.step(
+        "schedules: saved in the cloud, off outside them",
+        async () => {
+          const res = await owner.call(
+            "PUT",
+            `/cloudMachines/api/servers/${server}/schedule`,
+            {
+              schedule: {
+                timezone: "UTC",
+                windows: [{ days: [0], from: "00:00", to: "00:15" }],
+              },
+            },
+          );
+          assertEquals(res.status, 200, JSON.stringify(res.json));
+          const saved = last("setPowerSchedule")!.args;
+          assertEquals(
+            saved[2],
+            (await db.collection("servers").findOne({
+              _id: server,
+            }))!.cloud.instanceId,
+          );
+          const keep = await owner.call(
+            "PUT",
+            `/cloudMachines/api/servers/${server}/keepRunning`,
+            { until: new Date(Date.now() + 3_600_000).toISOString() },
+          );
+          assertEquals(keep.status, 200, JSON.stringify(keep.json));
+          assert(last("setPowerSchedule")!.args[4], "the stops wait till then");
+        },
+      );
+
+      await t.step(
+        "import: a server at the same address is matched",
+        async () => {
+          const id = "i-0abc123def4567890";
+          machines.set(id, {
+            id,
+            type: "t3.medium",
+            state: "running",
+            arch: "amd64",
+            publicIp: "198.51.100.7",
+            managed: false,
+          });
+          const manual = new ObjectId();
+          await db.collection("servers").insertOne({
+            _id: manual,
+            tenant,
+            name: "old-box",
+            status: "active",
+            provider: { kind: "machine" },
+            identity: { fingerprint: String(manual) },
+            inventory: { hostname: "old-box", publicIp: "198.51.100.7" },
+            createdAt: new Date(),
+          });
+          const list = await owner.call(
+            "GET",
+            `/cloudMachines/api/instances?connection=${connection}&region=eu-west-1`,
+          );
+          const row = list.json.find((i: { id: string }) => i.id === id);
+          assertEquals(row.match._id, String(manual));
+          const linked = await owner.call("POST", "/cloudMachines/api/link", {
             connection,
             region: "eu-west-1",
-            instanceType,
-            arch: "amd64",
-            diskGb: 20,
-            name: "op-1",
+            instanceId: id,
+            server: String(manual),
           });
-        assertEquals((await launch("t3.small")).status, 404);
-        await grant(operatorId, { ...share, level: "launch" });
-        assertEquals((await launch("m7i.large")).status, 403);
-      });
+          assertEquals(linked.status, 200, JSON.stringify(linked.json));
+          assert(last("adopt"), "tagged as ours");
+          await owner.call(
+            "POST",
+            `/cloudMachines/api/servers/${manual}/unlink`,
+          );
+          const doc = await db.collection("servers").findOne({ _id: manual });
+          assertEquals(doc!.cloud, undefined);
+        },
+      );
 
-      await t.step("schedules: saved in the cloud, off outside them", async () => {
-        const res = await owner.call(
-          "PUT",
-          `/cloudMachines/api/servers/${server}/schedule`,
-          {
-            schedule: {
-              timezone: "UTC",
-              windows: [{ days: [0], from: "00:00", to: "00:15" }],
-            },
-          },
-        );
-        assertEquals(res.status, 200, JSON.stringify(res.json));
-        const saved = last("setPowerSchedule")!.args;
-        assertEquals(saved[2], (await db.collection("servers").findOne({
-          _id: server,
-        }))!.cloud.instanceId);
-        const keep = await owner.call(
-          "PUT",
-          `/cloudMachines/api/servers/${server}/keepRunning`,
-          { until: new Date(Date.now() + 3_600_000).toISOString() },
-        );
-        assertEquals(keep.status, 200, JSON.stringify(keep.json));
-        assert(last("setPowerSchedule")!.args[4], "the stops wait till then");
-      });
-
-      await t.step("import: a server at the same address is matched", async () => {
-        const id = "i-0abc123def4567890";
-        machines.set(id, {
-          id,
-          type: "t3.medium",
-          state: "running",
-          arch: "amd64",
-          publicIp: "198.51.100.7",
-          managed: false,
-        });
-        const manual = new ObjectId();
-        await db.collection("servers").insertOne({
-          _id: manual,
-          tenant,
-          name: "old-box",
-          status: "active",
-          provider: { kind: "machine" },
-          identity: { fingerprint: String(manual) },
-          inventory: { hostname: "old-box", publicIp: "198.51.100.7" },
-          createdAt: new Date(),
-        });
-        const list = await owner.call(
-          "GET",
-          `/cloudMachines/api/instances?connection=${connection}&region=eu-west-1`,
-        );
-        const row = list.json.find((i: { id: string }) => i.id === id);
-        assertEquals(row.match._id, String(manual));
-        const linked = await owner.call("POST", "/cloudMachines/api/link", {
-          connection,
-          region: "eu-west-1",
-          instanceId: id,
-          server: String(manual),
-        });
-        assertEquals(linked.status, 200, JSON.stringify(linked.json));
-        assert(last("adopt"), "tagged as ours");
-        await owner.call("POST", `/cloudMachines/api/servers/${manual}/unlink`);
-        const doc = await db.collection("servers").findOne({ _id: manual });
-        assertEquals(doc!.cloud, undefined);
-      });
-
-      await t.step("terminating needs a fresh 2FA code", async () => {
+      await t.step("terminating, with a fresh 2FA code", async () => {
         const path = `/cloudMachines/api/servers/${server}/terminate`;
+        await db.collection("stepUps").deleteMany({});
         const refused = await owner.call("POST", path);
         assertEquals(refused.status, 403);
         assertEquals(refused.json.code, "STEP_UP_REQUIRED");
@@ -442,8 +490,10 @@ Deno.test({
           await db.collection("servers").countDocuments({ _id: server }),
           0,
         );
+        assert(await mailed(/"web-1" \(i-[0-9a-f]+\) terminated/));
       });
     } finally {
+      Mailer.onSendMail = undefined;
       await Promise.all([
         db.collection("servers").deleteMany({ tenant }),
         db.collection("serverLeases").deleteMany({ tenant }),

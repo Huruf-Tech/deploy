@@ -20,6 +20,7 @@ import {
   usableConnection,
 } from "@/lib/cloud/connections.ts";
 import { expectedOff } from "@/lib/cloud/power.ts";
+import { tellCloudOwner } from "@/lib/cloud/notify.ts";
 import {
   cloudProvider,
   type TArch,
@@ -161,6 +162,11 @@ export async function launchMachine(req: Request, input: TLaunchInput) {
         cloud.schedule,
       ).catch(() => {}); // The machine is up; the schedule can be saved again.
     }
+    tellCloudOwner(
+      req,
+      connection,
+      `Machine "${input.name}" (${input.instanceType}) launched in ${input.region} as ${instanceId}`,
+    );
   } catch (error) {
     const message = error instanceof Response
       ? (await error.clone().json().catch(() => ({})))?.message ??
@@ -224,6 +230,11 @@ export async function abandonLaunch(req: Request, id: ObjectId) {
       connection,
       doc.cloud.region,
       doc.cloud.instanceId,
+    );
+    tellCloudOwner(
+      req,
+      connection,
+      `Machine ${doc.cloud.instanceId} terminated before it joined`,
     );
   }
   await bootstrapSessionModel.updateOne({ _id: doc._id }, {
@@ -370,6 +381,16 @@ export async function powerMachine(
   const provider = cloudProvider(cloud.provider);
   await provider.power(connection, cloud.region, cloud.instanceId, action);
   forget(cloud);
+  // The owner's own starts and stops would be daily noise; a cloud operator's are told.
+  if (!l.manage) {
+    tellCloudOwner(
+      req,
+      connection,
+      `"${l.server.name}" ${
+        { start: "started", stop: "stopped", reboot: "rebooted" }[action]
+      } by a cloud operator`,
+    );
+  }
 
   if (action === "stop") {
     await serverModel.updateOne({ _id: server }, {
@@ -422,6 +443,15 @@ export async function keepRunning(
       ? { $set: { "cloud.keepUntil": until } }
       : { $unset: { "cloud.keepUntil": "" } },
   );
+  if (!l.manage) {
+    tellCloudOwner(
+      req,
+      connection,
+      until
+        ? `"${l.server.name}" kept running until ${until.toUTCString()} by a cloud operator`
+        : `"${l.server.name}" put back on its schedule by a cloud operator`,
+    );
+  }
 }
 
 /** Saves (or removes) the power schedule, in the cloud first (§33.6). */
@@ -463,6 +493,13 @@ export async function setPowerSchedule(
       }
       : { $unset: { "cloud.schedule": "", "cloud.keepUntil": "" } },
   );
+  tellCloudOwner(
+    req,
+    connection,
+    schedule
+      ? `Power schedule of "${l.server.name}" saved (${schedule.timezone})`
+      : `Power schedule of "${l.server.name}" removed: it runs all the time`,
+  );
 }
 
 export async function resizeMachine(
@@ -484,6 +521,11 @@ export async function resizeMachine(
     $set: { "cloud.instanceType": type },
     $unset: { "cloud.poweredOff": "" },
   });
+  tellCloudOwner(
+    req,
+    connection,
+    `"${l.server.name}" resized from ${cloud.instanceType} to ${type}`,
+  );
 }
 
 export async function growMachineDisk(
@@ -499,6 +541,11 @@ export async function growMachineDisk(
     cloud.region,
     cloud.instanceId,
     gb,
+  );
+  tellCloudOwner(
+    req,
+    connection,
+    `Disk of "${l.server.name}" grown to ${gb} GB`,
   );
 }
 
@@ -520,6 +567,13 @@ export async function unlinkMachine(req: Request, server: ObjectId) {
     throw Response.forbidden("Only the owner can do that");
   }
   await serverModel.updateOne({ _id: server }, { $unset: { cloud: "" } });
+  if (l.connection) {
+    tellCloudOwner(
+      req,
+      l.connection,
+      `"${l.server.name}" unlinked from ${l.server.cloud.instanceId}`,
+    );
+  }
 }
 
 /** The machine goes, and the server with it (§33.7): fresh 2FA is checked by the security hook. */
@@ -536,6 +590,11 @@ export async function terminateMachine(req: Request, server: ObjectId) {
   forget(cloud);
   await onServerDeleted(server, tenant);
   await retireServer(tenant, server);
+  tellCloudOwner(
+    req,
+    connection,
+    `"${l.server.name}" (${cloud.instanceId}) terminated`,
+  );
 }
 
 /**
@@ -640,6 +699,11 @@ export async function linkMachine(
       },
     },
   });
+  tellCloudOwner(
+    req,
+    connection,
+    `Machine ${instance.id} linked to a server and tagged as managed by Huruf Deploy`,
+  );
 }
 
 /** An existing machine without our agent (§33.7): installs it through SSM, joined and linked. */
@@ -715,6 +779,11 @@ export async function installWithSsm(
       steps: { at: new Date(), message: "Installer started through SSM" },
     },
   });
+  tellCloudOwner(
+    req,
+    connection,
+    `The agent is being installed on ${instance.id} through SSM`,
+  );
   return session;
 }
 
