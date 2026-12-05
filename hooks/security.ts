@@ -94,7 +94,9 @@ export default {
     }
 
     const sensitive = (scope === "streams" && name && SHELLS.has(name)) ||
-      (scope === "variables" && name && REVEALS.has(name));
+      (scope === "variables" && name && REVEALS.has(name)) ||
+      // Terminating a cloud machine can't be undone (PLAN §33.7).
+      (scope === "cloudMachines" && name === "terminate");
     if (sensitive && session && !isApiKey(session)) {
       if (!await hasFreshStepUp(session)) {
         return stepUpRequired(hasTwoFactor(session));

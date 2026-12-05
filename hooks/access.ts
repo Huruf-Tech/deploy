@@ -317,6 +317,26 @@ const RULES: Record<string, Record<string, TRule> | "owner"> = {
   registries: { list: "allow" },
   storages: { list: "allow" },
   alertEvents: { list: "filtered" },
+  // Cloud machines (PLAN §33.8): the handlers check the connection's owner
+  // or a cloud operator's Power and Launch on it.
+  cloudMachines: {
+    connections: "filtered",
+    launch: "filtered",
+    launchStatus: "filtered",
+    launchOutput: "filtered",
+    abandon: "filtered",
+    machine: server(SEE),
+    power: server(SEE),
+    keepOn: server(SEE),
+    powerSchedule: "owner",
+    resize: "owner",
+    growDisk: "owner",
+    unlink: "owner",
+    terminate: "owner",
+    instances: "owner",
+    link: "owner",
+    installRemotely: "owner",
+  },
   networks: "owner",
   alertRules: "owner",
   rentals: "owner",
@@ -349,6 +369,8 @@ const UNSCOPED = new Set([
   "tenantMemberships",
   "tenants",
   "agents",
+  // A user's own cloud connections, not a workspace's (PLAN §33.2).
+  "clouds",
 ]);
 
 const refuse = (e: unknown) =>

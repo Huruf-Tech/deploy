@@ -39,6 +39,7 @@ import {
   projectGroupModel,
   projectModel,
 } from "@/schemas/applications/project.ts";
+import { cloudConnectionModel } from "@/schemas/infrastructure/cloud.ts";
 
 /** Members and their access (PLAN §32.9): the owner manages everyone, a lead their team. */
 export default new Router("/api", function access(router) {
@@ -96,6 +97,12 @@ export default new Router("/api", function access(router) {
         deploy: z.boolean(),
         secrets: z.boolean(),
       })),
+      /** Cloud connections shared with a cloud operator (PLAN §33.8). */
+      clouds: z.array(z.object({
+        _id: z.string(),
+        power: z.boolean(),
+        launch: z.boolean(),
+      })),
     });
 
     return {
@@ -110,6 +117,7 @@ export default new Router("/api", function access(router) {
             sharedVariables: "edit",
             servers: [],
             projects: [],
+            clouds: [],
           });
         }
         return Response.json({
@@ -130,6 +138,11 @@ export default new Router("/api", function access(router) {
             view: !!(f & VIEW),
             deploy: !!(f & P_DEPLOY),
             secrets: !!(f & SECRETS),
+          })),
+          clouds: [...access.clouds].map(([_id, f]) => ({
+            _id,
+            power: !!(f & 1),
+            launch: !!(f & 2),
           })),
         });
       },
@@ -205,7 +218,7 @@ export default new Router("/api", function access(router) {
         _id: z.string(),
         target: z.object({ kind: $grantKind, id: z.string().optional() }),
         name: z.string().describe("The server's, project's or folder's"),
-        level: z.enum(["use", "view", "deploy"]),
+        level: z.enum(["use", "view", "deploy", "power", "launch"]),
         shell: z.boolean().optional(),
         secrets: z.boolean().optional(),
         share: z.boolean().optional(),
@@ -227,8 +240,8 @@ export default new Router("/api", function access(router) {
           grants.filter((g) => g.target.kind === kind && g.target.id).map((g) =>
             g.target.id!
           );
-        const [servers, serverFolders, projects, projectFolders] = await Promise
-          .all([
+        const [servers, serverFolders, projects, projectFolders, clouds] =
+          await Promise.all([
             serverModel.find({ _id: { $in: ids("server") } }, {
               projection: { name: 1 },
             }).toArray(),
@@ -241,12 +254,19 @@ export default new Router("/api", function access(router) {
             projectGroupModel.find({ _id: { $in: ids("projectFolder") } }, {
               projection: { name: 1 },
             }).toArray(),
+            cloudConnectionModel.find(
+              { _id: { $in: ids("cloudConnection") } },
+              {
+                projection: { name: 1 },
+              },
+            ).toArray(),
           ]);
         const named = [
           ...servers,
           ...serverFolders,
           ...projects,
           ...projectFolders,
+          ...clouds,
         ];
         return Response.json({
           ...described,

@@ -15,6 +15,8 @@ export const $grantKind = z.enum([
   "project",
   "projectFolder",
   "allProjects",
+  /** A user's cloud connection, shared with a cloud operator (PLAN §33.8). */
+  "cloudConnection",
 ]);
 export type TGrantKind = z.output<typeof $grantKind>;
 
@@ -38,20 +40,25 @@ export const $grantTarget = z.object({
  * Servers: `use` (put projects on it, name only), `view` (see it) or `deploy`
  * (both, plus the projects running only on such servers). Projects: `view` or
  * `deploy`. Shell (servers) also gives the secrets of the projects there.
+ * Cloud connections (cloud operators only, §33.8): `power` (start, stop and
+ * reboot its machines they see) or `launch` (also add machines with it).
  */
 export const $grantInput = z.object({
   target: $grantTarget,
-  level: z.enum(["use", "view", "deploy"]),
+  level: z.enum(["use", "view", "deploy", "power", "launch"]),
   shell: z.boolean().optional(),
   secrets: z.boolean().optional(),
   share: z.boolean().optional().describe("A lead may pass it on to their team"),
   expiresAt: z.coerce.date().optional(),
 }).refine(
   (g) =>
-    SERVER_KINDS.has(g.target.kind)
-      ? !g.secrets
-      : g.level !== "use" && !g.shell,
-  "Servers take Use, View or Deploy and Shell; projects View or Deploy and Secrets",
+    g.target.kind === "cloudConnection"
+      ? (g.level === "power" || g.level === "launch") &&
+        !g.shell && !g.secrets && !g.share
+      : SERVER_KINDS.has(g.target.kind)
+      ? !g.secrets && ["use", "view", "deploy"].includes(g.level)
+      : (g.level === "view" || g.level === "deploy") && !g.shell,
+  "Servers take Use, View or Deploy and Shell; projects View or Deploy and Secrets; cloud connections Power or Launch",
 );
 export type TGrantInput = z.output<typeof $grantInput>;
 

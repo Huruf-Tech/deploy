@@ -60,6 +60,10 @@ export const syncDeployAccessControl = async () => {
     "alertEvents",
     // Attack mode's state and 2FA confirmation; switching checks for the listed admins (PLAN §31).
     "security",
+    // Cloud machines (PLAN §33): a user's own connections, and machines in a
+    // workspace (the access hook decides who does what).
+    "clouds",
+    "cloudMachines",
   ]);
   // Older setups granted every stream handler through `deploy`.
   await ACManager.denyFromPolicy("deploy", ["streams"]);
@@ -109,16 +113,21 @@ export const syncDeployAccessControl = async () => {
   // A lead invites members; members invite nobody (one level).
   await ACManager.resolveRole("lead", [...member, shell]);
   await ACManager.resolveRole("member", [...member, shell]);
+  // Cloud operators (PLAN §33.8): members who may also hold the cloud
+  // connections the owner shares with them. Only the owner invites them.
+  await ACManager.resolveRole("cloudOperator", [...member, shell]);
 
   await ACManager.setSubRole("user", [
     "lead",
     "member",
+    "cloudOperator",
     "operator",
     "deployer",
   ]);
   await ACManager.setSubRole("admin", [
     "lead",
     "member",
+    "cloudOperator",
     "operator",
     "deployer",
   ]);

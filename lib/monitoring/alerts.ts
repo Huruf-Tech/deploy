@@ -13,6 +13,7 @@ import {
   type TAlertRule,
 } from "@/schemas/monitoring/alert.ts";
 import { serverModel } from "@/schemas/infrastructure/server.ts";
+import { offOnPurpose } from "@/lib/cloud/power.ts";
 import { projectModel } from "@/schemas/applications/project.ts";
 import type {
   $alertEvent as $agentAlertEvent,
@@ -157,9 +158,19 @@ const rulesFor = (tenants: ObjectId[], metric: TAlertRule["metric"]) =>
  * grace (`forSec`), so a server that comes back sooner never alerts.
  */
 export async function onServersOffline(servers: ObjectId[], since: Date) {
-  const docs = await serverModel.find({ _id: { $in: servers } }, {
-    projection: { tenant: 1 },
-  }).toArray();
+  // Cloud machines stopped on purpose, and their partitions, aren't outages (PLAN §33.6).
+  const [found, off] = await Promise.all([
+    serverModel.find({ _id: { $in: servers } }, {
+      projection: { tenant: 1, "provider.host": 1 },
+    }).toArray(),
+    offOnPurpose({
+      $or: [
+        { _id: { $in: servers } },
+        { _id: { $in: await hostsOf(servers) } },
+      ],
+    }),
+  ]);
+  const docs = found.filter((d) => !off.has(String(d._id)));
   if (!docs.length) return;
   const rules = await rulesFor(docs.map((d) => d.tenant), "agentOffline");
   for (const server of docs) {
@@ -175,9 +186,20 @@ export async function onServersOffline(servers: ObjectId[], since: Date) {
   }
 }
 
-/** A poll from a server the sweep marked offline. */
-export const onServerBack = (server: ObjectId) =>
-  resolveEvents({ server, metric: "agentOffline" });
+const hostsOf = (servers: ObjectId[]) =>
+  serverModel.distinct("provider.host", {
+    _id: { $in: servers },
+    "provider.host": { $exists: true },
+  });
+
+/** A poll from a server the sweep marked offline: back on, whoever started it. */
+export const onServerBack = async (server: ObjectId) => {
+  await serverModel.updateOne(
+    { _id: server, "cloud.poweredOff": { $exists: true } },
+    { $unset: { "cloud.poweredOff": "" } },
+  );
+  await resolveEvents({ server, metric: "agentOffline" });
+};
 
 /** From the rollout state machine (PLAN §13); open until a deploy succeeds. */
 export async function onDeployFailed(

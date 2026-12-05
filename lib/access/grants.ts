@@ -23,7 +23,13 @@ import {
   type TAccessSchedule,
   type TGrantInput,
 } from "@/schemas/security/access.ts";
-import { expand, forgetAccess, type TAccess } from "./access.ts";
+import { cloudConnectionModel } from "@/schemas/infrastructure/cloud.ts";
+import {
+  CLOUD_OPERATOR,
+  expand,
+  forgetAccess,
+  type TAccess,
+} from "./access.ts";
 
 /**
  * Giving and taking back access (PLAN §32): the owner manages every member,
@@ -57,11 +63,14 @@ export async function managedMember(access: TManager, member: ObjectId) {
   return doc;
 }
 
-/** The target exists in this workspace. */
-async function assertTarget(tenant: ObjectId, target: TGrantInput["target"]) {
+/** The target exists in this workspace (a cloud connection: the caller's own). */
+async function assertTarget(access: TManager, target: TGrantInput["target"]) {
   if (!target.id) return;
   const _id = target.id;
+  const tenant = access.tenant;
   const found = await ({
+    cloudConnection: () =>
+      cloudConnectionModel.countDocuments({ _id, user: access.user }),
     server: () => serverModel.countDocuments({ _id, tenant }),
     serverFolder: () => serverGroupModel.countDocuments({ _id, tenant }),
     project: () => projectModel.countDocuments({ _id, tenant }),
@@ -129,7 +138,18 @@ export async function grant(
   input: TGrantInput,
 ) {
   const member = await managedMember(access, memberId);
-  await assertTarget(access.tenant, input.target);
+  if (input.target.kind === "cloudConnection") {
+    // The owner shares their own connections, with cloud operators only (§33.8).
+    if (!access.owner) {
+      throw Response.forbidden("Only the owner shares cloud connections");
+    }
+    if (member.role !== CLOUD_OPERATOR) {
+      throw Response.badRequest(
+        "Cloud connections are shared with cloud operators only",
+      );
+    }
+  }
+  await assertTarget(access, input.target);
   await assertWithinShare(access, input);
   const target = {
     kind: input.target.kind,
@@ -307,6 +327,40 @@ export async function onProjectCreated(
     );
   }
   forgetAccess(access.tenant);
+}
+
+/**
+ * A cloud operator launched a machine (PLAN §33.8): they get Deploy on it, as
+ * a member does on a project they make. The owner needs nothing.
+ */
+export async function onCloudMachineJoined(
+  tenant: ObjectId,
+  launchedBy: ObjectId,
+  server: ObjectId,
+) {
+  const member = await tenantMemberModel.findOne({
+    tenant,
+    user: launchedBy,
+    isOwner: { $ne: true },
+  }, { projection: { _id: 1, user: 1 } });
+  if (!member) return;
+  const target = { kind: "server" as const, id: server };
+  await accessGrantModel.updateOne(
+    { tenant, member: member._id, target },
+    {
+      $setOnInsert: {
+        tenant,
+        member: member._id,
+        user: member.user,
+        target,
+        level: "deploy",
+        grantedBy: launchedBy,
+        createdAt: new Date(),
+      },
+    },
+    { upsert: true },
+  );
+  forgetAccess(tenant);
 }
 
 /** One record per member an hour (per instance): a closed dashboard keeps asking. */

@@ -2,6 +2,7 @@ import z from "zod";
 import { mongodb } from "@/database.ts";
 import { $objectId } from "@/core/utils/createCRUD.ts";
 import { $partitionSize } from "@/schemas/protocol/agent.ts";
+import { $accessSchedule } from "@/schemas/security/access.ts";
 
 /**
  * One SSH wizard install (PLAN §4.3). SSH credentials are never stored: only
@@ -34,6 +35,19 @@ export const $bootstrapSession = z.object({
     host: $objectId.meta({ ref: "servers" }),
     subscription: $objectId.meta({ ref: "subscriptions" }),
     name: z.string(),
+  }).optional(),
+  /** A cloud machine (PLAN §33.4): the server it creates is linked to it. */
+  cloud: z.object({
+    connection: $objectId.meta({ ref: "cloudConnections" }),
+    provider: z.enum(["aws"]),
+    region: z.string(),
+    instanceId: z.string().optional(),
+    instanceType: z.string(),
+    arch: z.enum(["amd64", "arm64"]),
+    launchedByUs: z.boolean(),
+    /** The server's name in the dashboard. */
+    name: z.string().optional(),
+    schedule: $accessSchedule.optional(),
   }).optional(),
   steps: z.array(z.object({ at: z.date(), message: z.string() })),
   error: z.string().optional(),

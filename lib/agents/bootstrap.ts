@@ -13,6 +13,7 @@ import { assertCanAddServers, serverLiveness } from "@/lib/agents/servers.ts";
 import { isPublicAddress } from "@/lib/agents/addresses.ts";
 import { bootstrapSessionModel } from "@/schemas/infrastructure/bootstrapSession.ts";
 import type { TPartitionSize } from "@/schemas/protocol/agent.ts";
+import type { TBootstrapSession } from "@/schemas/infrastructure/bootstrapSession.ts";
 
 const SESSION_TTL_MS = 2 * 60 * 60_000;
 const INSTALL_TIMEOUT_MS = 15 * 60_000;
@@ -125,6 +126,7 @@ export const createJoinToken = async (opts: {
   };
   rental?: { host: ObjectId; subscription: ObjectId; name: string };
   direct?: boolean;
+  cloud?: TBootstrapSession["cloud"];
 }) => {
   const token = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const now = new Date();
@@ -138,6 +140,34 @@ export const createJoinToken = async (opts: {
   });
   return { session, token };
 };
+
+/**
+ * A script that installs the agent with a one-time join token (PLAN §33.4):
+ * cloud-init runs it at a cloud machine's first boot, SSM on a linked one.
+ * The installer travels inside it, so the machine needs nothing but curl.
+ */
+export async function installScript(tenant: ObjectId, token: string) {
+  const { controlPlaneUrl, downloadBase } = await agentEndpoints();
+  const args = [
+    "--url",
+    controlPlaneUrl,
+    "--tenant",
+    tenant.toHexString(),
+    "--join-token",
+    token,
+    "--download-base",
+    downloadBase,
+  ].map(shellQuote).join(" ");
+  return [
+    "#!/bin/sh",
+    `cat > ${REMOTE_SCRIPT} <<'HURUF_DEPLOY_INSTALLER'`,
+    (await installerScript()).trimEnd(),
+    "HURUF_DEPLOY_INSTALLER",
+    `chmod 0700 ${REMOTE_SCRIPT}`,
+    `nohup sh ${REMOTE_SCRIPT} ${args} > ${REMOTE_LOG} 2>&1 &`,
+    "",
+  ].join("\n");
+}
 
 /**
  * `POST /servers/api/bootstrap` (PLAN §4.3): SSH in once, start the installer
@@ -273,6 +303,9 @@ export const bootstrapStatus = async (session: ObjectId, tenant: ObjectId) => {
     );
   const timedOut = doc.status === "installing" &&
     Date.now() - doc.createdAt.getTime() > INSTALL_TIMEOUT_MS;
+  const hint = doc.cloud
+    ? "Its console output may say why."
+    : `Check ${REMOTE_LOG} on the server.`;
 
   return {
     status: online
@@ -285,8 +318,9 @@ export const bootstrapStatus = async (session: ObjectId, tenant: ObjectId) => {
       message: s.message,
     })),
     error: timedOut
-      ? `The agent did not register within 15 minutes. Check ${REMOTE_LOG} on the server.`
+      ? `The agent did not register within 15 minutes. ${hint}`
       : doc.error,
     server: doc.server?.toString(),
+    ...(doc.cloud?.instanceId ? { instanceId: doc.cloud.instanceId } : {}),
   };
 };

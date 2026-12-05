@@ -35,6 +35,8 @@ type TResolved = {
 };
 
 export type TMemberGrants = TResolved & {
+  /** Cloud connections shared with a cloud operator (PLAN §33.8): POWER, LAUNCH. */
+  clouds: TFlags;
   /** What a lead may pass on (grants with Can share). */
   share: TResolved;
   member: ObjectId;
@@ -56,8 +58,20 @@ export type TAccess =
     nextOpen?: Date;
   });
 
-const SERVER_LEVEL = { use: USE, view: SEE, deploy: SEE | USE | DEPLOY };
-const PROJECT_LEVEL = { use: 0, view: VIEW, deploy: VIEW | P_DEPLOY };
+const SERVER_LEVEL: Record<string, number> = {
+  use: USE,
+  view: SEE,
+  deploy: SEE | USE | DEPLOY,
+};
+const PROJECT_LEVEL: Record<string, number> = {
+  view: VIEW,
+  deploy: VIEW | P_DEPLOY,
+};
+/** Cloud connection flags (§33.8); Launch includes Power. */
+const CLOUD_LEVEL: Record<string, number> = { power: 1, launch: 3 };
+
+/** The role whose members may hold cloud connections (§33.8). */
+export const CLOUD_OPERATOR = "cloudOperator";
 
 const add = (map: TFlags, id: ObjectId | string, flags: number) => {
   const key = String(id);
@@ -96,6 +110,7 @@ export function expand(
 
   for (const g of grants) {
     const { kind, id } = g.target;
+    if (kind === "cloudConnection") continue; // not a server or project
     if (SERVER_KINDS.has(kind)) {
       const flags = SERVER_LEVEL[g.level] | (g.shell ? SHELL | SEE : 0);
       for (const s of servers) {
@@ -106,7 +121,8 @@ export function expand(
         ) giveServer(s, flags);
       }
     } else {
-      const flags = PROJECT_LEVEL[g.level] | (g.secrets ? SECRETS | VIEW : 0);
+      const flags = (PROJECT_LEVEL[g.level] ?? 0) |
+        (g.secrets ? SECRETS | VIEW : 0);
       for (const p of projects) {
         if (
           kind === "allProjects" ||
@@ -228,9 +244,20 @@ async function resolveMember(
     share = { servers: new Map(), projects: new Map() };
   }
 
+  // Cloud connections: a cloud operator's own grants, never a lead's (§33.8).
+  const clouds: TFlags = new Map();
+  if (member.role === CLOUD_OPERATOR) {
+    for (const g of mine) {
+      if (g.target.kind === "cloudConnection" && g.target.id) {
+        add(clouds, g.target.id, CLOUD_LEVEL[g.level] ?? 0);
+      }
+    }
+  }
+
   const mySettings = settings.find((s) => s._id.equals(member._id));
   return {
     ...own,
+    clouds,
     share,
     member: member._id,
     user: member.user,
@@ -258,6 +285,7 @@ export const accessOf = (req: Request) =>
         open: false,
         servers: new Map(),
         projects: new Map(),
+        clouds: new Map(),
         share: { servers: new Map(), projects: new Map() },
         member: ctx.member._id,
         user: ctx.user._id,

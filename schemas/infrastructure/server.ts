@@ -7,6 +7,7 @@ import {
   $partitionSize,
   $resourceSummary,
 } from "@/schemas/protocol/agent.ts";
+import { $serverCloud } from "@/schemas/infrastructure/cloud.ts";
 
 /**
  * A machine's prices (PLAN §30.3), cents per hour (fractions allowed): per
@@ -54,7 +55,7 @@ export const $server = $serverUpdate.extend({
   }),
   pairingCode: z.string().optional(),
   pairingExpiresAt: z.date().optional(),
-  installMethod: z.enum(["manual", "ssh"]).default("manual").meta({
+  installMethod: z.enum(["manual", "ssh", "cloud"]).default("manual").meta({
     canFilter: true,
   }),
   /**
@@ -132,6 +133,8 @@ export const $server = $serverUpdate.extend({
     ip: z.string(),
     at: z.date(),
   }).optional(),
+  /** Its machine in a cloud account (PLAN §33), when launched or linked there. */
+  cloud: $serverCloud.optional(),
   /** Its reverse tunnel's port on every control plane instance (PLAN §14). */
   tunnelPort: z.number().int().min(1).max(65_535).optional(),
   acceptedBy: $objectId.meta({ ref: "users" }).optional(),

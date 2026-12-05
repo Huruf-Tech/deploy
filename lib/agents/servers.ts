@@ -13,7 +13,12 @@ import { refreshSpecs } from "@/lib/deploy/specs.ts";
 import { agentCommandModel } from "@/schemas/infrastructure/agentCommand.ts";
 import { serverModel, takesSlot } from "@/schemas/infrastructure/server.ts";
 import { serverLeaseModel } from "@/schemas/infrastructure/serverLease.ts";
-import { bootstrapSessionModel } from "@/schemas/infrastructure/bootstrapSession.ts";
+import {
+  bootstrapSessionModel,
+  type TBootstrapSession,
+} from "@/schemas/infrastructure/bootstrapSession.ts";
+import { onCloudMachineJoined } from "@/lib/access/grants.ts";
+import { offOnPurpose } from "@/lib/cloud/power.ts";
 import { subscriptionModel } from "@/schemas/billing/subscription.ts";
 import { hostPort, isPublicAddress } from "@/lib/agents/addresses.ts";
 import { addressChanged } from "@/lib/agents/address.ts";
@@ -218,7 +223,15 @@ const claimJoinToken = async (token: string, tenant: ObjectId) =>
       $set: { status: "registered" },
       $push: { steps: { at: new Date(), message: "Agent registered" } },
     },
-    { projection: { createdBy: 1, rental: 1, partition: 1, direct: 1 } },
+    {
+      projection: {
+        createdBy: 1,
+        rental: 1,
+        partition: 1,
+        direct: 1,
+        cloud: 1,
+      },
+    },
   );
 
 const registerJoinedAgent = async (
@@ -231,6 +244,7 @@ const registerJoinedAgent = async (
     partition?: { host: ObjectId; name: string; label?: string };
     rental?: { host: ObjectId; subscription: ObjectId; name: string };
     direct?: boolean;
+    cloud?: TBootstrapSession["cloud"];
   },
 ): Promise<THelloResponse> => {
   const failSession = (error: string) =>
@@ -264,7 +278,8 @@ const registerJoinedAgent = async (
     try {
       ({ insertedId } = await serverModel.insertOne({
         tenant,
-        name: rental?.name ?? partition?.label ?? hello.inventory.hostname,
+        name: rental?.name ?? partition?.label ?? session.cloud?.name ??
+          hello.inventory.hostname,
         labels: {},
         status: "active",
         identity: {
@@ -272,7 +287,24 @@ const registerJoinedAgent = async (
           boxPublicKey: hello.boxPublicKey,
           fingerprint,
         },
-        installMethod: "ssh",
+        installMethod: session.cloud ? "cloud" : "ssh",
+        // A cloud machine (PLAN §33.4): linked to its instance from the start.
+        ...(session.cloud?.instanceId
+          ? {
+            cloud: {
+              connection: session.cloud.connection,
+              provider: session.cloud.provider,
+              region: session.cloud.region,
+              instanceId: session.cloud.instanceId,
+              instanceType: session.cloud.instanceType,
+              arch: session.cloud.arch,
+              launchedByUs: session.cloud.launchedByUs,
+              ...(session.cloud.schedule
+                ? { schedule: session.cloud.schedule }
+                : {}),
+            },
+          }
+          : {}),
         provider: {
           kind,
           ...(host ? { host, meshPort: mesh!.meshPort } : {}),
@@ -301,6 +333,9 @@ const registerJoinedAgent = async (
   await bootstrapSessionModel.updateOne({ _id: session._id }, {
     $set: { server: insertedId },
   });
+  if (session.cloud) {
+    await onCloudMachineJoined(tenant, session.createdBy, insertedId);
+  }
   if (rental) {
     await subscriptionModel.updateOne({ _id: rental.subscription }, {
       $set: { server: insertedId, updatedAt: now },
@@ -530,17 +565,23 @@ export const releaseServer = async (
 export const serverLiveness = async (tenant: ObjectId) => {
   const now = Date.now();
   const { leaseMs } = await getAgentConfig();
-  const leases = await serverLeaseModel
-    .find({ tenant }, {
-      projection: { aliveUntil: 1, offlineSince: 1 },
-      limit: 2_000,
-    })
-    .toArray();
+  const [leases, off] = await Promise.all([
+    serverLeaseModel
+      .find({ tenant }, {
+        projection: { aliveUntil: 1, offlineSince: 1 },
+        limit: 2_000,
+      })
+      .toArray(),
+    offOnPurpose({ tenant }),
+  ]);
 
   return leases.map((lease) => ({
     server: lease._id.toString(),
     online: lease.aliveUntil.getTime() > now,
     lastSeenAt: new Date(lease.aliveUntil.getTime() - leaseMs).toISOString(),
     offlineSince: lease.offlineSince?.toISOString(),
+    ...(off.has(lease._id.toString())
+      ? { expectedOff: off.get(lease._id.toString())! }
+      : {}),
   }));
 };

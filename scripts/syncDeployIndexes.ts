@@ -1,5 +1,6 @@
 import { serverOutageModel } from "@/schemas/infrastructure/serverOutage.ts";
 import { storageModel } from "@/schemas/infrastructure/storage.ts";
+import { cloudConnectionModel } from "@/schemas/infrastructure/cloud.ts";
 import { subscriptionModel } from "@/schemas/billing/subscription.ts";
 import { planModel, rentalPlanModel } from "@/schemas/billing/plan.ts";
 import {
@@ -257,6 +258,19 @@ export const syncDeployIndexes = async () => {
         partialFilterExpression: { "provider.meshPort": { $exists: true } },
       },
     ),
+    // A cloud machine links to one server (PLAN §33.7); a connection's machines.
+    serverModel.createIndex({ "cloud.instanceId": 1 }, {
+      name: "uniqueCloudInstance",
+      unique: true,
+      partialFilterExpression: { "cloud.instanceId": { $exists: true } },
+    }),
+    serverModel.createIndex({ "cloud.connection": 1 }, {
+      name: "cloudConnection",
+      partialFilterExpression: { "cloud.connection": { $exists: true } },
+    }),
+    cloudConnectionModel.createIndex({ user: 1, name: 1 }, {
+      name: "userName",
+    }),
     // Unaccepted servers disappear once their pairing code expires.
     serverModel.createIndex(
       { pairingExpiresAt: 1 },

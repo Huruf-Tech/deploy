@@ -26,6 +26,10 @@ export const $planLimits = z.object({
   domains: z.number().int().min(0).default(3),
   /** AI template assistant calls per calendar month (UTC), with `aiAssistant`. */
   aiRequestsPerMonth: z.number().int().min(0).default(50),
+  /** Cloud connections a user may add (PLAN §33.9): the most among the workspaces they own. */
+  cloudConnections: z.number().int().min(0).default(3),
+  /** Servers linked to a cloud machine, per workspace (within `servers`). */
+  cloudMachines: z.number().int().min(0).default(10),
 });
 
 export const $planFeatures = z.object({
@@ -35,6 +39,8 @@ export const $planFeatures = z.object({
   backups: z.boolean().default(true),
   /** The AI template assistant (Phase 12): off unless a plan turns it on. */
   aiAssistant: z.boolean().default(false),
+  /** Cloud machines (Phase 20, PLAN §33.9): off unless a plan turns it on. */
+  cloudMachines: z.boolean().default(false),
 });
 
 /** What a rentable server size gives (PLAN §26.6 A); `kind: "server"` plans only. */

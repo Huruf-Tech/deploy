@@ -16,6 +16,9 @@ export const SAFETY_LIMITS = {
   SAFETY_STREAM_IDLE_SEC: 30,
   ALERT_AGENT_OFFLINE_GRACE_SEC: 20,
   PLAN_OVERLIMIT_GRACE_DAYS: 3,
+  /** Cloud machines (PLAN §33.5). */
+  SAFETY_CLOUD_LAUNCHES_PER_USER_PER_DAY: 20,
+  SAFETY_CLOUD_CONNECTIONS_PER_USER: 10,
 };
 
 export const safetyLimit = (key: keyof typeof SAFETY_LIMITS) =>
