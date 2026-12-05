@@ -12,7 +12,7 @@ import { tenantInviteModel } from "../schemas/tenantInvite.ts";
 import { withTenant } from "../utils/withTenant.ts";
 import { withAuthGuard } from "../utils/withAuthGuard.ts";
 import { withCachedOnRequest } from "../utils/withCachedOnRequest.ts";
-import { Tenant } from "../lib/tenant.ts";
+import { Tenant } from "@/lib/tenant.ts";
 import { Response } from "@/core/http/response.ts";
 import { ClientSession, ObjectId } from "mongodb";
 

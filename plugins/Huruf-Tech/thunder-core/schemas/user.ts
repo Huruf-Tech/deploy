@@ -1,5 +1,6 @@
 import z from "zod";
 import { mongodb } from "@/database.ts";
+import { $objectId } from "@/core/utils/createCRUD.ts";
 
 export const userSchema = z.object({
   name: z.string().meta({ canFilter: true, label: "Name" }),
@@ -28,6 +29,18 @@ export const userSchema = z.object({
   banned: z.boolean().nullish().meta({ canFilter: true, label: "Banned" }),
   banReason: z.string().nullish(),
   banExpires: z.coerce.date().nullish(),
+
+  /**
+   * Set while a deletion is in flight (see `lib/deletion.ts`). The marker
+   * lives here rather than only on the deletion record so the gates every
+   * request passes through can refuse at no extra query cost.
+   *
+   * `deletionScheduledAt` is the end of the grace period — the date to show
+   * the person — and `deletionRequest` points at the record.
+   */
+  deletionRequestedAt: z.coerce.date().nullish(),
+  deletionScheduledAt: z.coerce.date().nullish(),
+  deletionRequest: $objectId.nullish(),
   createdAt: z.date().meta({ canFilter: true, label: "Created At" }),
   updatedAt: z.date(),
 });

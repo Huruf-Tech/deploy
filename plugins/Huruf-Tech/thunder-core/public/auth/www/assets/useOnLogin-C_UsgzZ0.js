@@ -1,1 +1,0 @@
-import{Dt as e,Tt as t,vt as n}from"./useAppBranding-DHckUJ_t.js";import{n as r,t as i}from"./navigation-0LDBsjD-.js";var a=e(t(),1);function o(){let e=n();return a.useCallback(()=>{e(r(`/account`,{omit:i}),{replace:!0,viewTransition:!0})},[e])}export{o as t};

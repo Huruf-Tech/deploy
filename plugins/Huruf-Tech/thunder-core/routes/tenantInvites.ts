@@ -7,7 +7,7 @@ import {
 } from "@/schemas/tenantInvite.ts";
 import { withTenant } from "../utils/withTenant.ts";
 import { withAuthGuard } from "../utils/withAuthGuard.ts";
-import { Mailer } from "../lib/mailer.ts";
+import { Mailer } from "@/lib/mailer.ts";
 import { ObjectId } from "mongodb";
 import { handlebarsRender } from "@/core/utils/textRender.ts";
 import { Response } from "@/core/http/response.ts";

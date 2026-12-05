@@ -9,6 +9,8 @@ import { OAuth2 } from "@/lib/oauth2.ts";
 import { withCachedOnRequest } from "./withCachedOnRequest.ts";
 import { rememberSessionToken } from "@/lib/authBridge.ts";
 import { APIKey } from "@/lib/apiKey.ts";
+import { isDeletionPending } from "@/schemas/deletionRequest.ts";
+import { oauthClientModel } from "@/schemas/oauthClient.ts";
 
 export type TAuthSession = {
   tenantId?: ObjectId;
@@ -16,6 +18,22 @@ export type TAuthSession = {
   session?: WithId<z.infer<typeof sessionSchema>>;
   user: WithId<z.infer<typeof userSchema>>;
   scopes?: string[];
+
+  /**
+   * Which credential the request arrived with, for a route that has to record
+   * or show it - "via API key ci-deploy", "via Claude (OAuth)". Exactly one of
+   * these is set for a key or a token; a cookie session sets neither.
+   */
+  apiKey?: { _id: ObjectId; name: string };
+  oauthClient?: { _id: ObjectId; name: string; dynamic: boolean };
+
+  /**
+   * What an OAuth access token was minted for (RFC 8707): the protected
+   * resource it names, or `BASE_URL` when it names none. A protected endpoint
+   * compares this with itself and refuses a token meant for somewhere else -
+   * the guard hook does that for registered resources.
+   */
+  audience?: string;
 };
 
 export type TWithAuthSession = {
@@ -80,7 +98,13 @@ const resolveCredentials: TWithAuthSession = async (req, silent) => {
       return reject("The access token is invalid or has expired.");
     }
 
-    const { payload, consent } = verified;
+    const { payload, consent, audience } = verified;
+
+    // One extra read per bearer request, so an app can say which assistant
+    // acted. Projected down to the two fields that answer that.
+    const client = await oauthClientModel.findOne({ _id: consent.client }, {
+      projection: { name: 1, registeredBy: 1 },
+    });
 
     const scopes = tenantId
       ? (consent.resourceGrant[tenantId.toString()] ?? consent.scopes)
@@ -105,6 +129,16 @@ const resolveCredentials: TWithAuthSession = async (req, silent) => {
       user,
       auth,
       scopes,
+      audience,
+      ...(client
+        ? {
+          oauthClient: {
+            _id: client._id,
+            name: client.name,
+            dynamic: client.registeredBy === "dynamic",
+          },
+        }
+        : {}),
     };
   }
 
@@ -136,6 +170,7 @@ const resolveCredentials: TWithAuthSession = async (req, silent) => {
       user,
       auth,
       scopes,
+      apiKey: { _id: apiKey._id, name: apiKey.name },
     };
   }
 
@@ -162,8 +197,12 @@ const resolveCredentials: TWithAuthSession = async (req, silent) => {
   };
 };
 
+/** The date to show somebody, without dragging in a date library. */
+export const scheduledOn = (date?: Date | null) =>
+  date ? new Date(date).toISOString().slice(0, 10) : "the scheduled date";
+
 /**
- * Resolves the request, then refuses a user who is banned.
+ * Resolves the request, then refuses a user who is banned or being deleted.
  *
  * The check lives here, after the credential branches, so it covers all three
  * of them. It used to be covered by none: better-auth checks `banned` only
@@ -189,6 +228,20 @@ const _withAuthSession: TWithAuthSession = async (req, silent) => {
       resolved.user.banReason
         ? `Your account has been suspended: ${resolved.user.banReason}`
         : "Your account has been suspended.",
+    );
+  }
+
+  // A deletion revokes every session, API key and OAuth consent as it is
+  // requested, so this is the backstop rather than the gate: it also covers a
+  // credential issued by code that did not know about the deletion, and a
+  // marker set straight in the database.
+  if (isDeletionPending(resolved.user)) {
+    if (silent) return;
+
+    throw Response.forbidden(
+      `Your account is scheduled for deletion on ${
+        scheduledOn(resolved.user.deletionScheduledAt)
+      }.`,
     );
   }
 

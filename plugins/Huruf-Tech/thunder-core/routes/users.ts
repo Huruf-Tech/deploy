@@ -9,6 +9,10 @@ import { Response } from "@/core/http/response.ts";
 import { withAuthSession } from "@/utils/withAuthSession.ts";
 import { tenantModel } from "@/schemas/tenant.ts";
 import { tenantMemberModel } from "@/schemas/tenantMember.ts";
+import { Deletion } from "@/lib/deletion.ts";
+import { DeletionActorType, DeletionKind } from "@/schemas/deletionRequest.ts";
+import { exportUser } from "@/lib/dataExport.ts";
+import { Events } from "@/lib/events.ts";
 
 export default new Router("/api", function users(router) {
   const userInputSchema = z.object({
@@ -133,6 +137,163 @@ export default new Router("/api", function users(router) {
           // This endpoint requires session cookies.
           headers: req.headers,
         });
+
+        return Response.ok();
+      },
+    };
+  });
+
+  router.del("/:id", function del() {
+    const $params = z.object({
+      id: $objectId,
+    });
+    const $body = z.object({
+      reason: z.string().max(1000).optional(),
+      /** Skip the grace period, for "delete it now" requests. */
+      immediate: z.boolean().optional(),
+    }).optional();
+
+    const $return = z.object({
+      _id: $objectId,
+      graceEndsAt: z.date(),
+      purgeAt: z.date(),
+    });
+
+    return {
+      shape: () => ({
+        params: $params,
+        body: $body,
+        return: $return,
+      }),
+      handler: async (req: Request) => {
+        const params = $params.parse(paramsAsJson(req));
+        const body = $body.parse(await bodyAsJson(req).catch(() => undefined));
+
+        const { user } = await withAuthSession(req);
+
+        // An admin deleting themselves here would skip the recent-sign-in
+        // check and lock the platform's own door behind them.
+        if (user._id.equals(params.id)) {
+          throw Response.badRequest(
+            "Delete your own account through DELETE /me/api/ instead.",
+          );
+        }
+
+        const record = await Deletion.request({
+          kind: DeletionKind.User,
+          target: params.id,
+          actor: user._id,
+          actorType: DeletionActorType.Admin,
+          reason: body?.reason,
+          immediate: body?.immediate,
+          req,
+        });
+
+        return Response.json(
+          {
+            _id: record._id,
+            graceEndsAt: record.graceEndsAt,
+            purgeAt: record.purgeAt,
+          } satisfies z.output<typeof $return>,
+        );
+      },
+    };
+  });
+
+  router.post("/:id/restore", function restore() {
+    const $params = z.object({
+      id: $objectId,
+    });
+
+    return {
+      shape: () => ({
+        params: $params,
+      }),
+      handler: async (req: Request) => {
+        const params = $params.parse(paramsAsJson(req));
+
+        const { user } = await withAuthSession(req);
+
+        await Deletion.restore({
+          kind: DeletionKind.User,
+          target: params.id,
+          actor: user._id,
+          actorType: DeletionActorType.Admin,
+          req,
+        });
+
+        return Response.ok();
+      },
+    };
+  });
+
+  router.get("/:id/export", function exportData() {
+    const $params = z.object({
+      id: $objectId,
+    });
+    const $return = z.record(z.string(), z.any());
+
+    return {
+      shape: () => ({
+        params: $params,
+        return: $return,
+      }),
+      handler: async (req: Request) => {
+        const params = $params.parse(paramsAsJson(req));
+
+        await withAuthSession(req);
+
+        return Response.json(await exportUser({ user: params.id }));
+      },
+    };
+  });
+
+  router.patch("/:id/email", function setEmail() {
+    const $params = z.object({
+      id: $objectId,
+    });
+    const $body = z.object({
+      email: z.email(),
+    });
+
+    return {
+      shape: () => ({
+        params: $params,
+        body: $body,
+      }),
+      handler: async (req: Request) => {
+        const params = $params.parse(paramsAsJson(req));
+        const body = $body.parse(await bodyAsJson(req));
+
+        const target = await userModel.findOne({ _id: params.id });
+
+        if (!target) throw Response.notFound("The user was not found!");
+
+        // Correcting an address by hand, for the cases self-service cannot
+        // reach: a typo in a domain nobody can receive mail at.
+        if (target.email !== body.email) {
+          const taken = await userModel.countDocuments({ email: body.email });
+
+          if (taken) {
+            throw Response.badRequest("That email address is already in use.");
+          }
+
+          await userModel.updateOne({ _id: params.id }, {
+            $set: {
+              email: body.email,
+              // Set for them, so unverified until they prove they hold it.
+              emailVerified: false,
+              updatedAt: new Date(),
+            },
+          });
+
+          await Events.emit("user.email.changed", {
+            user: params.id,
+            email: body.email,
+            previousEmail: target.email,
+            actorType: "admin",
+          });
+        }
 
         return Response.ok();
       },

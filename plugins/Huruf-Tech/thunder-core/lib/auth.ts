@@ -11,6 +11,19 @@ import { passkey } from "@better-auth/passkey";
 import { Mailer } from "./mailer.ts";
 import { createHash, SupportedHashAlg } from "@/core/utils/hash.ts";
 import { isDisposableEmail } from "./emailPolicy.ts";
+import { Deletion } from "./deletion.ts";
+import { Events } from "./events.ts";
+import { ObjectId } from "mongodb";
+
+/**
+ * New addresses being written by an email change, so the `after` hook can
+ * tell an email change from any other user update (it is handed the updated
+ * user, with no indication of what changed).
+ *
+ * Keyed by the address itself, which is unique, so concurrent changes cannot
+ * be confused with one another.
+ */
+const emailChangesInFlight = new Set<string>();
 
 export const capabilities = await Env.list("BETTER_AUTH_CAPABILITIES");
 export const betterAuthConfig = {
@@ -23,6 +36,13 @@ export const betterAuthConfig = {
     usePlural: true,
   }),
   user: {
+    changeEmail: {
+      // Self-service email correction. The verification link goes to the NEW
+      // address (better-auth passes our `sendVerificationEmail` the user with
+      // the new email on it); `routes/me.ts` tells the old address
+      // separately, so losing an address cannot be done silently.
+      enabled: true,
+    },
     additionalFields: {
       gender: {
         type: "string",
@@ -56,7 +76,41 @@ export const betterAuthConfig = {
     },
   },
   databaseHooks: {
+    session: {
+      create: {
+        before: async (session) => {
+          // A deletion in its grace period is cancelled by signing in (or the
+          // sign-in is refused, by configuration). Past the grace period a
+          // sign-in is always refused - the account is on its way out.
+          const refusal = await Deletion.onSignIn(
+            new ObjectId(String(session.userId)),
+          );
+
+          if (refusal) {
+            throw new APIError("FORBIDDEN", { message: refusal });
+          }
+        },
+      },
+    },
     user: {
+      update: {
+        // The hook signature requires a promise.
+        // deno-lint-ignore require-await
+        before: async (data) => {
+          if (typeof data.email === "string") {
+            emailChangesInFlight.add(data.email);
+          }
+        },
+        after: async (user) => {
+          if (!emailChangesInFlight.delete(user.email)) return;
+
+          await Events.emit("user.email.changed", {
+            user: new ObjectId(String(user.id)),
+            email: user.email,
+            actorType: "self",
+          });
+        },
+      },
       create: {
         before: async (user) => {
           if (!capabilities.includes("signup")) {

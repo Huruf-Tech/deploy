@@ -6,6 +6,16 @@ export const accessControlPolicyInputSchema = z.object({
   permissions: z.array(z.string()).describe(
     "The permissions associated with the access control policy",
   ),
+
+  /**
+   * What this policy lets an app do, in the words a person reading a consent
+   * screen needs — "Deploy, restart and roll back", not `deploy.restart`.
+   *
+   * A policy name doubles as an OAuth scope name, so this is where a scope's
+   * human description lives. `GET /oauth/client` hands it to the consent
+   * screen; a scope with none is shown by name.
+   */
+  description: z.string().max(300).optional(),
 });
 
 export const accessControlPolicySchema = accessControlPolicyInputSchema.extend({

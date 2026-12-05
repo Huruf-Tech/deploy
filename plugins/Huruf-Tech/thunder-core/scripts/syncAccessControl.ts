@@ -9,6 +9,15 @@ export const syncAccessControl = async () => {
     "auth",
     "oauth",
     "me.get",
+    // Self-service privacy rights: see, correct and delete your own data.
+    // `me.del` only schedules the deletion - it still demands a recent
+    // sign-in, and `USER_DELETION_SELF_SERVICE=false` turns it off.
+    "me.del",
+    "me.exportData",
+    "me.setEmail",
+    // Cancelling by the emailed link, which carries no session: requesting a
+    // deletion revokes every credential the account had.
+    "deletionRequests.cancel",
     // Payment gateways post here unauthenticated; `Wallet.onTopupWebhook`
     // is responsible for verifying the signature.
     "walletTopups.webhook",

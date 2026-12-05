@@ -11,6 +11,8 @@ import {
 } from "../schemas/tenantMember.ts";
 import { tenantModel, type tenantSchema } from "@/schemas/tenant.ts";
 import { isUserBanned, userModel, userSchema } from "../schemas/user.ts";
+import { isDeletionPending } from "@/schemas/deletionRequest.ts";
+import { scheduledOn } from "./withAuthSession.ts";
 
 export type TTenantDetails = {
   tenant: WithId<z.output<typeof tenantSchema>>;
@@ -56,6 +58,19 @@ const _withTenant: TWithTenant = async (req, silent) => {
   });
 
   if (!tenant) throw Response.forbidden("Tenant not found!");
+
+  // A tenant being deleted is inert for everybody, owner included. Silent
+  // mode resolves to "no tenant" rather than throwing, so the owner can still
+  // reach the routes that cancel it even with the header still set.
+  if (isDeletionPending(tenant)) {
+    if (silent) return;
+
+    throw Response.forbidden(
+      `This tenant is scheduled for deletion on ${
+        scheduledOn(tenant.deletionScheduledAt)
+      }.`,
+    );
+  }
 
   const isOwner = user._id.equals(tenant.createdBy) && member.isOwner;
 

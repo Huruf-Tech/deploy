@@ -8,6 +8,7 @@ import {
   MailIcon,
   RefreshCwIcon,
   ShieldIcon,
+  TriangleAlertIcon,
   UserRoundIcon,
 } from "lucide-react";
 import React from "react";
@@ -21,8 +22,10 @@ import { AuthLayout } from "@/components/layout/AuthLayout";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { getOAuthClient } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { TRANSIENT_PARAMS, withSearch } from "@/lib/navigation";
 import { getInitials, transformImage } from "@/lib/utils";
@@ -58,6 +61,13 @@ const KNOWN_SCOPES: Record<
   },
 };
 
+/**
+ * Scopes that cannot be unticked: without `openid` there is nothing to sign in
+ * with, and `offline_access` is what the app asked for so it can work while
+ * the person is away. Everything else is theirs to refuse.
+ */
+const ALWAYS_GRANTED = ["openid", "offline_access"];
+
 function Consent() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -74,19 +84,34 @@ function Consent() {
     [searchParams],
   );
 
-  // Client details are only readable by some users; degrade gracefully.
+  // Public, and it describes the scopes too, so this works for a client
+  // nobody here owns. Degrade gracefully if it cannot be read.
   const { data: client, isLoading: loadingClient } = useSWR(
-    session && clientId ? ["oauthClient", clientId] : null,
-    async ([, id]) => {
-      const { results } = await ThunderSDK.oauthClients.get({
-        params: { id },
-        query: {},
-        axiosConfig: { silent: true },
-      });
-      return results[0] ?? null;
-    },
+    clientId ? ["oauthClient", clientId, scopes.join(" "), redirectUri] : null,
+    ([, client_id, scope, redirect_uri]) =>
+      getOAuthClient({
+        client_id,
+        scope,
+        redirect_uri: redirect_uri ?? undefined,
+      }).catch(() => null),
     { shouldRetryOnError: false },
   );
+
+  const [refused, setRefused] = React.useState<string[]>([]);
+
+  const granted = React.useMemo(
+    () => scopes.filter((scope) => !refused.includes(scope)),
+    [scopes, refused],
+  );
+
+  const toggleScope = (scope: string, keep: boolean) =>
+    setRefused((current) =>
+      keep
+        ? current.filter((name) => name !== scope)
+        : [...current, scope].filter(
+            (name, at, all) => all.indexOf(name) === at,
+          ),
+    );
 
   const redirectHost = React.useMemo(() => {
     try {
@@ -96,9 +121,12 @@ function Consent() {
     }
   }, [redirectUri]);
 
-  /** Only bounce back to the client when its redirect URI is known-good. */
-  const trustedRedirect =
-    !!client && !!redirectUri && !!client.redirectUris?.includes(redirectUri);
+  /**
+   * Only bounce back to the client when its redirect URI is known-good. The
+   * server answers that, because a loopback redirect matches on any port and
+   * a string compare here would get it wrong.
+   */
+  const trustedRedirect = !!redirectUri && !!client?.redirectAllowed;
 
   if (!isPending && !session)
     return (
@@ -136,7 +164,9 @@ function Consent() {
           client_id: clientId,
           redirect_uri: redirectUri,
           state: searchParams.get("state") ?? undefined,
-          scope: searchParams.get("scope") ?? "",
+          // Only what was actually ticked: this is what the consent stores,
+          // and every token on it carries exactly these.
+          scope: granted.join(" "),
           nonce: searchParams.get("nonce") ?? undefined,
           response_type: "code",
           code_challenge: searchParams.get("code_challenge") ?? "",
@@ -243,35 +273,72 @@ function Consent() {
           </Button>
         </div>
 
+        {/* Nobody vouched for a self-registered client, so say so plainly. */}
+        {client?.dynamic && (
+          <div className="flex items-start gap-3 rounded-xl border border-warning/32 bg-warning/8 p-3">
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm font-medium">{t("Unverified app")}</span>
+              <span className="text-xs text-muted-foreground">
+                {t(
+                  "This app registered itself and has not been reviewed. After you allow it, you'll be sent back to {{host}}.",
+                  { host: redirectHost },
+                )}
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Requested permissions */}
         <div className="flex flex-col gap-3">
           <p className="text-sm font-medium">
-            {t("This will allow {{name}} to:", { name: clientName })}
+            {t("Choose what {{name}} may do:", { name: clientName })}
           </p>
           <ul className="flex flex-col divide-y rounded-xl border bg-card shadow-xs/5">
             {(scopes.length ? scopes : ["openid"]).map((scope) => {
               const known = KNOWN_SCOPES[scope];
               const Icon = known?.icon ?? ShieldIcon;
+              const required = ALWAYS_GRANTED.includes(scope);
+              const keep = required || granted.includes(scope);
+
+              // The app's own words for its own scopes, from the policy that
+              // defines them; our built-in map covers the standard ones.
+              const described = client?.scopes.find(
+                (entry) => entry.name === scope,
+              )?.description;
 
               return (
-                <li key={scope} className="flex items-start gap-3 p-3">
-                  <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Icon className="size-4" />
-                  </div>
-                  <div className="flex min-w-0 flex-col">
-                    <span className="text-sm font-medium">
-                      {known
-                        ? t(known.label)
-                        : t("Access “{{scope}}”", { scope })}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {known
-                        ? t(known.description)
-                        : t("Permission defined by {{name}}", {
-                            name: clientName,
-                          })}
-                    </span>
-                  </div>
+                <li key={scope}>
+                  <label className="flex cursor-pointer items-start gap-3 p-3">
+                    <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <Icon className="size-4" />
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-sm font-medium">
+                        {known
+                          ? t(known.label)
+                          : (described ?? t("Access “{{scope}}”", { scope }))}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {known
+                          ? t(known.description)
+                          : described
+                            ? scope
+                            : t("Permission defined by {{name}}", {
+                                name: clientName,
+                              })}
+                      </span>
+                    </div>
+                    <Checkbox
+                      className="mt-2"
+                      checked={keep}
+                      disabled={required || submitting !== null}
+                      onCheckedChange={(checked) =>
+                        toggleScope(scope, checked === true)
+                      }
+                      aria-label={scope}
+                    />
+                  </label>
                 </li>
               );
             })}

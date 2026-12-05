@@ -19,7 +19,30 @@ export const oauthClientInputSchema = z.object({
 });
 
 export const oauthClientSchema = oauthClientInputSchema.extend({
-  createdBy: $objectId,
+  /**
+   * Absent on a client that registered itself (RFC 7591): there is no person
+   * behind it. The clients CRUD isolates on this field, which is also what
+   * keeps self-registered clients out of the admin list.
+   */
+  createdBy: $objectId.optional(),
+
+  /**
+   * `dynamic` marks a client created by `POST /oauth/register` rather than by
+   * a person. The consent screen shows those as unverified.
+   */
+  registeredBy: z.literal("dynamic").optional(),
+
+  /** Last successful token exchange; only tracked for dynamic clients. */
+  lastUsedAt: z.date().optional(),
+
+  /**
+   * TTL marker, so self-registration cleans up after itself without a cron.
+   * Set 7 days out at registration and pushed 30 days past every token
+   * exchange, so a client that registered and never connected disappears in a
+   * week and an abandoned one a month after it stopped being used.
+   */
+  expiresAt: z.date().optional(),
+
   createdAt: z.date().optional().default(() => new Date()),
   updatedAt: z.date().optional().default(() => new Date()),
 });

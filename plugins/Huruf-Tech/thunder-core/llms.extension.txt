@@ -179,6 +179,43 @@ AUTH_HEADER_BRIDGE=false   # Disables the bridge below; on by default
 CORS_ALLOWED_HEADERS=X-Acme-Access-Token   # Extra request headers a browser may send
 ```
 
+### OAuth self-registration (optional)
+
+Off unless `OAUTH_DCR_ENABLED` is set. See "OAuth for MCP clients" below.
+
+```bash
+OAUTH_DCR_ENABLED=false                      # Turns on POST /oauth/register
+OAUTH_DCR_SCOPES=mcp.read mcp.operate        # Scopes a self-registered client may ask for
+OAUTH_DCR_PER_IP_PER_HOUR=10                 # Registrations per IP per hour
+OAUTH_DCR_MAX_CLIENTS=10000                  # How many self-registered clients may exist
+```
+
+`OAUTH_DCR_SCOPES` accepts spaces or commas. Protected resources are **not** configured
+here — the app registers them in code with `OAuth2.addProtectedResource`.
+
+### Deletion, export and privacy (optional)
+
+Every one of these has a default; none has to be set. `*_DAYS` of `0` means "no such
+period". Swap `USER_` for `TENANT_` for the tenant equivalents.
+
+```bash
+USER_DELETION_SELF_SERVICE=true          # DELETE /me/api/ on or off
+USER_DELETION_GRACE_DAYS=30              # Cancellable window; 0 = final at once
+USER_DELETION_RETENTION_DAYS=0           # Kept, unreachable, after the grace period
+USER_DELETION_RESTORE_ON_SIGNIN=true     # Signing in cancels a pending deletion
+USER_DELETION_RECENT_SIGNIN_SECONDS=900  # How fresh the session must be to self-delete
+USER_DELETION_COOLDOWN_SECONDS=60        # Shortest gap between requests for one target
+USER_DELETION_RATE_LIMIT=5               # Attempts per window, per caller (0 = off)
+USER_DELETION_RATE_WINDOW_SECONDS=3600
+USER_DELETION_CANCEL_URL=https://app.com/keep/{{token}}   # Emailed cancel link
+USER_DELETION_OWNED_TENANTS=cascade     # cascade | refuse | keep
+USER_DELETION_MODE=delete                # delete | anonymize (the user row itself)
+TENANT_DELETION_GRACE_DAYS=30
+TENANT_DELETION_RETENTION_DAYS=0
+DELETION_FINANCIAL_RECORDS=keep          # keep (anonymised) | delete — wallets/ledgers
+DELETION_RECORD_RETENTION_DAYS=3650      # How long the (anonymous) proof-of-deletion lives
+```
+
 ### RBAC behavior
 
 ```bash
@@ -246,6 +283,9 @@ const { user, session, tenantId, scopes, auth } = await withAuthSession(req);
 // Pass `true` for silent mode (returns `undefined` instead of throwing 401):
 const maybe = await withAuthSession(req, true);
 ```
+
+It also reports **which** credential the request arrived with — `apiKey`, `oauthClient`
+and `audience`. See "Which credential made the request" under "OAuth for MCP clients".
 
 **Silent mode means "tell me who this is if you can, otherwise nobody" — including for
 credentials that fail.** An `Authorization: Bearer` token this app did not issue, or an
@@ -344,6 +384,320 @@ inviter restores their access with no repair step. Removing the inviter instead 
 takes their invitees with them — see
 [Who can see and remove whom](#who-can-see-and-remove-whom).
 
+## Deleting, exporting and correcting data
+
+GDPR-shaped work: let people see, correct and delete what is held about them, and let a
+tenant owner close a tenant. **It lives here rather than in the app** because most of the
+data does: an app deleting thunder-core's collections itself would silently miss whatever
+thunder-core adds next. `lib/deletion.ts` owns the flow and `registerDeletionHandler` is
+how an app or plugin joins it.
+
+### Entry points
+
+| | |
+| --- | --- |
+| `DELETE /me/api/` | Self-service. Needs a **fresh sign-in** (below). Body: `{ reason?, password? }`. Rate limited. |
+| `DELETE /users/api/:id` | Admin. Body: `{ reason?, immediate? }`. An admin cannot delete themselves here — the recent-sign-in check is the point. |
+| `DELETE /tenants/api/:id` | The tenant owner. Same route and same 200 as before, but it now schedules rather than removes. |
+| `deleteUser({ user, actor, actorType, reason })` | The library call — `user` takes the document or its id (`target` is accepted too). `deleteTenant({ tenant, … })` likewise. Use it from scripts and your own flows. |
+| `POST /users/api/:id/restore`, `POST /tenants/api/:id/restore`, `POST /deletionRequests/api/:id/restore` | Cancel during the grace period. |
+| `POST /deletionRequests/api/cancel` | Cancel by the emailed link: `{ token }`, no session needed (there is none left to use). |
+| `POST /deletionRequests/api/:id/expedite` | End the grace period now, because the person asked for it now. |
+| `POST /deletionRequests/api/:id/retry` | Retry the failed steps of a purge. |
+| `GET /deletionRequests/api/` | Admin list: both dates, every handler's state, the last error. Admin-only (it is not in the `iam` policy); a person sees their own date on `GET /me/api/`. |
+
+### Proving a fresh sign-in
+
+`DELETE /me/api/` will not act on an old credential, because a deletion request is one of
+the things a stolen session would be used for. Two ways to satisfy it:
+
+1. **A session younger than `USER_DELETION_RECENT_SIGNIN_SECONDS`** (15 minutes by
+   default). An API key or OAuth token has **no session behind it at all**, so it is never
+   fresh — those callers always take the second route.
+2. **Re-authentication in the request.** `{ password }` is verified through better-auth's
+   `verifyPassword`. Anything else — an emailed code, a TOTP, a passkey assertion —
+   depends on how your app sends and stores it, so it goes through a hook:
+
+   ```typescript
+   Deletion.verifyFreshness = async ({ user, req, body }) =>
+     await myOtpStore.consume(user._id, String(body?.code ?? ""));
+   ```
+
+   It receives the whole request body, so pick your own field off it. Unset, an old
+   session simply has to sign in again.
+
+Set `USER_DELETION_RECENT_SIGNIN_SECONDS=0` to drop the requirement entirely.
+
+The route is also **rate limited** per account (`USER_DELETION_RATE_LIMIT` attempts per
+`USER_DELETION_RATE_WINDOW_SECONDS`, 5/hour by default), and
+`POST /deletionRequests/api/cancel` at twice that per client IP, since it is
+unauthenticated and its token is guessable in principle. Both use
+`utils/withRateLimit.ts`, which is worth reusing for your own routes:
+
+```typescript
+await withRateLimit({ key: `invites.create:${user._id}`, limit: 20, windowSeconds: 3600 });
+```
+
+It counts in one atomic MongoDB round trip (collection `requestLimits`, swept by a TTL
+index) rather than in process memory, so it holds across instances and restarts — and it
+is **separate from better-auth's own limiter**, which only covers `/auth/*`.
+
+### The timeline
+
+Two periods, each configurable in days, `0` meaning none:
+
+```
+request ──[ grace: cancellable ]──> final ──[ retention: kept, unreachable ]──> purge ─> after
+   │                                  │                                          │
+   │ sessions, API keys, consents     │ cancel token destroyed                   │ data gone
+   │ revoked; target marked           │ sign-in refused                          │ record anonymised
+```
+
+- **At the request.** The target is marked (`deletionRequestedAt`, `deletionScheduledAt`
+  and `deletionRequest` on the user or tenant row) and every credential stops working: the
+  user's sessions, API keys and OAuth consents are **deleted**, and so are invites to their
+  address. Deleted, not parked — a deletion request is also what somebody does when their
+  account is compromised, so cancelling must not hand a stolen credential back. The person
+  is emailed the date and the cancel link.
+- **During the grace period** the deletion can be cancelled three ways: by **signing in**
+  (`USER_DELETION_RESTORE_ON_SIGNIN`, on by default; off means the sign-in is *refused*
+  with the scheduled date, which is what you show as "scheduled for deletion on {date} —
+  keep it?"), by the **emailed link**, or by an **admin**. Cancelling runs every handler's
+  `restore` in a transaction with thunder-core's own.
+- **When the grace period ends** the record goes `final`, the cancel token is destroyed,
+  and sign-in is refused from then on. Retention starts.
+- **When retention ends** every `purge` runs, then every `after`. The data is gone and the
+  record is scrubbed down to proof: `email` is removed, `emailHash` stays.
+
+Retention is for apps that must hold data for a while — fraud checks, legal requests,
+disputes. Nothing reads it in the meantime; only `purge` does, at the end.
+
+### What happens to each collection
+
+A user deletion, with the default configuration:
+
+| Collection | At the request | At the purge |
+| ---------- | -------------- | ------------ |
+| `users` | marked | **deleted** (`USER_DELETION_MODE=anonymize` keeps the row with the personal fields stripped) |
+| `sessions` | **deleted** | deleted |
+| `apiKeys` | **deleted** | deleted |
+| `oauthConsents` | **deleted** | deleted |
+| `tenantInvites` (to their address) | **deleted** | deleted |
+| `users.fcmTokens` (device tokens) | **unset** | — |
+| `accounts`, `twoFactors`, `passkeys` | — | deleted |
+| `verifications` | — | deleted (matched on the address) |
+| `tenantMembers` | — | deleted, **and the people they invited** in each tenant (`Tenant.removeInvitees`) |
+| `tenantInvites` (they sent) | — | deleted |
+| `oauthClients` | — | deleted |
+| `wallets` | — | deleted |
+| `walletLedgers` | — | **kept, anonymised** (`executorUser` unset) |
+| `walletTopups` | — | **kept, anonymised** (`user` unset) |
+| `tenants` they own | **marked**, so members cannot use them | deleted, with every tenant handler's `purge`/`after` (`USER_DELETION_OWNED_TENANTS`) |
+| `deletionRequests` | created | kept as anonymous proof until `DELETION_RECORD_RETENTION_DAYS` |
+
+`DELETION_FINANCIAL_RECORDS=delete` removes the wallets, ledgers and top-ups instead.
+The default keeps them: a ledger is the **tenant's** accounting record, and deleting one
+side of a double entry unbalances the books.
+
+A tenant deletion removes `tenantMembers`, `tenantInvites` and the `tenants` row (plus
+wallets when configured). **It does not touch any other collection with a `tenant`
+field** — that is each handler's own to remove or keep.
+
+### Deleting somebody who owns a tenant
+
+Deleting the owner of a workspace deletes the workspace. That is the default
+(`USER_DELETION_OWNED_TENANTS=cascade`) and it follows the same timeline as the account:
+
+- **At the request,** every tenant they own is marked alongside their account, so
+  `withTenant` refuses it **for every member**. Nobody can switch into it; it is useless
+  to them from that moment. Nothing is removed yet, and the members keep their
+  memberships.
+- **If the account deletion is cancelled,** those tenants are handed back intact, members
+  and all. Only the tenants this deletion closed come back — one the owner had already
+  scheduled on its own keeps its own marker.
+- **At the purge,** each owned tenant's data goes: thunder-core's (memberships, invites,
+  the tenant row) **and every tenant handler's `purge` and `after`**, or an app's data for
+  that workspace would be orphaned. They get no grace period of their own, because the
+  owner's has already elapsed.
+
+A member being deleted is the other case, and is much smaller: only their own access
+goes. Their memberships are removed (along with the people **they** invited into each
+tenant — see [Who can see and remove whom](#who-can-see-and-remove-whom)), and the tenants
+themselves are untouched.
+
+The two alternatives:
+
+| | |
+| --- | --- |
+| `refuse` | The deletion is rejected with "Transfer or delete your N workspace(s) first", so the person has to deal with them. |
+| `keep` | **A trap, and only there because somebody will ask for it.** The account goes and the tenant stays — but `withTenant` resolves a tenant's owner on every request, so with the owner's row gone *nobody* can use it ("Tenant owner not found!"). It leaves a dead workspace behind. |
+
+### Extension points — `registerDeletionHandler`
+
+Call it once at start-up; it is global to the process, like `Tenant.beforeCreate`.
+Registering the same `name` twice replaces the first, so a doubly-imported module cannot
+register itself twice.
+
+```typescript
+import { registerDeletionHandler } from "@/plugins/Huruf-Tech/thunder-core/lib/deletion.ts";
+
+registerDeletionHandler("user", { // or "tenant"
+  name: "my-app",
+  order: 0, // lower runs first; equal orders keep registration order
+
+  // 1. Before anything changes, outside the transaction. Read-only.
+  //    Refuse by throwing, or by returning a string or `false`.
+  check: async (ctx) => {
+    if (await hasOpenDisputes(ctx.target)) {
+      return "Settle your open disputes before closing your account.";
+    }
+  },
+
+  // 2. Inside thunder-core's step-1 transaction. Make your data unreachable;
+  //    do NOT remove it yet. A throw rolls back everything, ours included.
+  apply: async (ctx) => {
+    await myModel.updateMany({ user: ctx.target }, { $set: { frozen: true } }, {
+      session: ctx.session,
+    });
+  },
+
+  // Cancelled during the grace period: undo `apply`. In a transaction with ours.
+  restore: async (ctx) => {
+    await myModel.updateMany({ user: ctx.target }, { $unset: { frozen: "" } }, {
+      session: ctx.session,
+    });
+  },
+
+  // 3. Retention is over: remove the rows. Outside a transaction, so batch it
+  //    and make it resumable.
+  purge: async (ctx) => {
+    await myModel.deleteMany({ user: ctx.target });
+  },
+
+  // 4. What a transaction cannot undo: files, third-party APIs, a final email.
+  //    Retried until it succeeds, so make it idempotent.
+  after: async (ctx) => {
+    await storage.deleteFolder(`users/${ctx.target}`);
+  },
+});
+```
+
+The rules, because they are the whole contract:
+
+- **Order:** every `check`, then one transaction holding thunder-core's step 1 and every
+  `apply`, then at the end of retention every `purge`, then every `after`. A refusal or a
+  throw in `check` or `apply` leaves **nothing** changed — there are tests for exactly
+  that.
+- **One transaction** for step 1. It is handed to you as `ctx.session`; pass it to every
+  write you make there and never open one of your own.
+- **`purge` and `after` are not rolled back,** because the data is already gone. They are
+  **retried**: each handler's state (`pending`/`done`/`failed`, attempts, last error) is
+  recorded on the record, visible to admins, and a step that succeeded is never repeated.
+  A stage stops at the first failed handler, so a handler that depends on an earlier one
+  is never run out of order. Removal happens here rather than in the transaction because
+  MongoDB transactions have time and size limits a large account will exceed.
+- **Records the law requires** — invoices, payments, tax records — may outlive the
+  deletion by years. Keep them in your own `purge`, with the personal details stripped
+  where you can. thunder-core never removes another handler's data.
+- **`ctx`** carries `kind`, `target`, `email` (as it was), `actor`, `actorType`, `reason`,
+  `request` (the record's id), `session` (step 1 only) and `req` when it came from one.
+- thunder-core's own work is recorded as the step named `thunder-core`, and it runs
+  **first** in the purge: a handler may depend on the memberships and wallets being gone,
+  never the other way round.
+
+### Events — `lib/events.ts`
+
+For code that only needs to know, not to take part:
+
+```typescript
+import { Events } from "@/plugins/Huruf-Tech/thunder-core/lib/events.ts";
+
+Events.on("user.deletion.completed", async ({ target, request }) => { … });
+```
+
+`user.deletion.requested|restored|completed|failed` and the `tenant.*` equivalents, plus
+`user.email.changed`. A listener that throws is **logged and ignored** — nothing is rolled
+back or retried, so anything that has to succeed belongs in a deletion handler instead.
+Listeners are awaited in registration order, so keep them quick.
+
+### Running the timeline
+
+Nothing happens on its own. Run the sweeper on a schedule:
+
+```bash
+ENV_TYPE=production deno task deletions:process   # or POST /deletionRequests/api/process
+```
+
+Hourly is plenty: the periods are in days, so how often it runs decides only how *late* a
+deletion runs, never whether it runs. It is idempotent and resumable; two overlapping runs
+cannot purge one record twice (each record is claimed for 15 minutes, and a claim is
+released as soon as an attempt ends). With grace **and** retention both `0`, a request is
+carried through to removal before it returns, so "no grace, no retention" needs no
+scheduler at all.
+
+### Export — `exportUser`
+
+```typescript
+const dump = await exportUser({ user }); // a user document or an ObjectId
+```
+
+Returns `profile`, `signInMethods`, `sessions`, `memberships` (with tenant names),
+`apiKeys`, `oauthClients`, `consents` and `wallets`, as plain JSON — plus whatever
+handlers add:
+
+```typescript
+registerExportHandler("orders", async ({ user }) =>
+  await orderModel.find({ user: user._id }).toArray()
+);
+```
+
+Also `GET /me/api/export` (self-service) and `GET /users/api/:id/export` (admin).
+
+**Secrets are left out, not hashed:** an API key's secret, a password hash, passkey key
+material and an OAuth client secret are not the person's data to receive, and shipping
+them in a file that travels by email is its own breach. A handler name that collides with
+a built-in section throws at registration. A handler that throws fails the whole export
+deliberately — a silently partial export is worse than an error, because nothing tells the
+reader a section is missing.
+
+> **Not implemented:** running an export as a background job with the result fetched
+> later. There is no job runner in the framework to build it on, and inventing one here
+> would be the wrong place for it. `exportUser` is a plain function, so call it from your
+> own worker and store the result where you want it.
+
+### Correcting an email address
+
+- **Self-service:** `PATCH /me/api/email` with `{ newEmail, callbackURL? }`. better-auth's
+  change-email flow sends the verification link to the **new** address and only switches
+  it once the link is clicked; thunder-core emails the **old** address as well, so losing
+  an address can never be silent. `user.changeEmail.enabled` is set in `lib/auth.ts` for
+  this.
+- **Admin:** `PATCH /users/api/:id/email` with `{ email }`. Sets it directly, refuses an
+  address already in use, and sets `emailVerified` back to `false` — somebody else chose
+  it, so the holder has not proved anything yet.
+- Both emit `user.email.changed` (with `actorType` `self` or `admin`), so an app can
+  update its own copies.
+
+### Tenant deletion
+
+The same flow with its own `TENANT_DELETION_*` settings. Differences worth knowing:
+
+- Only the **owner** may delete through the route (it is scoped by `createdBy`, as
+  `Tenant.del` was); admins and scripts go through `deleteTenant`. A handler's `check` can
+  refuse.
+- **Signing in never restores a tenant** — an owner may well use the same account for
+  other tenants — so a tenant is restored on purpose, by its owner or an admin.
+- Step 1 deletes the tenant's **pending invites** (an invite into a tenant being deleted
+  is a dead link, and restoring one would be worse than losing it) and marks the tenant.
+  `withTenant` then refuses it for everybody, owner included, so the memberships can stay
+  until the purge — which is what lets cancelling give the tenant back with its people.
+- `withTenant` returns **silently** (as "no tenant") in silent mode for a tenant being
+  deleted, rather than throwing like the ban and expiry checks do. Otherwise a stale
+  `X-TENANT-ID` header would 403 the very routes that cancel the deletion.
+- **Backwards compatibility:** `DELETE /tenants/api/:id` still answers 200, now with
+  `{ _id, graceEndsAt, purgeAt }`. It no longer removes anything on the spot.
+  `Tenant.del` is still the immediate, unhooked delete, and is what the purge uses.
+
 ## Multi-Tenancy
 
 A tenant is an isolated workspace; membership links users to tenants with a role. Requests
@@ -404,6 +758,12 @@ enforces them if you bypass them:
 | `Tenant.update({ tenant, input, createdBy?, databaseSession? })` | Updates a tenant's own fields and stamps `updatedAt`. Returns the Mongo result. |
 | `Tenant.del({ tenant, createdBy?, databaseSession? })` | Deletes the tenant and every membership pointing at it, in one transaction. Returns `{ tenants, members }`. |
 | `Tenant.removeInvitees({ tenant, user, databaseSession? })` | Removes everybody below a member — their invitees, and those invitees' invitees, down the tree. Returns the count. See [Removal cascades](#removal-cascades). |
+
+> **`Tenant.del` is no longer how a tenant is deleted on request.** It is the immediate,
+> unhooked delete — no gate, no grace period, no handlers — and exists for the purge
+> itself and for administrative cleanup. Use `deleteTenant` (`lib/deletion.ts`) anywhere a
+> person or an app asks for a tenant to go; see
+> [Tenant deletion](#tenant-deletion).
 
 `createdBy` scopes a write to the tenant's creator — the HTTP routes always pass it, so
 one user cannot rename or delete another's tenant. Omit it for an administrative
@@ -635,12 +995,17 @@ missing permission plus the resolved role and subRoles, e.g.
 `missing permission tenants.create for role user and subRoles member`. **Every route is
 permission-gated by default** based on the seeded policies.
 
+It has one other job. For a path at or under a resource registered with
+`OAuth2.addProtectedResource` it answers `401` with an RFC 9728 `WWW-Authenticate` header
+instead, and refuses a token whose audience is some other resource — see "The 401 that
+starts the flow". Paths outside a registered resource are untouched.
+
 Default seeded roles and policies are defined in `scripts/syncAccessControl.ts` — read it
 for the current, authoritative list. At the time of writing:
 
 | Policy      | Permissions |
 | ----------- | ----------- |
-| `public`    | `index`, `home`, `wellKnown`, `auth`, `oauth`, `me.get`, `walletTopups.webhook` |
+| `public`    | `index`, `home`, `wellKnown`, `auth`, `oauth`, `me.get`, `walletTopups.webhook` (plus the self-service deletion routes) |
 | `developer` | `oauthClients`, `apiKeys` |
 | `iam`       | `tenants`, `tenantMembers`, `tenantInvites`, `tenantMemberships.get`, `accessControlPolicies.myPolicies`, `accessControlPolicies.get` |
 | `media`     | `imageKit.auth` |
@@ -747,13 +1112,15 @@ Concepts not obvious from method names:
 
 Routes (read for exact request/response shapes):
 - `routes/.well-known.ts` — OAuth2 / OpenID discovery metadata, served at both
-  `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server`.
-- `routes/oauth.ts` — authorize, consent, token, revoke, userinfo and JWKS endpoints.
-  Its router prefix is `/`, so these sit at `/oauth/token`, `/oauth/userinfo` and so on —
-  which is what discovery advertises.
+  `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server`, plus
+  protected resource metadata at `/.well-known/oauth-protected-resource{/path}`.
+- `routes/oauth.ts` — authorize, consent, token, revoke, userinfo and JWKS endpoints,
+  plus `register`, `client` and `consents`. Its router prefix is `/`, so these sit at
+  `/oauth/token`, `/oauth/userinfo` and so on — which is what discovery advertises.
 - `routes/oauthClients.ts` — CRUD over registered OAuth clients (the `secret` is hidden in
   responses; confidential clients authenticate via HTTP Basic at the token/revoke
-  endpoints). See `schemas/oauthClient.ts` and `schemas/oauthConsent.ts`.
+  endpoints). See `schemas/oauthClient.ts` and `schemas/oauthConsent.ts`. Deleting a
+  client deletes its consents, so its tokens stop working.
 
 #### Confidential client authentication
 
@@ -862,6 +1229,258 @@ with a compliant challenge, not just userinfo.
   request parameter can force re-authentication.
 - **An ID token is not revoked by a rotation**, the same as an access token; it simply
   expires after an hour.
+
+## OAuth for MCP clients
+
+An MCP client — a claude.ai connector, ChatGPT, Cursor, Claude Code — has never seen your
+app, has no `client_id`, and will not be configured by hand. The pieces below let one
+sign in to anything thunder-core protects. Nothing here is MCP-specific: the app says
+what it protects and which scopes it offers, and the same machinery works for any
+audience-bound API.
+
+The chain, end to end:
+
+1. The client calls your endpoint (`POST /mcp`) with no token and gets `401` with
+   `WWW-Authenticate: Bearer resource_metadata="…"`.
+2. It reads that metadata document, which names thunder-core as the authorization server.
+3. It reads `/.well-known/oauth-authorization-server`, finds `registration_endpoint`, and
+   **registers itself**, getting a `client_id`.
+4. It runs Authorization Code + PKCE with `resource=<your endpoint>`, and the person sees
+   the consent screen.
+5. It calls your endpoint with `Authorization: Bearer <token>`, whose `aud` is your
+   endpoint.
+
+### Telling thunder-core what you protect
+
+```typescript
+import { OAuth2 } from "@/plugins/Huruf-Tech/thunder-core/lib/oauth2.ts";
+
+OAuth2.addProtectedResource({
+  path: "/mcp",
+  name: "Huruf Deploy",
+  scopes: ["mcp.read", "mcp.operate", "mcp.manage"],
+});
+```
+
+Call it **once at startup**, and register as many resources as you serve. This is code
+rather than configuration so it lives next to the thing it describes. Registering the same
+path again replaces it; `OAuth2.clearProtectedResources()` forgets them all.
+
+> This is an in-memory registry, so the duplicate-module trap under "Static hooks and
+> duplicate module instances" applies to it. Reach it through `@/`, never a relative
+> path.
+
+One registration turns on four things at once:
+
+- `GET /.well-known/oauth-protected-resource/mcp` serves the RFC 9728 document. The bare
+  `/.well-known/oauth-protected-resource` answers with the **first** resource registered,
+  because clients try the suffixed path first and fall back. An unknown suffix is `404`.
+- `resource=https://<base>/mcp` becomes a legal value on `/oauth/authorize` and
+  `/oauth/token`.
+- The guard hook answers `401` with the metadata URL for any path **at or under** `/mcp`,
+  instead of the usual `403`.
+- Tokens minted for `/mcp` are accepted there and nowhere else.
+
+The scopes you list only populate `scopes_supported` (plus `offline_access`); they grant
+nothing. The policies behind those names are yours to create — see "RBAC / Access
+Control", and remember an OAuth scope is matched against a **policy name**.
+
+### Self-registration — `POST /oauth/register`
+
+RFC 7591, public and unauthenticated, and **off unless `OAUTH_DCR_ENABLED=true`**. It is
+only advertised as `registration_endpoint` when it is on, so a client never registers
+against an endpoint that will not answer. When off it is `404`.
+
+```jsonc
+// request
+{ "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"], "client_name": "Claude" }
+
+// 201
+{
+  "client_id": "…",
+  "client_id_issued_at": 1764950400,
+  "client_name": "Claude",
+  "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none",
+  "scope": "openid offline_access mcp.read mcp.operate mcp.manage"
+}
+```
+
+No `client_secret` is ever issued: these are public clients and PKCE is what protects
+them.
+
+What it will and will not accept:
+
+- **Unknown fields are ignored.** Clients send `software_id`, `software_version`,
+  `contacts` and more; refusing a registration over a field we do not read would lock out
+  every one of them.
+- **Redirect URIs:** `https://` anywhere, or `http://` on `localhost`, `127.0.0.1` or
+  `[::1]`. No fragment, no `*`, no custom scheme. A redirect we cannot reason about is a
+  redirect we can be made to leak a code through. Anything else is
+  `400 invalid_redirect_uri`.
+- **Anything we cannot honour is refused, not downgraded**: a `grant_types`,
+  `response_types` or `token_endpoint_auth_method` we do not support is
+  `400 invalid_client_metadata`, so a client never believes it registered for a flow it
+  cannot run.
+- **Scopes** must come from `OAUTH_DCR_SCOPES`; `openid` and `offline_access` are always
+  allowed. Asking for none means the whole list, which is what a client that has not read
+  the metadata yet will do.
+- **Rate limited per IP** (`OAUTH_DCR_PER_IP_PER_HOUR`, default 10) and **capped in
+  total** (`OAUTH_DCR_MAX_CLIENTS`, default 10,000). Past the cap the answer is `429
+  temporarily_unavailable` — registration is what breaks, not the database.
+
+#### Cleanup without a cron
+
+A self-registered client carries `registeredBy: "dynamic"` and an `expiresAt` that a TTL
+index sweeps:
+
+- 7 days at registration, so one that registers and never connects disappears in a week;
+- pushed to 30 days past every token exchange, so an abandoned one goes a month after it
+  stopped being used.
+
+The 30 days is deliberately the refresh token's own lifetime: a client still refreshing
+keeps itself alive, and one that stops loses its row at about the moment its last refresh
+token would have expired anyway. A client a **person** created never picks up an
+`expiresAt`, or it would quietly delete their work.
+
+> Run `deno task sync:index:*` before relying on this. Without the `dynamicClientTtl`
+> index nothing expires and the collection grows for as long as the endpoint is open.
+
+Self-registered clients have **no `createdBy`**, which is also what keeps them out of the
+`oauthClients` CRUD list — that is isolated by owner, so they cannot swamp it.
+
+### Resource indicators (RFC 8707)
+
+`resource` is accepted on `GET /oauth/authorize`, and on `POST /oauth/token` for both
+`authorization_code` and `refresh_token`. It must be an absolute URI without a fragment
+and must name a registered protected resource; anything else is
+`400 {"error": "invalid_target"}`.
+
+- The authorization code carries it, and so does every refresh token minted from it.
+- The exchange may **repeat** it or say nothing, but never swap it for another — that
+  would turn a token the user approved for one audience into a token for a different one.
+- The access token's `aud` becomes that resource.
+- **Without `resource` nothing changes**: `aud` stays `BASE_URL`, so existing clients are
+  unaffected.
+
+`verifyAccessToken` accepts `BASE_URL` *and* every registered resource as an audience, and
+returns which one the token names. `withAuthSession` passes that through as `audience`.
+
+> **A token whose `aud` is `BASE_URL` is refused at a protected resource.** Audience
+> binding is the entire point of asking for `resource`, so a token that names nothing
+> cannot stand in for one that names your endpoint. This only affects paths you have
+> registered; everything else behaves as it always did.
+
+### The 401 that starts the flow
+
+For a path at or under a registered resource, `hooks/guard.ts` answers:
+
+| Situation | Answer |
+|---|---|
+| No credentials | `401`, `WWW-Authenticate: Bearer resource_metadata="…"` |
+| A bearer token that will not verify | the same, plus `error="invalid_token"` |
+| A valid token for another resource | the same, plus `error="invalid_token"` |
+| A cookie session or an API key | allowed through — neither is audience-bound |
+
+The `error=` distinction matters to clients: one means "refresh, or sign in again", the
+other "start the flow from the beginning".
+
+**Insufficient scope is yours to decide.** thunder-core's own `403` still fires if the
+token's scopes match no policy for the route. For your own checks there is a helper:
+
+```typescript
+if (!session.scopes?.includes("mcp.operate")) {
+  return OAuth2.insufficientScope(["mcp.operate"]);
+}
+```
+
+### Which credential made the request
+
+`withAuthSession` now says what the request was signed in with, so an audit log can show
+"via API key ci-deploy" or "via Claude (OAuth)":
+
+```typescript
+const { apiKey, oauthClient, audience } = await withAuthSession(req);
+
+apiKey      // { _id, name }                      — an X-API-KEY request
+oauthClient // { _id, name, dynamic }             — an OAuth bearer request
+audience    // the resource the token names, or BASE_URL
+```
+
+Exactly one of `apiKey`/`oauthClient` is set for a key or a token; a cookie session sets
+neither. `dynamic` is true for a self-registered client, which is how you label it
+"unverified" in your own UI. Reading `oauthClient` costs one extra projected query per
+bearer request.
+
+### Connected apps
+
+For an "AI access" settings page, both scoped to the caller and open to any signed-in
+user:
+
+- `GET /oauth/consents` — the caller's own consents: `_id`, the client's `_id`, `name` and
+  `dynamic`, the granted `scopes`, `createdAt`, and `lastUsedAt` (the latest rotation
+  across that person's sessions on that client — the client's own `lastUsedAt` is shared
+  by every user).
+- `DELETE /oauth/consents/:id` — disconnects one, everywhere at once. Deleting the consent
+  **is** "everywhere": every access and refresh token the app holds resolves through it,
+  so they all stop immediately and the app has to ask for consent again. An id that is not
+  the caller's is `404`.
+
+The `public` policy grants the whole `oauth` scope, so no new permission was needed — and
+these two are safe under it because each handler calls non-silent `withAuthSession` itself
+(`401` without a session) and scopes every query to `createdBy: user._id`. The policy
+opens the route; the handler is what requires the user.
+
+### The consent screen
+
+`GET /oauth/client?client_id=…&scope=…&redirect_uri=…` is public and gives the screen what
+it needs for a client nobody signing in owns: `name`, `description`, `logo`, `dynamic`,
+`redirectAllowed`, and the requested `scopes` **described in words**. The `oauthClients`
+CRUD could not answer this — it is isolated by owner, and a self-registered client has no
+owner.
+
+- A scope's description comes from the `description` field on the **policy of the same
+  name** (`schemas/accessControlPolicy.ts`), because a scope name *is* a policy name here.
+  A scope the app has not described comes back bare and the screen shows its name.
+- `redirectAllowed` is answered by the server rather than by handing the browser a list of
+  URIs to compare, because a loopback redirect matches on any port and a string compare
+  would get it wrong.
+
+The shipped screen (`public/auth/src/pages/Login/Consent.tsx`) uses this to show an
+**"Unverified app"** warning with the redirect host for a dynamic client, and to let the
+person **untick** individual scopes. `openid` and `offline_access` cannot be unticked.
+
+`POST /oauth/consent` stores exactly the scopes in its `scope` parameter, and now
+validates them with `validateOAuthParams` — they have to be within the client's
+`allowedScopes`. Nothing else validated what came back from the browser.
+
+### Loopback redirect URIs match on any port
+
+RFC 8252 §7.3. Claude Code and Cursor pick a free port each run, so the port cannot be
+part of what they registered. `OAuth2.redirectUriMatches` compares scheme, host and path
+and ignores the port **for loopback only**; everything else is still an exact string
+compare. `localhost` and `127.0.0.1` stay distinct hosts — they are separate
+registrations.
+
+### CORS
+
+Already handled: `hooks/essentials.ts` echoes the request `Origin` (falling back to `*`)
+on every route, so browser-based clients such as the MCP Inspector can call
+`/.well-known/*`, `/oauth/register`, `/oauth/token` and `/oauth/revoke` directly. There is
+no per-route CORS configuration and none is needed.
+
+> It also sends `Access-Control-Allow-Credentials: true` globally. None of these endpoints
+> reads a cookie, so it changes nothing for them, but narrowing it per route would mean
+> unpicking a hook that every route depends on.
+
+### Not implemented
+
+- **No client read/update/delete endpoints** (RFC 7592). A dynamic client cannot amend its
+  own registration; it registers again, and the TTL clears the stale row.
+- **No `client_secret`** for dynamic clients, so no secret rotation.
+- **Who may delete a tenant is still not configurable** — see the deletion section.
 
 ## API Keys
 
@@ -1540,6 +2159,30 @@ path whose case matches. The real fix belongs in core's loader (normalising the 
 builds module URLs from), which `deno task update:core` would overwrite, so it has to go
 upstream.
 
+### Mapped imports are immune; relative ones are not
+
+There is one mitigation you get for free, and every route file in this plugin now uses
+it. **A route file must import plugin modules with the mapped specifier, never a relative
+path:**
+
+```typescript
+import { OAuth2 } from "@/lib/oauth2.ts";   // one copy, always
+import { OAuth2 } from "../lib/oauth2.ts";  // a second copy, on Windows
+```
+
+A relative specifier resolves against the **importing file's own URL**, which for a route
+module is the cwd-derived one — so everything it pulls in lands in the duplicate graph.
+`@/` resolves through the import map, whose base is fixed, so it names the same module
+whoever asks.
+
+This was not theoretical. `routes/.well-known.ts` imported `../lib/oauth2.ts`, and
+`OAuth2.addProtectedResource` — an in-memory registry exactly like the hooks above —
+wrote to one copy while the handler read an empty one, so the metadata document answered
+`404` for a resource that was registered. Switching the import fixed it.
+
+So: in-memory extension points are safe from a route that reaches them through `@/`, and
+unsafe otherwise. Collection handles still do not care, for the reason below.
+
 Note that *collection handles* are not affected the same way: two copies of
 `schemas/*.ts` produce two handles onto the same database, so queries behave identically.
 Only in-memory state — exactly these hooks — diverges.
@@ -1615,7 +2258,7 @@ for the exact fields, defaults, and unique indexes (`scripts/syncDBIndexes.ts`):
 `schemas/tenantInvite.ts`, `schemas/accessControl.ts`, `schemas/accessControlPolicy.ts`,
 `schemas/apiKey.ts`, `schemas/oauthClient.ts`, `schemas/oauthConsent.ts`, `schemas/jwk.ts`,
 `schemas/env.ts`, `schemas/references.ts`, `schemas/wallet.ts`, `schemas/walletLedger.ts`,
-`schemas/walletTopup.ts`.
+`schemas/walletTopup.ts`, `schemas/deletionRequest.ts`, `schemas/requestLimit.ts`.
 
 `resourceGrantSchema` (exported from `schemas/oauthConsent.ts`) maps a tenant id → granted
 scopes, and is reused by both OAuth consents and API keys to scope access per tenant.
@@ -1632,6 +2275,17 @@ Thunder UI to offer filters on a collection, not by the API itself. Currently ap
 `schemas/user.ts` also holds the non-better-auth extras: `fcmTokens` (push tokens),
 `phoneNumber` (E.164), `phoneNumberVerified`, `phoneNumberVerificationCode` and
 `phoneNumberVerificationRequestAt`.
+
+`schemas/oauthClient.ts` has an **optional** `createdBy` — a self-registered client has no
+person behind it — plus `registeredBy: "dynamic"`, `lastUsedAt` and the TTL `expiresAt`.
+`schemas/accessControlPolicy.ts` carries an optional `description`, which is where a
+scope's human wording for the consent screen lives. See
+[OAuth for MCP clients](#oauth-for-mcp-clients).
+
+`schemas/user.ts` and `schemas/tenant.ts` both carry the deletion markers
+(`deletionRequestedAt`, `deletionScheduledAt`, `deletionRequest`) and
+`schemas/deletionRequest.ts` exports the `isDeletionPending` predicate the gates use. See
+[Deleting, exporting and correcting data](#deleting-exporting-and-correcting-data).
 
 ## Common Consumer Patterns
 

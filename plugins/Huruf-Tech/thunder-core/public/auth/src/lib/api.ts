@@ -46,6 +46,40 @@ async function getJSON<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/**
+ * What the consent screen needs about the app asking for access.
+ *
+ * Read from `/oauth/client` rather than the clients CRUD: that one is scoped
+ * to whoever owns the client, and a client that registered itself has no
+ * owner at all — so the screen could otherwise only show a redirect host.
+ */
+export type TOAuthClientInfo = {
+  _id: string;
+  name: string;
+  description?: string;
+  logo?: string;
+  /** Registered itself, so nobody has vouched for it. */
+  dynamic: boolean;
+  /** Whether the request's `redirect_uri` is one the client registered. */
+  redirectAllowed: boolean;
+  /** The requested scopes, described in words where the app has described them. */
+  scopes: { name: string; description?: string }[];
+};
+
+export const getOAuthClient = (query: {
+  client_id: string;
+  scope?: string;
+  redirect_uri?: string;
+}) => {
+  const search = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(query)) {
+    if (value) search.set(key, value);
+  }
+
+  return getJSON<TOAuthClientInfo>(`/oauth/client?${search}`);
+};
+
 export const getAppBranding = () => getJSON<TAppBranding>("/auth/branding/");
 
 export const getAuthCapabilities = async () =>
