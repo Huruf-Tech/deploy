@@ -38,6 +38,8 @@ import { streamsModule } from "./modules/streams.js";
 import { ingressModule } from "./modules/ingress.js";
 import { alertEventsModule } from "./modules/alertEvents.js";
 import { alertRulesModule } from "./modules/alertRules.js";
+import { auditAdminModule } from "./modules/auditAdmin.js";
+import { auditEventsModule } from "./modules/auditEvents.js";
 import { controlPlaneModule } from "./modules/controlPlane.js";
 import { accessModule } from "./modules/access.js";
 import { securityModule } from "./modules/security.js";
@@ -167,6 +169,8 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "ingress",
         "alertEvents",
         "alertRules",
+        "auditAdmin",
+        "auditEvents",
         "controlPlane",
         "access",
         "security",
@@ -381,6 +385,18 @@ Object.defineProperty(ThunderSDK, "alertRules", {
     configurable: true,
     writable: true,
     value: alertRulesModule(_a)
+});
+Object.defineProperty(ThunderSDK, "auditAdmin", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: auditAdminModule(_a)
+});
+Object.defineProperty(ThunderSDK, "auditEvents", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: auditEventsModule(_a)
 });
 Object.defineProperty(ThunderSDK, "controlPlane", {
     enumerable: true,

@@ -41,6 +41,8 @@ const streams_js_1 = require("./modules/streams.js");
 const ingress_js_1 = require("./modules/ingress.js");
 const alertEvents_js_1 = require("./modules/alertEvents.js");
 const alertRules_js_1 = require("./modules/alertRules.js");
+const auditAdmin_js_1 = require("./modules/auditAdmin.js");
+const auditEvents_js_1 = require("./modules/auditEvents.js");
 const controlPlane_js_1 = require("./modules/controlPlane.js");
 const access_js_1 = require("./modules/access.js");
 const security_js_1 = require("./modules/security.js");
@@ -171,6 +173,8 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "ingress",
         "alertEvents",
         "alertRules",
+        "auditAdmin",
+        "auditEvents",
         "controlPlane",
         "access",
         "security",
@@ -385,6 +389,18 @@ Object.defineProperty(ThunderSDK, "alertRules", {
     configurable: true,
     writable: true,
     value: (0, alertRules_js_1.alertRulesModule)(_a)
+});
+Object.defineProperty(ThunderSDK, "auditAdmin", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: (0, auditAdmin_js_1.auditAdminModule)(_a)
+});
+Object.defineProperty(ThunderSDK, "auditEvents", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: (0, auditEvents_js_1.auditEventsModule)(_a)
 });
 Object.defineProperty(ThunderSDK, "controlPlane", {
     enumerable: true,

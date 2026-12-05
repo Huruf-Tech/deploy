@@ -29,6 +29,7 @@ export type get$return = {
         aiRequestsPerMonth: number;
         cloudConnections: number;
         cloudMachines: number;
+        auditLogDays: number;
     };
     features: {
         blueGreen: boolean;
@@ -100,6 +101,7 @@ export type plans$return = {
         aiRequestsPerMonth: number;
         cloudConnections: number;
         cloudMachines: number;
+        auditLogDays: number;
     };
     features: {
         blueGreen: boolean;

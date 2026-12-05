@@ -1,0 +1,51 @@
+import { compile } from "path-to-regexp";
+export const auditAdminModule = (sdk) => {
+    const type = {};
+    const methods = {
+        type,
+        list(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("auditAdmin", "list");
+                const method = "get";
+                const toPath = compile("auditAdmin/api/");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
+        exportCsv(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("auditAdmin", "exportCsv");
+                const method = "get";
+                const toPath = compile("auditAdmin/api/export");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
+    };
+    methods.list.__scope = "auditAdmin";
+    methods.exportCsv.__scope = "auditAdmin";
+    sdk["_moduleGroup"].set(methods, "Admin");
+    return methods;
+};

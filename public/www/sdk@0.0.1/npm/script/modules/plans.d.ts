@@ -37,6 +37,7 @@ export type create$body = {
         aiRequestsPerMonth?: number;
         cloudConnections?: number;
         cloudMachines?: number;
+        auditLogDays?: number;
     };
     features?: {
         blueGreen?: boolean;
@@ -105,6 +106,7 @@ export type get$return = {
             aiRequestsPerMonth: number;
             cloudConnections: number;
             cloudMachines: number;
+            auditLogDays: number;
         };
         features: {
             blueGreen: boolean;
@@ -163,6 +165,7 @@ export type update$body = {
         aiRequestsPerMonth?: number;
         cloudConnections?: number;
         cloudMachines?: number;
+        auditLogDays?: number;
     } | undefined) | undefined;
     features?: ({
         blueGreen?: boolean;

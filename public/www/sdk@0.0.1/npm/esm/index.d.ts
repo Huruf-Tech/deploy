@@ -37,6 +37,8 @@ import { streamsModule } from "./modules/streams.js";
 import { ingressModule } from "./modules/ingress.js";
 import { alertEventsModule } from "./modules/alertEvents.js";
 import { alertRulesModule } from "./modules/alertRules.js";
+import { auditAdminModule } from "./modules/auditAdmin.js";
+import { auditEventsModule } from "./modules/auditEvents.js";
 import { controlPlaneModule } from "./modules/controlPlane.js";
 import { accessModule } from "./modules/access.js";
 import { securityModule } from "./modules/security.js";
@@ -94,6 +96,8 @@ export declare class ThunderSDK extends BaseSDK {
     static ingress: ReturnType<typeof ingressModule>;
     static alertEvents: ReturnType<typeof alertEventsModule>;
     static alertRules: ReturnType<typeof alertRulesModule>;
+    static auditAdmin: ReturnType<typeof auditAdminModule>;
+    static auditEvents: ReturnType<typeof auditEventsModule>;
     static controlPlane: ReturnType<typeof controlPlaneModule>;
     static access: ReturnType<typeof accessModule>;
     static security: ReturnType<typeof securityModule>;

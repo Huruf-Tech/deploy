@@ -38,6 +38,8 @@ import { streamsModule } from "./modules/streams.ts";
 import { ingressModule } from "./modules/ingress.ts";
 import { alertEventsModule } from "./modules/alertEvents.ts";
 import { alertRulesModule } from "./modules/alertRules.ts";
+import { auditAdminModule } from "./modules/auditAdmin.ts";
+import { auditEventsModule } from "./modules/auditEvents.ts";
 import { controlPlaneModule } from "./modules/controlPlane.ts";
 import { accessModule } from "./modules/access.ts";
 import { securityModule } from "./modules/security.ts";
@@ -97,6 +99,8 @@ export class ThunderSDK extends BaseSDK {
         "ingress",
         "alertEvents",
         "alertRules",
+        "auditAdmin",
+        "auditEvents",
         "controlPlane",
         "access",
         "security",
@@ -152,6 +156,8 @@ export class ThunderSDK extends BaseSDK {
     static ingress: ReturnType<typeof ingressModule> = ingressModule(this);
     static alertEvents: ReturnType<typeof alertEventsModule> = alertEventsModule(this);
     static alertRules: ReturnType<typeof alertRulesModule> = alertRulesModule(this);
+    static auditAdmin: ReturnType<typeof auditAdminModule> = auditAdminModule(this);
+    static auditEvents: ReturnType<typeof auditEventsModule> = auditEventsModule(this);
     static controlPlane: ReturnType<typeof controlPlaneModule> = controlPlaneModule(this);
     static access: ReturnType<typeof accessModule> = accessModule(this);
     static security: ReturnType<typeof securityModule> = securityModule(this);
