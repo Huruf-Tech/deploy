@@ -8,6 +8,9 @@ import { compile } from "path-to-regexp";
 export type oauthServerMeta$params = {
     endpoint?: string[] | undefined;
 };
+export type protectedResource$params = {
+    endpoint?: string[] | undefined;
+};
 export type openidConfig$params = {
     endpoint?: string[] | undefined;
 };
@@ -15,6 +18,7 @@ export type openidConfig$params = {
 export const wellKnownModule = (sdk: typeof BaseSDK) => {
     const type = {} as unknown as {
         oauthServerMeta$params: oauthServerMeta$params,
+        protectedResource$params: protectedResource$params,
         openidConfig$params: openidConfig$params,
     };
 
@@ -30,6 +34,34 @@ export const wellKnownModule = (sdk: typeof BaseSDK) => {
 
             const method = "get";
             const toPath = compile(".well-known/oauth-authorization-server{/*endpoint}");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        protectedResource(data: {
+        params: protectedResource$params,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<unknown>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("wellKnown", "protectedResource");
+
+            const method = "get";
+            const toPath = compile(".well-known/oauth-protected-resource{/*endpoint}");
             const requestPayload = {
                 method,
                 url: toPath(sdk.resolvePathParams(data?.params)),
@@ -79,6 +111,7 @@ export const wellKnownModule = (sdk: typeof BaseSDK) => {
     } as const;
 
     (methods.oauthServerMeta as any).__scope = "wellKnown";
+    (methods.protectedResource as any).__scope = "wellKnown";
     (methods.openidConfig as any).__scope = "wellKnown";
 
     sdk["_moduleGroup"].set(methods, "Default");

@@ -17,6 +17,9 @@ export type get$return = {
     results: {
         name: string;
         logo?: string | undefined;
+        deletionRequestedAt?: (Date | null) | undefined;
+        deletionScheduledAt?: (Date | null) | undefined;
+        deletionRequest?: (string | null) | undefined;
         createdBy: string;
         createdAt: Date | undefined;
         _id: string;
@@ -40,6 +43,14 @@ export type update$body = {
 export type del$params = {
     id: string;
 };
+export type del$return = {
+    _id: unknown;
+    graceEndsAt: Date;
+    purgeAt: Date;
+};
+export type restore$params = {
+    id: string;
+};
 export declare const tenantsModule: (sdk: typeof BaseSDK) => {
     readonly type: {
         count$query: count$query;
@@ -52,6 +63,8 @@ export declare const tenantsModule: (sdk: typeof BaseSDK) => {
         update$params: update$params;
         update$body: update$body;
         del$params: del$params;
+        del$return: del$return;
+        restore$params: restore$params;
     };
     readonly count: (data: {
         params?: undefined;
@@ -99,6 +112,17 @@ export declare const tenantsModule: (sdk: typeof BaseSDK) => {
     };
     readonly del: (data: {
         params: del$params;
+        query?: undefined;
+        body?: undefined;
+    } & TRequestOptions<del$return>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<del$return, any, {}, any>>;
+        readonly data: Promise<del$return>;
+        then: <TResult1 = del$return, TResult2 = never>(onfulfilled?: ((value: del$return) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<del$return | TResult>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<del$return>;
+    };
+    readonly restore: (data: {
+        params: restore$params;
         query?: undefined;
         body?: undefined;
     } & TRequestOptions<unknown>) => {

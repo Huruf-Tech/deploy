@@ -36,7 +36,10 @@ export type get$return = {
         allowedScopes: string[] | undefined;
         redirectUris: string[] | undefined;
         disabled?: boolean | undefined;
-        createdBy: string;
+        createdBy?: string | undefined;
+        registeredBy?: "dynamic" | undefined;
+        lastUsedAt?: Date | undefined;
+        expiresAt?: Date | undefined;
         createdAt: Date | undefined;
         updatedAt: Date | undefined;
         _id: string;

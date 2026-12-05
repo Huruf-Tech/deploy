@@ -22,6 +22,9 @@ export type get$return = {
         tenant: {
             name: string;
             logo?: string | undefined;
+            deletionRequestedAt?: (Date | null) | undefined;
+            deletionScheduledAt?: (Date | null) | undefined;
+            deletionRequest?: (string | null) | undefined;
             createdBy: string;
             createdAt: Date | undefined;
             _id: string;

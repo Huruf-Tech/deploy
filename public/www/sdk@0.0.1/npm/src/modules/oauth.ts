@@ -13,6 +13,7 @@ export type authorize$query = {
     code_challenge: string;
     code_challenge_method: "S256";
     nonce?: string | undefined;
+    resource?: string | undefined;
     redirect_uri: string;
 };
 export type consent$query = {
@@ -23,6 +24,7 @@ export type consent$query = {
     code_challenge: string;
     code_challenge_method: "S256";
     nonce?: string | undefined;
+    resource?: string | undefined;
     redirect_uri: string;
 };
 export type consent$body = {
@@ -40,6 +42,7 @@ export type token$body = {
     code_verifier?: string | undefined;
     redirect_uri?: string | undefined;
     refresh_token?: string | undefined;
+    resource?: string | undefined;
 };
 export type token$return = {
     token_type: "Bearer";
@@ -53,6 +56,50 @@ export type revoke$body = {
     token_type_hint?: ("refresh_token" | "access_token") | undefined;
     token: string;
 };
+export type register$body = {
+    redirect_uris: string[];
+    client_name?: string | undefined;
+    client_uri?: string | undefined;
+    logo_uri?: string | undefined;
+    grant_types?: string[] | undefined;
+    response_types?: string[] | undefined;
+    token_endpoint_auth_method?: string | undefined;
+    scope?: string | undefined;
+    [x: string]: unknown;
+};
+export type clientInfo$query = {
+    client_id: string;
+    scope?: string | undefined;
+    redirect_uri?: string | undefined;
+};
+export type clientInfo$return = {
+    _id: string;
+    name: string;
+    description?: string | undefined;
+    logo?: string | undefined;
+    dynamic: boolean;
+    redirectAllowed: boolean;
+    scopes: {
+        name: string;
+        description?: string | undefined;
+    }[];
+};
+export type consents$return = {
+    results: {
+        _id: string;
+        client: {
+            _id: string;
+            name: string;
+            dynamic: boolean;
+        };
+        scopes: string[];
+        createdAt: Date;
+        lastUsedAt?: Date | undefined;
+    }[];
+};
+export type revokeConsent$params = {
+    id: string;
+};
 
 export const oauthModule = (sdk: typeof BaseSDK) => {
     const type = {} as unknown as {
@@ -63,6 +110,11 @@ export const oauthModule = (sdk: typeof BaseSDK) => {
         token$body: token$body,
         token$return: token$return,
         revoke$body: revoke$body,
+        register$body: register$body,
+        clientInfo$query: clientInfo$query,
+        clientInfo$return: clientInfo$return,
+        consents$return: consents$return,
+        revokeConsent$params: revokeConsent$params,
     };
 
     const methods = {
@@ -179,6 +231,118 @@ export const oauthModule = (sdk: typeof BaseSDK) => {
             return res;
         }, data);
     },
+        register(data: {
+        params?: undefined,
+        query?: undefined,
+        body: register$body,
+    } & TRequestOptions<unknown>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("oauth", "register");
+
+            const method = "post";
+            const toPath = compile("oauth/register");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        clientInfo(data: {
+        params?: undefined,
+        query: clientInfo$query,
+        body?: undefined,
+    } & TRequestOptions<clientInfo$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("oauth", "clientInfo");
+
+            const method = "get";
+            const toPath = compile("oauth/client");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        consents(data?: {
+        params?: undefined,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<consents$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("oauth", "consents");
+
+            const method = "get";
+            const toPath = compile("oauth/consents");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        revokeConsent(data: {
+        params: revokeConsent$params,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<unknown>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("oauth", "revokeConsent");
+
+            const method = "delete";
+            const toPath = compile("oauth/consents/:id");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
         userinfo(data?: {
         params?: undefined,
         query?: undefined,
@@ -241,6 +405,10 @@ export const oauthModule = (sdk: typeof BaseSDK) => {
     (methods.consent as any).__scope = "oauth";
     (methods.token as any).__scope = "oauth";
     (methods.revoke as any).__scope = "oauth";
+    (methods.register as any).__scope = "oauth";
+    (methods.clientInfo as any).__scope = "oauth";
+    (methods.consents as any).__scope = "oauth";
+    (methods.revokeConsent as any).__scope = "oauth";
     (methods.userinfo as any).__scope = "oauth";
     (methods.jwks as any).__scope = "oauth";
 

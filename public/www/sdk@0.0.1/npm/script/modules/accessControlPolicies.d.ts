@@ -8,6 +8,7 @@ export type myPolicies$return = {
         name: string;
         /** The permissions associated with the access control policy */
         permissions: string[];
+        description?: string | undefined;
         createdAt: Date | undefined;
         updatedAt: Date | undefined;
     }[];
@@ -17,6 +18,7 @@ export type create$body = {
     name: string;
     /** The permissions associated with the access control policy */
     permissions: string[];
+    description?: string | undefined;
 };
 export type create$return = {
     _id: string;
@@ -40,6 +42,7 @@ export type get$return = {
         name: string;
         /** The permissions associated with the access control policy */
         permissions: string[];
+        description?: string | undefined;
         createdAt: Date | undefined;
         updatedAt: Date | undefined;
         _id: string;
@@ -51,6 +54,7 @@ export type update$params = {
 export type update$body = {
     name?: string | undefined;
     permissions?: string[] | undefined;
+    description?: (string | undefined) | undefined;
 };
 export type del$params = {
     id: string;

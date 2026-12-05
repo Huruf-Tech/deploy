@@ -24,6 +24,9 @@ export type get$return = {
     results: {
         name: string;
         logo?: string | undefined;
+        deletionRequestedAt?: (Date | null) | undefined;
+        deletionScheduledAt?: (Date | null) | undefined;
+        deletionRequest?: (string | null) | undefined;
         createdBy: string;
         createdAt: Date | undefined;
         _id: string;
@@ -47,6 +50,14 @@ export type update$body = {
 export type del$params = {
     id: string;
 };
+export type del$return = {
+    _id: unknown;
+    graceEndsAt: Date;
+    purgeAt: Date;
+};
+export type restore$params = {
+    id: string;
+};
 
 export const tenantsModule = (sdk: typeof BaseSDK) => {
     const type = {} as unknown as {
@@ -60,6 +71,8 @@ export const tenantsModule = (sdk: typeof BaseSDK) => {
         update$params: update$params,
         update$body: update$body,
         del$params: del$params,
+        del$return: del$return,
+        restore$params: restore$params,
     };
 
     const methods = {
@@ -180,12 +193,40 @@ export const tenantsModule = (sdk: typeof BaseSDK) => {
         params: del$params,
         query?: undefined,
         body?: undefined,
-    } & TRequestOptions<unknown>) {
+    } & TRequestOptions<del$return>) {
         return sdk.resolveAxiosResponse(async () => {
             sdk.checkPermission("tenants", "del");
 
             const method = "delete";
             const toPath = compile("tenants/api/:id");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        restore(data: {
+        params: restore$params,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<unknown>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("tenants", "restore");
+
+            const method = "post";
+            const toPath = compile("tenants/api/:id/restore");
             const requestPayload = {
                 method,
                 url: toPath(sdk.resolvePathParams(data?.params)),
@@ -211,10 +252,11 @@ export const tenantsModule = (sdk: typeof BaseSDK) => {
     (methods.create as any).__scope = "tenants";
     (methods.update as any).__scope = "tenants";
     (methods.del as any).__scope = "tenants";
+    (methods.restore as any).__scope = "tenants";
 
     sdk["_moduleGroup"].set(methods, "IAM");
 
-    sdk["_moduleMetadata"].set(methods, {"crud":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string"},"logo":{"type":"string","format":"uri"},"createdBy":{"tsType":"string"},"createdAt":{"default":"2026-12-05T15:39:03.578Z","type":"string","format":"date-time"}},"required":["name","createdBy","createdAt"],"additionalProperties":false},"insertSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string"},"logo":{"type":"string","format":"uri"}},"required":["name"]}}});
+    sdk["_moduleMetadata"].set(methods, {"crud":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string"},"logo":{"type":"string","format":"uri"},"deletionRequestedAt":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"deletionScheduledAt":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"deletionRequest":{"anyOf":[{"tsType":"string"},{"type":"null"}]},"createdBy":{"tsType":"string"},"createdAt":{"default":"2026-12-05T16:17:15.015Z","type":"string","format":"date-time"}},"required":["name","createdBy","createdAt"],"additionalProperties":false},"insertSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string"},"logo":{"type":"string","format":"uri"}},"required":["name"]}}});
 
     return methods;
 };

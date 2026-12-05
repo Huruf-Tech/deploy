@@ -36,6 +36,7 @@ import { serversModule } from "./modules/servers.js";
 import { storagesModule } from "./modules/storages.js";
 import { streamsModule } from "./modules/streams.js";
 import { ingressModule } from "./modules/ingress.js";
+import { mcpModule } from "./modules/mcp.js";
 import { alertEventsModule } from "./modules/alertEvents.js";
 import { alertRulesModule } from "./modules/alertRules.js";
 import { auditAdminModule } from "./modules/auditAdmin.js";
@@ -48,6 +49,7 @@ import { accessControlModule } from "./modules/accessControl.js";
 import { accessControlPoliciesModule } from "./modules/accessControlPolicies.js";
 import { apiKeysModule } from "./modules/apiKeys.js";
 import { authModule } from "./modules/auth.js";
+import { deletionRequestsModule } from "./modules/deletionRequests.js";
 import { envsModule } from "./modules/envs.js";
 import { imageKitModule } from "./modules/imagekit.js";
 import { meModule } from "./modules/me.js";
@@ -167,6 +169,7 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "storages",
         "streams",
         "ingress",
+        "mcp",
         "alertEvents",
         "alertRules",
         "auditAdmin",
@@ -179,6 +182,7 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "accessControlPolicies",
         "apiKeys",
         "auth",
+        "deletionRequests",
         "envs",
         "imageKit",
         "me",
@@ -374,6 +378,12 @@ Object.defineProperty(ThunderSDK, "ingress", {
     writable: true,
     value: ingressModule(_a)
 });
+Object.defineProperty(ThunderSDK, "mcp", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: mcpModule(_a)
+});
 Object.defineProperty(ThunderSDK, "alertEvents", {
     enumerable: true,
     configurable: true,
@@ -445,6 +455,12 @@ Object.defineProperty(ThunderSDK, "auth", {
     configurable: true,
     writable: true,
     value: authModule(_a)
+});
+Object.defineProperty(ThunderSDK, "deletionRequests", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: deletionRequestsModule(_a)
 });
 Object.defineProperty(ThunderSDK, "envs", {
     enumerable: true,

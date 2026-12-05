@@ -8,6 +8,7 @@ export type authorize$query = {
     code_challenge: string;
     code_challenge_method: "S256";
     nonce?: string | undefined;
+    resource?: string | undefined;
     redirect_uri: string;
 };
 export type consent$query = {
@@ -18,6 +19,7 @@ export type consent$query = {
     code_challenge: string;
     code_challenge_method: "S256";
     nonce?: string | undefined;
+    resource?: string | undefined;
     redirect_uri: string;
 };
 export type consent$body = {
@@ -35,6 +37,7 @@ export type token$body = {
     code_verifier?: string | undefined;
     redirect_uri?: string | undefined;
     refresh_token?: string | undefined;
+    resource?: string | undefined;
 };
 export type token$return = {
     token_type: "Bearer";
@@ -48,6 +51,50 @@ export type revoke$body = {
     token_type_hint?: ("refresh_token" | "access_token") | undefined;
     token: string;
 };
+export type register$body = {
+    redirect_uris: string[];
+    client_name?: string | undefined;
+    client_uri?: string | undefined;
+    logo_uri?: string | undefined;
+    grant_types?: string[] | undefined;
+    response_types?: string[] | undefined;
+    token_endpoint_auth_method?: string | undefined;
+    scope?: string | undefined;
+    [x: string]: unknown;
+};
+export type clientInfo$query = {
+    client_id: string;
+    scope?: string | undefined;
+    redirect_uri?: string | undefined;
+};
+export type clientInfo$return = {
+    _id: string;
+    name: string;
+    description?: string | undefined;
+    logo?: string | undefined;
+    dynamic: boolean;
+    redirectAllowed: boolean;
+    scopes: {
+        name: string;
+        description?: string | undefined;
+    }[];
+};
+export type consents$return = {
+    results: {
+        _id: string;
+        client: {
+            _id: string;
+            name: string;
+            dynamic: boolean;
+        };
+        scopes: string[];
+        createdAt: Date;
+        lastUsedAt?: Date | undefined;
+    }[];
+};
+export type revokeConsent$params = {
+    id: string;
+};
 export declare const oauthModule: (sdk: typeof BaseSDK) => {
     readonly type: {
         authorize$query: authorize$query;
@@ -57,6 +104,11 @@ export declare const oauthModule: (sdk: typeof BaseSDK) => {
         token$body: token$body;
         token$return: token$return;
         revoke$body: revoke$body;
+        register$body: register$body;
+        clientInfo$query: clientInfo$query;
+        clientInfo$return: clientInfo$return;
+        consents$return: consents$return;
+        revokeConsent$params: revokeConsent$params;
     };
     readonly authorize: (data: {
         params?: undefined;
@@ -95,6 +147,50 @@ export declare const oauthModule: (sdk: typeof BaseSDK) => {
         params?: undefined;
         query?: undefined;
         body: revoke$body;
+    } & TRequestOptions<unknown>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
+        readonly data: Promise<unknown>;
+        then: <TResult1 = unknown, TResult2 = never>(onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
+    };
+    readonly register: (data: {
+        params?: undefined;
+        query?: undefined;
+        body: register$body;
+    } & TRequestOptions<unknown>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
+        readonly data: Promise<unknown>;
+        then: <TResult1 = unknown, TResult2 = never>(onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
+    };
+    readonly clientInfo: (data: {
+        params?: undefined;
+        query: clientInfo$query;
+        body?: undefined;
+    } & TRequestOptions<clientInfo$return>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<clientInfo$return, any, {}, any>>;
+        readonly data: Promise<clientInfo$return>;
+        then: <TResult1 = clientInfo$return, TResult2 = never>(onfulfilled?: ((value: clientInfo$return) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<clientInfo$return | TResult>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<clientInfo$return>;
+    };
+    readonly consents: (data?: {
+        params?: undefined;
+        query?: undefined;
+        body?: undefined;
+    } & TRequestOptions<consents$return>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<consents$return, any, {}, any>>;
+        readonly data: Promise<consents$return>;
+        then: <TResult1 = consents$return, TResult2 = never>(onfulfilled?: ((value: consents$return) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<consents$return | TResult>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<consents$return>;
+    };
+    readonly revokeConsent: (data: {
+        params: revokeConsent$params;
+        query?: undefined;
+        body?: undefined;
     } & TRequestOptions<unknown>) => {
         readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
         readonly data: Promise<unknown>;

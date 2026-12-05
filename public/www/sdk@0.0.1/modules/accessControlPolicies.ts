@@ -15,6 +15,7 @@ export type myPolicies$return = {
         name: string;
         /** The permissions associated with the access control policy */
         permissions: string[];
+        description?: string | undefined;
         createdAt: Date | undefined;
         updatedAt: Date | undefined;
     }[];
@@ -24,6 +25,7 @@ export type create$body = {
     name: string;
     /** The permissions associated with the access control policy */
     permissions: string[];
+    description?: string | undefined;
 };
 export type create$return = {
     _id: string;
@@ -47,6 +49,7 @@ export type get$return = {
         name: string;
         /** The permissions associated with the access control policy */
         permissions: string[];
+        description?: string | undefined;
         createdAt: Date | undefined;
         updatedAt: Date | undefined;
         _id: string;
@@ -58,6 +61,7 @@ export type update$params = {
 export type update$body = {
     name?: string | undefined;
     permissions?: string[] | undefined;
+    description?: (string | undefined) | undefined;
 };
 export type del$params = {
     id: string;
@@ -259,7 +263,7 @@ export const accessControlPoliciesModule = (sdk: typeof BaseSDK) => {
 
     sdk["_moduleGroup"].set(methods, "IAM");
 
-    sdk["_moduleMetadata"].set(methods, {"crud":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string","maxLength":100,"description":"The name of the access control policy"},"permissions":{"type":"array","items":{"type":"string"},"description":"The permissions associated with the access control policy"},"createdAt":{"default":"2026-12-05T15:39:03.343Z","type":"string","format":"date-time"},"updatedAt":{"default":"2026-12-05T15:39:03.343Z","type":"string","format":"date-time"}},"required":["name","permissions","createdAt","updatedAt"],"additionalProperties":false},"insertSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string","maxLength":100,"description":"The name of the access control policy"},"permissions":{"type":"array","items":{"type":"string"},"description":"The permissions associated with the access control policy"}},"required":["name","permissions"]}}});
+    sdk["_moduleMetadata"].set(methods, {"crud":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string","maxLength":100,"description":"The name of the access control policy"},"permissions":{"type":"array","items":{"type":"string"},"description":"The permissions associated with the access control policy"},"description":{"type":"string","maxLength":300},"createdAt":{"default":"2026-12-05T16:17:14.837Z","type":"string","format":"date-time"},"updatedAt":{"default":"2026-12-05T16:17:14.837Z","type":"string","format":"date-time"}},"required":["name","permissions","createdAt","updatedAt"],"additionalProperties":false},"insertSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string","maxLength":100,"description":"The name of the access control policy"},"permissions":{"type":"array","items":{"type":"string"},"description":"The permissions associated with the access control policy"},"description":{"type":"string","maxLength":300}},"required":["name","permissions"]}}});
 
     return methods;
 };

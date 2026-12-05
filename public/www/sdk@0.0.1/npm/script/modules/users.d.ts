@@ -23,6 +23,14 @@ export type update$body = {
         [K in string]: any;
     } | undefined;
 };
+export type del$params = {
+    id?: string;
+};
+export type del$return = {
+    _id: string;
+    graceEndsAt: Date;
+    purgeAt: Date;
+};
 export type ban$params = {
     id?: string;
 };
@@ -32,6 +40,21 @@ export type ban$body = {
 };
 export type unban$params = {
     id?: string;
+};
+export type restore$params = {
+    id?: string;
+};
+export type exportData$params = {
+    id?: string;
+};
+export type exportData$return = {
+    [K in string]: any;
+};
+export type setEmail$params = {
+    id?: string;
+};
+export type setEmail$body = {
+    email: string;
 };
 export type addFcmToken$body = {
     token: string;
@@ -74,6 +97,9 @@ export type get$return = {
         banned?: (boolean | null) | undefined;
         banReason?: (string | null) | undefined;
         banExpires?: (Date | null) | undefined;
+        deletionRequestedAt?: (Date | null) | undefined;
+        deletionScheduledAt?: (Date | null) | undefined;
+        deletionRequest?: (string | null) | undefined;
         createdAt: Date;
         updatedAt: Date;
         _id: string;
@@ -85,9 +111,16 @@ export declare const usersModule: (sdk: typeof BaseSDK) => {
         create$return: create$return;
         update$params: update$params;
         update$body: update$body;
+        del$params: del$params;
+        del$return: del$return;
         ban$params: ban$params;
         ban$body: ban$body;
         unban$params: unban$params;
+        restore$params: restore$params;
+        exportData$params: exportData$params;
+        exportData$return: exportData$return;
+        setEmail$params: setEmail$params;
+        setEmail$body: setEmail$body;
         addFcmToken$body: addFcmToken$body;
         addFcmToken$return: addFcmToken$return;
         getUserTenants$params: getUserTenants$params;
@@ -120,6 +153,17 @@ export declare const usersModule: (sdk: typeof BaseSDK) => {
         catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
         finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
     };
+    readonly del: (data: {
+        params: del$params;
+        query?: undefined;
+        body?: undefined;
+    } & TRequestOptions<del$return>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<del$return, any, {}, any>>;
+        readonly data: Promise<del$return>;
+        then: <TResult1 = del$return, TResult2 = never>(onfulfilled?: ((value: del$return) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<del$return | TResult>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<del$return>;
+    };
     readonly ban: (data: {
         params: ban$params;
         query?: undefined;
@@ -135,6 +179,39 @@ export declare const usersModule: (sdk: typeof BaseSDK) => {
         params: unban$params;
         query?: undefined;
         body?: undefined;
+    } & TRequestOptions<unknown>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
+        readonly data: Promise<unknown>;
+        then: <TResult1 = unknown, TResult2 = never>(onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
+    };
+    readonly restore: (data: {
+        params: restore$params;
+        query?: undefined;
+        body?: undefined;
+    } & TRequestOptions<unknown>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
+        readonly data: Promise<unknown>;
+        then: <TResult1 = unknown, TResult2 = never>(onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
+    };
+    readonly exportData: (data: {
+        params: exportData$params;
+        query?: undefined;
+        body?: undefined;
+    } & TRequestOptions<exportData$return>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<exportData$return, any, {}, any>>;
+        readonly data: Promise<exportData$return>;
+        then: <TResult1 = exportData$return, TResult2 = never>(onfulfilled?: ((value: exportData$return) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<exportData$return | TResult>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<exportData$return>;
+    };
+    readonly setEmail: (data: {
+        params: setEmail$params;
+        query?: undefined;
+        body: setEmail$body;
     } & TRequestOptions<unknown>) => {
         readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
         readonly data: Promise<unknown>;

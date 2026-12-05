@@ -38,6 +38,7 @@ import { serversModule } from "./modules/servers.js";
 import { storagesModule } from "./modules/storages.js";
 import { streamsModule } from "./modules/streams.js";
 import { ingressModule } from "./modules/ingress.js";
+import { mcpModule } from "./modules/mcp.js";
 import { alertEventsModule } from "./modules/alertEvents.js";
 import { alertRulesModule } from "./modules/alertRules.js";
 import { auditAdminModule } from "./modules/auditAdmin.js";
@@ -50,6 +51,7 @@ import { accessControlModule } from "./modules/accessControl.js";
 import { accessControlPoliciesModule } from "./modules/accessControlPolicies.js";
 import { apiKeysModule } from "./modules/apiKeys.js";
 import { authModule } from "./modules/auth.js";
+import { deletionRequestsModule } from "./modules/deletionRequests.js";
 import { envsModule } from "./modules/envs.js";
 import { imageKitModule } from "./modules/imagekit.js";
 import { meModule } from "./modules/me.js";
@@ -99,6 +101,7 @@ export class ThunderSDK extends BaseSDK {
         "storages",
         "streams",
         "ingress",
+        "mcp",
         "alertEvents",
         "alertRules",
         "auditAdmin",
@@ -111,6 +114,7 @@ export class ThunderSDK extends BaseSDK {
         "accessControlPolicies",
         "apiKeys",
         "auth",
+        "deletionRequests",
         "envs",
         "imageKit",
         "me",
@@ -156,6 +160,7 @@ export class ThunderSDK extends BaseSDK {
     static storages: ReturnType<typeof storagesModule> = storagesModule(this);
     static streams: ReturnType<typeof streamsModule> = streamsModule(this);
     static ingress: ReturnType<typeof ingressModule> = ingressModule(this);
+    static mcp: ReturnType<typeof mcpModule> = mcpModule(this);
     static alertEvents: ReturnType<typeof alertEventsModule> = alertEventsModule(this);
     static alertRules: ReturnType<typeof alertRulesModule> = alertRulesModule(this);
     static auditAdmin: ReturnType<typeof auditAdminModule> = auditAdminModule(this);
@@ -168,6 +173,7 @@ export class ThunderSDK extends BaseSDK {
     static accessControlPolicies: ReturnType<typeof accessControlPoliciesModule> = accessControlPoliciesModule(this);
     static apiKeys: ReturnType<typeof apiKeysModule> = apiKeysModule(this);
     static auth: ReturnType<typeof authModule> = authModule(this);
+    static deletionRequests: ReturnType<typeof deletionRequestsModule> = deletionRequestsModule(this);
     static envs: ReturnType<typeof envsModule> = envsModule(this);
     static imageKit: ReturnType<typeof imageKitModule> = imageKitModule(this);
     static me: ReturnType<typeof meModule> = meModule(this);

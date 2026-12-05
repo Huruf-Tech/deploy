@@ -30,6 +30,14 @@ export type update$body = {
         [K in string]: any;
     } | undefined;
 };
+export type del$params = {
+    id?: string;
+};
+export type del$return = {
+    _id: string;
+    graceEndsAt: Date;
+    purgeAt: Date;
+};
 export type ban$params = {
     id?: string;
 };
@@ -39,6 +47,21 @@ export type ban$body = {
 };
 export type unban$params = {
     id?: string;
+};
+export type restore$params = {
+    id?: string;
+};
+export type exportData$params = {
+    id?: string;
+};
+export type exportData$return = {
+    [K in string]: any;
+};
+export type setEmail$params = {
+    id?: string;
+};
+export type setEmail$body = {
+    email: string;
 };
 export type addFcmToken$body = {
     token: string;
@@ -81,6 +104,9 @@ export type get$return = {
         banned?: (boolean | null) | undefined;
         banReason?: (string | null) | undefined;
         banExpires?: (Date | null) | undefined;
+        deletionRequestedAt?: (Date | null) | undefined;
+        deletionScheduledAt?: (Date | null) | undefined;
+        deletionRequest?: (string | null) | undefined;
         createdAt: Date;
         updatedAt: Date;
         _id: string;
@@ -93,9 +119,16 @@ export const usersModule = (sdk: typeof BaseSDK) => {
         create$return: create$return,
         update$params: update$params,
         update$body: update$body,
+        del$params: del$params,
+        del$return: del$return,
         ban$params: ban$params,
         ban$body: ban$body,
         unban$params: unban$params,
+        restore$params: restore$params,
+        exportData$params: exportData$params,
+        exportData$return: exportData$return,
+        setEmail$params: setEmail$params,
+        setEmail$body: setEmail$body,
         addFcmToken$body: addFcmToken$body,
         addFcmToken$return: addFcmToken$return,
         getUserTenants$params: getUserTenants$params,
@@ -165,6 +198,34 @@ export const usersModule = (sdk: typeof BaseSDK) => {
             return res;
         }, data);
     },
+        del(data: {
+        params: del$params,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<del$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("users", "del");
+
+            const method = "delete";
+            const toPath = compile("users/api/:id");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
         ban(data: {
         params: ban$params,
         query?: undefined,
@@ -203,6 +264,90 @@ export const usersModule = (sdk: typeof BaseSDK) => {
 
             const method = "post";
             const toPath = compile("users/api/unban/:id");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        restore(data: {
+        params: restore$params,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<unknown>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("users", "restore");
+
+            const method = "post";
+            const toPath = compile("users/api/:id/restore");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        exportData(data: {
+        params: exportData$params,
+        query?: undefined,
+        body?: undefined,
+    } & TRequestOptions<exportData$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("users", "exportData");
+
+            const method = "get";
+            const toPath = compile("users/api/:id/export");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
+        setEmail(data: {
+        params: setEmail$params,
+        query?: undefined,
+        body: setEmail$body,
+    } & TRequestOptions<unknown>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("users", "setEmail");
+
+            const method = "patch";
+            const toPath = compile("users/api/:id/email");
             const requestPayload = {
                 method,
                 url: toPath(sdk.resolvePathParams(data?.params)),
@@ -337,8 +482,12 @@ export const usersModule = (sdk: typeof BaseSDK) => {
 
     (methods.create as any).__scope = "users";
     (methods.update as any).__scope = "users";
+    (methods.del as any).__scope = "users";
     (methods.ban as any).__scope = "users";
     (methods.unban as any).__scope = "users";
+    (methods.restore as any).__scope = "users";
+    (methods.exportData as any).__scope = "users";
+    (methods.setEmail as any).__scope = "users";
     (methods.addFcmToken as any).__scope = "users";
     (methods.getUserTenants as any).__scope = "users";
     (methods.count as any).__scope = "users";
@@ -346,7 +495,7 @@ export const usersModule = (sdk: typeof BaseSDK) => {
 
     sdk["_moduleGroup"].set(methods, "Admin");
 
-    sdk["_moduleMetadata"].set(methods, {"crud":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string","canFilter":true,"label":"Name"},"image":{"type":"string","format":"uri"},"email":{"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$","canFilter":true,"label":"Email"},"fcmTokens":{"type":"array","items":{"type":"string"}},"emailVerified":{"type":"boolean","canFilter":true,"label":"Email Verified"},"phoneNumber":{"canFilter":true,"label":"Phone Number","type":"string","format":"e164","pattern":"^\\+[1-9]\\d{6,14}$"},"phoneNumberVerified":{"type":"boolean"},"phoneNumberVerificationCode":{"type":"string"},"phoneNumberVerificationRequestAt":{"type":"string","format":"date-time"},"role":{"type":"string","canFilter":true,"label":"Role"},"banned":{"canFilter":true,"label":"Banned","type":["boolean","null"]},"banReason":{"type":["string","null"]},"banExpires":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"createdAt":{"canFilter":true,"label":"Created At","type":"string","format":"date-time"},"updatedAt":{"type":"string","format":"date-time"}},"required":["name","email","emailVerified","role","createdAt","updatedAt"],"additionalProperties":false},"insertSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"email":{"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"password":{"type":"string"},"name":{"type":"string"},"role":{"type":"string"},"metadata":{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}}},"required":["email","name"]}}});
+    sdk["_moduleMetadata"].set(methods, {"crud":{"schema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"name":{"type":"string","canFilter":true,"label":"Name"},"image":{"type":"string","format":"uri"},"email":{"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$","canFilter":true,"label":"Email"},"fcmTokens":{"type":"array","items":{"type":"string"}},"emailVerified":{"type":"boolean","canFilter":true,"label":"Email Verified"},"phoneNumber":{"canFilter":true,"label":"Phone Number","type":"string","format":"e164","pattern":"^\\+[1-9]\\d{6,14}$"},"phoneNumberVerified":{"type":"boolean"},"phoneNumberVerificationCode":{"type":"string"},"phoneNumberVerificationRequestAt":{"type":"string","format":"date-time"},"role":{"type":"string","canFilter":true,"label":"Role"},"banned":{"canFilter":true,"label":"Banned","type":["boolean","null"]},"banReason":{"type":["string","null"]},"banExpires":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"deletionRequestedAt":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"deletionScheduledAt":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"deletionRequest":{"anyOf":[{"tsType":"string"},{"type":"null"}]},"createdAt":{"canFilter":true,"label":"Created At","type":"string","format":"date-time"},"updatedAt":{"type":"string","format":"date-time"}},"required":["name","email","emailVerified","role","createdAt","updatedAt"],"additionalProperties":false},"insertSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"email":{"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"password":{"type":"string"},"name":{"type":"string"},"role":{"type":"string"},"metadata":{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}}},"required":["email","name"]}}});
 
     return methods;
 };
