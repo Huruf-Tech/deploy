@@ -26,6 +26,8 @@ type TQueryOf<F extends (...args: never[]) => unknown> = NonNullable<
 >
 
 export const queries = {
+  /** Nothing to read yet (a picker waiting for its region): no request. */
+  idle: () => query(["idle"], async () => null),
   me: () =>
     query(["me"], async ({ signal }) => await ThunderSDK.me.get({ signal })),
   aiStatus: () =>
@@ -287,6 +289,77 @@ export const queries = {
       ["access", "members", id],
       async ({ signal }) =>
         await ThunderSDK.access.member({ signal, params: { id } })
+    ),
+  /** The caller's own cloud connections (PLAN §33.2): theirs, not the workspace's. */
+  clouds: () =>
+    query(["clouds"], async ({ signal }) =>
+      can("clouds", "list") ? await ThunderSDK.clouds.list({ signal }) : []
+    ),
+  /** Whether their plans include cloud machines, and how many connections. */
+  cloudPlan: () =>
+    query(["clouds", "plan"], async ({ signal }) =>
+      can("clouds", "plan") ? await ThunderSDK.clouds.plan({ signal }) : null
+    ),
+  cloud: (id: string) =>
+    query(
+      ["clouds", id],
+      async ({ signal }) =>
+        await ThunderSDK.clouds.get({ signal, params: { id } })
+    ),
+  cloudRegions: (id: string) =>
+    query(
+      ["clouds", id, "regions"],
+      async ({ signal }) =>
+        await ThunderSDK.clouds.regions({ signal, params: { id } })
+    ),
+  /** Sizes with their monthly price, per region and architecture. */
+  cloudSizes: (id: string, region: string, arch: "amd64" | "arm64") =>
+    query(
+      ["clouds", id, "sizes", region, arch],
+      async ({ signal }) =>
+        await ThunderSDK.clouds.sizes({
+          signal,
+          params: { id },
+          query: { region, arch },
+        })
+    ),
+  /** Subnets, security groups and key pairs in a region. */
+  cloudOptions: (id: string, region: string) =>
+    query(
+      ["clouds", id, "options", region],
+      async ({ signal }) =>
+        await ThunderSDK.clouds.options({
+          signal,
+          params: { id },
+          query: { region },
+        })
+    ),
+  /** Connections usable in this workspace: the owner's own, a cloud operator's shared ones. */
+  cloudConnections: () =>
+    query(["cloudMachines", "connections"], async ({ signal }) =>
+      can("cloudMachines", "connections")
+        ? await ThunderSDK.cloudMachines.connections({ signal })
+        : []
+    ),
+  /** The connection's machines in a region, each linked, matched or neither (§33.7). */
+  cloudInstances: (connection: string, region: string) =>
+    query(
+      ["cloudMachines", "instances", connection, region],
+      async ({ signal }) =>
+        await ThunderSDK.cloudMachines.instances({
+          signal,
+          query: { connection, region },
+        })
+    ),
+  /** A server's cloud machine: state, price, schedule and what the caller may do. */
+  cloudMachine: (server: string) =>
+    query(
+      ["cloudMachines", "servers", server],
+      async ({ signal }) =>
+        await ThunderSDK.cloudMachines.machine({
+          signal,
+          params: { id: server },
+        })
     ),
   /** Attack mode (PLAN §31.1): every dashboard shows a banner while it's on. */
   securityState: () =>

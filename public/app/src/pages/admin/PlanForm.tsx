@@ -43,6 +43,8 @@ const LIMITS = [
   ["registries", "Registries", 10],
   ["domains", "Custom domains", 3],
   ["aiRequestsPerMonth", "AI requests per month", 50],
+  ["cloudConnections", "Cloud connections (per owner)", 3],
+  ["cloudMachines", "Cloud machines", 10],
 ] as const
 
 const FEATURES = [
@@ -51,6 +53,7 @@ const FEATURES = [
   ["privateNetwork", "Private network", true],
   ["backups", "Backups", true],
   ["aiAssistant", "AI assistant", false],
+  ["cloudMachines", "Cloud machines (AWS)", false],
 ] as const
 
 type TLimitKey = (typeof LIMITS)[number][0]

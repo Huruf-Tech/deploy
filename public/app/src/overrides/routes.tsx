@@ -8,6 +8,7 @@ import {
   IconReceipt2,
   IconReportMoney,
   IconBucket,
+  IconCloud,
   IconCash,
   IconServerBolt,
   IconBuildingStore,
@@ -54,6 +55,8 @@ import Network from "@/pages/network"
 import AlertRules from "@/pages/alerts"
 import AlertHistory from "@/pages/alerts/History"
 import Members from "@/pages/members"
+import Clouds from "@/pages/clouds"
+import CloudConnection from "@/pages/clouds/Connection"
 import Member from "@/pages/members/Member"
 import { isOwnerNow } from "@/hooks/use-access"
 
@@ -272,6 +275,22 @@ export const routes: TRoutesOverride = {
     Component: Registries,
   },
 
+  // A user's own cloud accounts (PLAN §33.2), shown when a plan includes them.
+  clouds: {
+    name: "Clouds",
+    path: "clouds",
+    group: "Infrastructure",
+    icon: IconCloud,
+    priority: 4,
+    display: () => ThunderSDK.isPermitted("clouds", "list"),
+    Component: () => <Outlet />,
+    children: [
+      { index: true, display: false, Component: Clouds },
+      { path: ":id", display: false, Component: CloudConnection },
+    ],
+  },
+  // Machines are on the Servers pages; no page of their own.
+  cloudMachines: { display: false },
   storages: {
     name: "Storage",
     path: "storage",
