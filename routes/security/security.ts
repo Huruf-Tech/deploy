@@ -10,10 +10,11 @@ import {
 } from "@/lib/security/attackMode.ts";
 import {
   hasFreshStepUp,
-  hasTwoFactor,
   isCookieSession,
+  passkeyStepUp,
+  passkeyStepUpOptions,
+  refuseWithoutStepUp,
   stepUp,
-  stepUpRequired,
 } from "@/lib/security/stepUp.ts";
 
 /** Attack mode and fresh 2FA (PLAN §31). */
@@ -68,7 +69,7 @@ export default new Router("/api", function security(router) {
           );
         }
         if (!body.on && !await hasFreshStepUp(session)) {
-          return stepUpRequired(hasTwoFactor(session));
+          return await refuseWithoutStepUp(session);
         }
         await setAttackMode(body.on, {
           by: session.user.email ?? session.user._id.toHexString(),
@@ -77,6 +78,39 @@ export default new Router("/api", function security(router) {
           req,
         });
         return Response.json(await stateFor(req));
+      },
+    };
+  });
+
+  // A passkey instead of a code (PLAN §31.3): a challenge, then its answer.
+  router.post("/stepUp/passkey/options", function passkeyOptions() {
+    return {
+      shape: () => ({
+        return: z.record(z.string(), z.unknown()).describe(
+          "WebAuthn request options (JSON), for navigator.credentials.get",
+        ),
+      }),
+      handler: async (req) => Response.json(await passkeyStepUpOptions(req)),
+    };
+  });
+
+  router.post("/stepUp/passkey", function confirmPasskey() {
+    const $body = z.object({
+      response: z.record(z.string(), z.unknown()).describe(
+        "The credential's toJSON()",
+      ),
+    });
+    const $return = z.object({ until: z.date() });
+    return {
+      shape: () => ({ body: $body, return: $return }),
+      handler: async (req) => {
+        const { response } = $body.parse(await bodyAsJson(req));
+        return Response.json({
+          until: await passkeyStepUp(
+            req,
+            response as unknown as Parameters<typeof passkeyStepUp>[1],
+          ),
+        });
       },
     };
   });

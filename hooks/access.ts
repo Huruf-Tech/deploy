@@ -361,6 +361,8 @@ const OPEN_ALWAYS = new Set([
   "access.me",
   "security.state",
   "security.confirm",
+  "security.passkeyOptions",
+  "security.confirmPasskey",
   "payments.summary",
 ]);
 const UNSCOPED = new Set([

@@ -6,10 +6,9 @@ import { withTenant } from "@/plugins/Huruf-Tech/thunder-core/utils/withTenant.t
 import { attackMode, isAttackModeAdmin } from "@/lib/security/attackMode.ts";
 import {
   hasFreshStepUp,
-  hasTwoFactor,
   isApiKey,
   isCookieSession,
-  stepUpRequired,
+  refuseWithoutStepUp,
 } from "@/lib/security/stepUp.ts";
 import {
   isRootWithoutAdmin,
@@ -28,6 +27,7 @@ import {
 
 const SHELLS = new Set(["openExec", "openTerminal", "openHostTerminal"]);
 const REVEALS = new Set(["reveal", "exportEnv"]);
+const CLOUD_SCOPES = new Set(["clouds", "cloudMachines"]);
 
 /** Attack mode: open to everyone, so apps keep running and admins can get in. */
 const OPEN_SCOPES = new Set(["agents", "ingress", "githubHooks"]);
@@ -94,12 +94,24 @@ export default {
     }
 
     const sensitive = (scope === "streams" && name && SHELLS.has(name)) ||
-      (scope === "variables" && name && REVEALS.has(name)) ||
-      // Terminating a cloud machine can't be undone (PLAN §33.7).
-      (scope === "cloudMachines" && name === "terminate");
+      (scope === "variables" && name && REVEALS.has(name));
     if (sensitive && session && !isApiKey(session)) {
       if (!await hasFreshStepUp(session)) {
-        return stepUpRequired(hasTwoFactor(session));
+        return await refuseWithoutStepUp(session);
+      }
+    }
+
+    // Every cloud change (PLAN §33, owner 2026-12-05): a person in the
+    // dashboard with a 2FA code from the last 10 minutes, like a shell.
+    if (CLOUD_SCOPES.has(scope) && !READS.has(req.method) && session) {
+      if (!isCookieSession(session)) {
+        return Response.json({
+          message:
+            "Cloud changes are made from the dashboard, not with API keys",
+        }, { status: 403 });
+      }
+      if (!await hasFreshStepUp(session)) {
+        return await refuseWithoutStepUp(session);
       }
     }
   },

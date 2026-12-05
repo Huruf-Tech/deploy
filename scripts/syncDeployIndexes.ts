@@ -59,6 +59,7 @@ import {
 import { networkModel } from "@/schemas/infrastructure/network.ts";
 import {
   securityEventModel,
+  stepUpChallengeModel,
   stepUpModel,
 } from "@/schemas/security/security.ts";
 import { bootstrapSessionModel } from "@/schemas/infrastructure/bootstrapSession.ts";
@@ -159,6 +160,10 @@ export const syncDeployIndexes = async () => {
       name: "kind_user_server_at",
     }),
     stepUpModel.createIndex({ expiresAt: 1 }, {
+      name: "ttl",
+      expireAfterSeconds: 0,
+    }),
+    stepUpChallengeModel.createIndex({ expiresAt: 1 }, {
       name: "ttl",
       expireAfterSeconds: 0,
     }),

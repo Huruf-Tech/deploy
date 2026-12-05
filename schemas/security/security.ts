@@ -56,3 +56,20 @@ export const securityStateModel = mongodb.db().collection<TAttackMode>(
 export const stepUpModel = mongodb.db().collection<
   { _id: ObjectId; expiresAt: Date }
 >("stepUps");
+
+/** A passkey challenge for a session's step-up (PLAN §31.3), gone after 5 minutes. */
+export const stepUpChallengeModel = mongodb.db().collection<
+  { _id: ObjectId; challenge: string; expiresAt: Date }
+>("stepUpChallenges");
+
+/** Passkeys, as thunder-core's better-auth stores them (read here, written there). */
+export type TPasskey = {
+  _id: ObjectId;
+  userId: ObjectId | string;
+  credentialID: string;
+  /** Standard base64 of the COSE public key. */
+  publicKey: string;
+  counter: number;
+  transports?: string;
+};
+export const passkeyModel = mongodb.db().collection<TPasskey>("passkeys");
