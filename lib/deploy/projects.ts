@@ -1,3 +1,4 @@
+import { offOnPurpose } from "@/lib/cloud/power.ts";
 import { tenantCreator } from "@/lib/core/tenants.ts";
 import { asBadRequest } from "@/lib/core/errors.ts";
 import { ObjectId, type WithId } from "mongodb";
@@ -802,7 +803,7 @@ export async function deleteProject(tenant: ObjectId, id: ObjectId) {
 
 /** Servers for the wizard, emptiest first (PLAN §7). */
 export async function placement(tenant: ObjectId) {
-  const [servers, projects, leases] = await Promise.all([
+  const [servers, projects, leases, off] = await Promise.all([
     // Machines only host partitions (PLAN §27.2).
     serverModel.find({
       tenant,
@@ -824,6 +825,7 @@ export async function placement(tenant: ObjectId) {
     }).toArray(),
     serverLeaseModel.find({ tenant }, { projection: { aliveUntil: 1 } })
       .toArray(),
+    offOnPurpose({ tenant }),
   ]);
   const now = Date.now();
 
@@ -846,6 +848,10 @@ export async function placement(tenant: ObjectId) {
       name: server.name,
       labels: server.labels,
       online: !!lease && lease.aliveUntil.getTime() > now,
+      // A cloud machine off on purpose (PLAN §33.6) isn't an outage.
+      ...(off.has(String(server._id))
+        ? { expectedOff: off.get(String(server._id)) }
+        : {}),
       cpuCores: server.inventory.cpuCores,
       memoryMb: Math.floor(server.inventory.memory / MiB),
       cpuReserved,

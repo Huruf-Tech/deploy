@@ -216,6 +216,9 @@ export default new Router("/api", function projects(router) {
       rented: z.boolean(),
       labels: z.record(z.string(), z.string()),
       online: z.boolean(),
+      expectedOff: z.enum(["stopped", "schedule"]).optional().describe(
+        "A cloud machine off on purpose (PLAN §33.6)",
+      ),
       cpuCores: z.number(),
       memoryMb: z.number(),
       cpuReserved: z.number(),
