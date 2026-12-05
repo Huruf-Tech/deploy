@@ -4,6 +4,10 @@ import { createHashSync, SupportedHashAlg } from "@/core/utils/hash.ts";
 import { BoundedCache } from "@/lib/core/boundedCache.ts";
 import { safetyLimit } from "@/lib/limits/safety.ts";
 import { entitlements } from "@/lib/services.ts";
+import { requestInfo } from "@/lib/security/events.ts";
+import { isApiKey } from "@/lib/security/stepUp.ts";
+import type { TAuthSession } from "@/plugins/Huruf-Tech/thunder-core/utils/withAuthSession.ts";
+import type { TTenantDetails } from "@/plugins/Huruf-Tech/thunder-core/utils/withTenant.ts";
 import {
   auditEventModel,
   type TAuditEvent,
@@ -48,7 +52,57 @@ const vias = new WeakMap<Request, TAuditVia>();
  * the tool: never a header, which a caller could send.
  */
 export const tagAuditVia = (req: Request, via: TAuditVia) => vias.set(req, via);
-export const auditViaOf = (req: Request) => vias.get(req);
+
+const asId = (v: unknown) =>
+  typeof v === "string" && /^[a-f0-9]{24}$/.test(v)
+    ? new ObjectId(v)
+    : v instanceof ObjectId
+    ? v
+    : undefined;
+
+/** dashboard, apiKey, oauth, or what the MCP layer tagged (§35.3). */
+export function auditVia(req: Request, session: TAuthSession): TAuditVia {
+  const tagged = vias.get(req);
+  if (tagged) return tagged;
+  // Which key or app, once thunder-core says (§35.10); until then the kind.
+  const named = session as TAuthSession & {
+    apiKey?: { _id?: unknown };
+    oauthClient?: { _id?: unknown };
+  };
+  if (isApiKey(session)) {
+    const id = asId(named.apiKey?._id);
+    return { kind: "apiKey", ...(id ? { id } : {}) };
+  }
+  if (session.scopes) {
+    const id = asId(named.oauthClient?._id);
+    return { kind: "oauth", ...(id ? { id } : {}) };
+  }
+  return { kind: "dashboard" };
+}
+
+/** Who, how and from where (§35.3); the workspace's when `ctx` is given. */
+export function auditWho(
+  req: Request,
+  session: TAuthSession,
+  ctx?: TTenantDetails,
+) {
+  const impersonatedBy = (session.session as { impersonatedBy?: unknown })
+    ?.impersonatedBy;
+  return {
+    ...(ctx ? { tenant: ctx.tenant._id } : {}),
+    user: session.user._id,
+    ...(ctx
+      ? {
+        role: ctx.user._id.equals(ctx.owner._id)
+          ? "owner"
+          : ctx.member.role ?? "member",
+      }
+      : {}),
+    ...(impersonatedBy ? { impersonatedBy: String(impersonatedBy) } : {}),
+    via: auditVia(req, session),
+    ...requestInfo(req),
+  };
+}
 
 const DAY = 86_400_000, HOUR = 3_600_000;
 

@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { mongodb } from "@/database.ts";
 import { testSession } from "./_session.ts";
 import { localTime } from "@/lib/access/access.ts";
+import { auditSettled } from "@/lib/audit/audit.ts";
 
 // Access per server and project (PLAN §32): members start with nothing and
 // see and act only on what they're given, during their working hours; a
@@ -271,6 +272,16 @@ Deno.test({
           assertEquals(closed.status, 403);
           assertEquals(closed.json.code, "OUTSIDE_SCHEDULE");
           assertMatch(closed.json.opensAt, /T09:00:00/);
+          // One audit entry an hour per member, not one per refusal (PLAN §35.4).
+          await m.call("GET", "/servers/api");
+          await auditSettled();
+          const outside = await db.collection("auditEvents").find({
+            tenant,
+            code: "OUTSIDE_SCHEDULE",
+          }).toArray();
+          assertEquals(outside.length, 1);
+          assertEquals(outside[0].action, "servers.get");
+          assertEquals(outside[0].status, 403);
           assertEquals(
             (await m.call("GET", "/access/api/me")).json.open,
             false,
@@ -368,11 +379,20 @@ Deno.test({
           );
         }
         assertEquals(ids(await m.call("GET", "/servers/api")), []);
-        const events = await db.collection("securityEvents").countDocuments({
+        // Every change is a note on its request's audit entry (PLAN §35.4).
+        await auditSettled();
+        const changes = await db.collection("auditEvents").find({
           tenant,
-          kind: "accessChanged",
-        });
-        assert(events >= 8, String(events));
+          action: { $in: ["access.grantAccess", "access.revokeAccess"] },
+          status: 200,
+        }).toArray();
+        assert(changes.length >= 8, String(changes.length));
+        assert(
+          changes.every((c) =>
+            c.target.kind === "member" && /^(Gave|Took back) /.test(c.detail)
+          ),
+          JSON.stringify(changes[0]),
+        );
       });
     } finally {
       await Promise.all([
@@ -384,7 +404,7 @@ Deno.test({
           "variables",
           "accessGrants",
           "memberAccess",
-          "securityEvents",
+          "auditEvents",
         ].map((name) => db.collection(name).deleteMany({ tenant })),
       ]);
       for (const s of [owner, plain, lead, team]) await s.cleanup();

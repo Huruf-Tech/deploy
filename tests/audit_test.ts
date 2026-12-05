@@ -203,6 +203,20 @@ Deno.test({
         }
       });
 
+      await t.step("a delete keeps the name of what's gone", async () => {
+        const gone = await owner.call(
+          "DELETE",
+          `/variables/api/${variable}?scope=tenant`,
+        );
+        assertEquals(gone.status, 200, JSON.stringify(gone.json));
+        const [entry] = await entries({ tenant, action: "variables.del" });
+        assertEquals(entry.target, {
+          kind: "variable",
+          id: new ObjectId(variable),
+          name: "DB_PASSWORD",
+        });
+      });
+
       await t.step(
         "past the hourly cap, a workspace's writes fold",
         async () => {

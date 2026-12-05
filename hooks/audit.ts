@@ -6,18 +6,18 @@ import {
   withAuthSession,
 } from "@/plugins/Huruf-Tech/thunder-core/utils/withAuthSession.ts";
 import { withTenant } from "@/plugins/Huruf-Tech/thunder-core/utils/withTenant.ts";
+import { mongodb } from "@/database.ts";
 import { requestJson } from "@/lib/core/requestJson.ts";
-import { requestInfo } from "@/lib/security/events.ts";
-import { isApiKey } from "@/lib/security/stepUp.ts";
+import { onShellOpened } from "@/lib/security/tripwires.ts";
 import {
   auditLater,
+  auditNote,
   auditNoteOf,
-  auditViaOf,
+  auditWho,
   overVolume,
   recordAudit,
   type TAuditEntry,
 } from "@/lib/audit/audit.ts";
-import type { TAuditVia } from "@/schemas/security/audit.ts";
 
 /**
  * The audit log (PLAN §35.5): every change made by a person or a program, and
@@ -142,6 +142,21 @@ const KIND: Record<string, string> = {
   streams: "stream",
 };
 
+/** Collections whose name a delete copies before it's gone (§35.5), and the name's field. */
+const NAMED: Record<string, { collection: string; field: string }> = {
+  servers: { collection: "servers", field: "name" },
+  projects: { collection: "projects", field: "name" },
+  domains: { collection: "domains", field: "hostname" },
+  variables: { collection: "variables", field: "key" },
+  serverGroups: { collection: "serverGroups", field: "name" },
+  projectGroups: { collection: "projectGroups", field: "name" },
+  alertRules: { collection: "alertRules", field: "name" },
+  storages: { collection: "storages", field: "name" },
+  registries: { collection: "registries", field: "name" },
+  templates: { collection: "templates", field: "name" },
+  clouds: { collection: "cloudConnections", field: "name" },
+};
+
 /** Body and query fields whose ids name what an action touches. */
 const REF_FIELDS = ["project", "server", "connection", "deployment", "servers"];
 
@@ -183,23 +198,30 @@ export const actionOf = (scope: string, name?: string) =>
 const skipped = (scope: string, action: string) =>
   scope in SKIP_SCOPES || action in SKIP;
 
-function viaOf(req: Request, session: TAuthSession): TAuditVia {
-  const tagged = auditViaOf(req);
-  if (tagged) return tagged;
-  // Which key or app, once thunder-core says (§35.10); until then the kind.
-  const named = session as TAuthSession & {
-    apiKey?: { _id?: unknown };
-    oauthClient?: { _id?: unknown };
-  };
-  if (isApiKey(session)) {
-    const id = asId(named.apiKey?._id);
-    return { kind: "apiKey", ...(id ? { id } : {}) };
-  }
-  if (session.scopes) {
-    const id = asId(named.oauthClient?._id);
-    return { kind: "oauth", ...(id ? { id } : {}) };
-  }
-  return { kind: "dashboard" };
+/** One read by id, only on a delete, within the caller's workspace or account. */
+async function nameBeforeDelete(
+  req: Request,
+  scope: string,
+  session: TAuthSession,
+) {
+  const named = NAMED[scope];
+  const id = paramsAsJson<{ id?: string }>(req).id;
+  if (!named || !isId(id)) return;
+  const ctx = await withTenant(req, true).catch(() => undefined);
+  const mine = [
+    { user: session.user._id },
+    ...(ctx ? [{ tenant: ctx.tenant._id }] : []),
+  ];
+  const doc = await mongodb.db().collection(named.collection).findOne(
+    { _id: new ObjectId(id), $or: mine },
+    { projection: { [named.field]: 1, project: 1 } },
+  );
+  const name = doc?.[named.field];
+  if (typeof name !== "string") return;
+  auditNote(req, {
+    target: { kind: KIND[scope] ?? scope, id, name },
+    ...(doc?.project ? { refs: [doc.project] } : {}),
+  });
 }
 
 async function readJson(res?: Response) {
@@ -284,22 +306,10 @@ async function record(
     ),
   ].map((id) => new ObjectId(id));
 
-  const tenant = ctx?.tenant._id;
-  const impersonatedBy = (session.session as { impersonatedBy?: string })
-    ?.impersonatedBy;
+  const who = auditWho(req, session, ctx);
   const entry: TAuditEntry = {
-    ...(tenant ? { tenant } : {}),
+    ...who,
     ...(staff ? { staff: true } : {}),
-    user: session.user._id,
-    ...(ctx
-      ? {
-        role: ctx.user._id.equals(ctx.owner._id)
-          ? "owner"
-          : ctx.member.role ?? "member",
-      }
-      : {}),
-    ...(impersonatedBy ? { impersonatedBy: String(impersonatedBy) } : {}),
-    via: viaOf(req, session),
     action,
     ...(target ? { target } : {}),
     ...(refs.length ? { refs } : {}),
@@ -307,10 +317,13 @@ async function record(
     ...(note?.detail ? { detail: note.detail.slice(0, 200) } : {}),
     status: res.status,
     ...(code ? { code } : {}),
-    ...requestInfo(req),
   };
+  // A shell opened: the notice to the owner decides `notified` (§35.4).
+  if (SHELLS.has(action) && res.status < 400 && isId(json?.session)) {
+    return await onShellOpened(req, entry, json.session);
+  }
   const fold = (SENSITIVE.has(action) && !SHELLS.has(action)) ||
-    await overVolume(tenant);
+    await overVolume(who.tenant);
   await recordAudit(entry, { fold });
 }
 
@@ -319,9 +332,13 @@ export default {
   priority: 97_000,
   pre: async ({ req, scope, name }) => {
     if (READS.has(req.method) || skipped(scope, actionOf(scope, name))) return;
+    const session = await withAuthSession(req, true).catch(() => undefined);
+    if (!session) return;
+    if (req.method === "DELETE") {
+      await nameBeforeDelete(req, scope, session).catch(() => {});
+    }
     if (!req.headers.get("content-type")?.includes("json")) return;
     if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return;
-    if (!await withAuthSession(req, true).catch(() => undefined)) return;
     const body = await requestJson(req);
     bodies.set(req, {
       fields: Object.keys(body).slice(0, MAX_FIELDS),

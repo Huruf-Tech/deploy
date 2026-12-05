@@ -9,12 +9,10 @@ export const $securityEventKind = z.enum([
   "adminCreated",
   "impersonationAttempt",
   "memberRoleRefused",
-  "shellOpened",
   "attackModeOn",
   "attackModeOff",
-  // Access per server and project (PLAN §32.6).
-  "accessChanged",
-  "outsideSchedule",
+  // Shells, access changes and refusals outside working hours are audit
+  // entries since PLAN §35.4 (schemas/security/audit.ts).
 ]);
 
 export const $securityEvent = z.object({
@@ -27,8 +25,6 @@ export const $securityEvent = z.object({
   ip: z.string().optional(),
   userAgent: z.string().optional(),
   detail: z.string().optional(),
-  /** A shell event whose workspace owner was emailed (one per user and server an hour). */
-  notified: z.boolean().optional(),
   at: z.date(),
 });
 

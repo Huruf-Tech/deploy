@@ -152,14 +152,13 @@ export const syncDeployIndexes = async () => {
   await migrateToMarket();
 
   await Promise.all([
-    // Security events stay a year; a shell notice looks up the last hour's (PLAN §31.2).
+    // Security events stay a year (PLAN §31.2).
     securityEventModel.createIndex({ at: 1 }, {
       name: "ttl",
       expireAfterSeconds: 365 * 86_400,
     }),
-    securityEventModel.createIndex({ kind: 1, user: 1, server: 1, at: -1 }, {
-      name: "kind_user_server_at",
-    }),
+    // Shell notices look up audit entries now (PLAN §35.4).
+    securityEventModel.dropIndex("kind_user_server_at").catch(() => {}),
     // The audit log (PLAN §35.5): keyset pages by time, a person's, a
     // project's or server's history (refs), an action's; account and staff
     // entries; each entry expires by its plan's retention.

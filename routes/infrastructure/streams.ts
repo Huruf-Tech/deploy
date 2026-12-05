@@ -12,6 +12,7 @@ import {
 } from "@/lib/agents/streams.ts";
 import { $terminalInput } from "@/schemas/protocol/agent.ts";
 import { HELD_HEADER } from "@/lib/agents/wakeups.ts";
+import { auditNote } from "@/lib/audit/audit.ts";
 
 /**
  * Live views of data that stays on the agent (PLAN §3.6). Each kind has its own
@@ -32,6 +33,13 @@ export default new Router("/api", function streams(router) {
         & { server: ObjectId }
         & Record<string, unknown>;
       const { tenant, user } = await withTenant(req);
+      // The audit entry names the server and container (PLAN §35.5).
+      auditNote(req, {
+        target: { kind: "server", id: server },
+        ...(typeof params.container === "string"
+          ? { detail: `container ${params.container}` }
+          : {}),
+      });
       const session = await openStream({
         tenant: tenant._id,
         server,

@@ -15,7 +15,6 @@ import {
   onImpersonation,
   onMemberRoleRefused,
   onRootWithoutAdmin,
-  onShellOpened,
   onUserChanged,
 } from "@/lib/security/tripwires.ts";
 
@@ -118,11 +117,7 @@ export default {
   post: async ({ req, res, scope, name }) => {
     if (scope === "agents") return;
     try {
-      if (scope === "streams" && name && SHELLS.has(name) && res.ok) {
-        const { session } = await res.clone().json();
-        await onShellOpened(req, String(session));
-        return;
-      }
+      // Shell opens are audit entries (hooks/audit.ts, PLAN §35.4).
       if (scope === "auth") {
         const path = new URL(req.url).pathname;
         if (/\/admin\/impersonate-user\/?$/.test(path)) {

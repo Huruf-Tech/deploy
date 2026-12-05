@@ -7,6 +7,8 @@ import { ObjectId } from "mongodb";
 import { mongodb } from "@/database.ts";
 import { Env } from "@/core/utils/env.ts";
 import { setAttackMode } from "@/lib/security/attackMode.ts";
+import { auditSettled } from "@/lib/audit/audit.ts";
+import { Mailer } from "@/plugins/Huruf-Tech/thunder-core/lib/mailer.ts";
 import { deployOnPush } from "@/lib/deploy/deployments.ts";
 import { createState, SimAgent } from "@/tools/agent-sim/agent.ts";
 import { joinAsPartition } from "./_partition.ts";
@@ -240,6 +242,8 @@ Deno.test({
           assertEquals(refused.status, 403, JSON.stringify(refused.json));
           assertEquals(refused.json.code, "STEP_UP_REQUIRED");
 
+          const mails: { subject?: string }[] = [];
+          Mailer.onSendMail = (mail) => void mails.push(mail);
           const open = () =>
             admin.call("POST", "/streams/api/terminal/host", { server });
           const first = await open();
@@ -252,14 +256,28 @@ Deno.test({
           );
           const second = await open();
           assertEquals(second.status, 200, JSON.stringify(second.json));
-          const shells = await events("shellOpened");
+          // Audit entries now (PLAN §35.4), written after the response.
+          await auditSettled();
+          const shells = await db.collection("auditEvents").find({
+            action: "streams.openHostTerminal",
+            user: admin.user,
+            at: { $gte: started },
+          }).toArray();
           assertEquals(shells.length, 2);
           assertEquals(
             shells.filter((e) => e.notified).length,
             1,
             "one notice an hour",
           );
-          assertEquals(String(shells[0].server), server);
+          assertEquals(String(shells[0].target.id), server);
+          assertEquals(shells[0].detail, "opened a root shell on the host");
+          Mailer.onSendMail = undefined;
+          assertEquals(
+            mails.filter((m) => m.subject?.startsWith("A shell was opened"))
+              .length,
+            1,
+            "the owner is emailed once an hour",
+          );
         },
       );
 
@@ -304,6 +322,7 @@ Deno.test({
       await Promise.all([
         db.collection("accessControls").deleteOne({ role: fixtureRole }),
         db.collection("securityEvents").deleteMany({ at: { $gte: started } }),
+        db.collection("auditEvents").deleteMany({ at: { $gte: started } }),
         db.collection("twoFactors").deleteMany({ userId: admin.user }),
         db.collection("users").deleteMany({
           _id: { $in: made.map((u) => u._id) },

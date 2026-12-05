@@ -391,7 +391,7 @@ export default {
     const key = `${scope}.${name ?? ""}`;
 
     if (!access.open && !OPEN_ALWAYS.has(key)) {
-      await onOutsideSchedule(req, access).catch(() => {});
+      await onOutsideSchedule(req, access, key).catch(() => {});
       return Response.json({
         message: "Outside your working hours",
         code: "OUTSIDE_SCHEDULE",

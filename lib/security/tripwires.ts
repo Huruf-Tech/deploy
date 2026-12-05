@@ -5,7 +5,8 @@ import { userModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/user.ts";
 import { tenantModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/tenant.ts";
 import { serverModel } from "@/schemas/infrastructure/server.ts";
 import { streamSessionModel } from "@/schemas/infrastructure/stream.ts";
-import { securityEventModel } from "@/schemas/security/security.ts";
+import { auditEventModel } from "@/schemas/security/audit.ts";
+import { recordAudit, type TAuditEntry } from "@/lib/audit/audit.ts";
 import { BoundedCache } from "@/lib/core/boundedCache.ts";
 import { recordSecurityEvent, requestInfo } from "./events.ts";
 import { setAttackMode } from "./attackMode.ts";
@@ -96,17 +97,25 @@ export const onImpersonation = (
   }, req);
 
 const NOTICE_MS = 60 * 60_000;
+const noticed = new BoundedCache<string, true>({
+  maxEntries: 10_000,
+  ttlMs: NOTICE_MS,
+});
 
 /**
- * A shell was opened: recorded, and its workspace's owner emailed at most once
- * per user and server an hour, so they'd notice one they didn't open.
+ * A shell was opened: its audit entry is written here (PLAN §35.4), and the
+ * workspace's owner emailed at most once per user and server an hour, so
+ * they'd notice one they didn't open.
  */
-export async function onShellOpened(req: Request, stream: string) {
-  if (!/^[a-f0-9]{24}$/.test(stream)) return;
+export async function onShellOpened(
+  req: Request,
+  entry: TAuditEntry,
+  stream: string,
+) {
   const doc = await streamSessionModel.findOne({ _id: new ObjectId(stream) }, {
     projection: { tenant: 1, server: 1, createdBy: 1, kind: 1, params: 1 },
   });
-  if (!doc) return;
+  if (!doc) return await recordAudit(entry);
   const container = typeof doc.params.container === "string"
     ? doc.params.container
     : undefined;
@@ -115,30 +124,41 @@ export async function onShellOpened(req: Request, stream: string) {
     : container
     ? `opened a shell in ${container}`
     : "opened a root shell on the host";
-  const recent = await securityEventModel.findOne({
-    kind: "shellOpened",
-    user: doc.createdBy,
-    server: doc.server,
-    notified: true,
-    at: { $gt: new Date(Date.now() - NOTICE_MS) },
-  }, { projection: { _id: 1 } });
+  // This instance's own notices first: entries are written after the response.
+  const key = `${doc.createdBy}:${doc.server}`;
+  const noticedHere = !!noticed.get(key);
+  if (!noticedHere) noticed.set(key, true);
+  const [recent, server] = await Promise.all([
+    noticedHere || auditEventModel.findOne({
+      tenant: doc.tenant,
+      refs: doc.server,
+      user: doc.createdBy,
+      notified: true,
+      at: { $gt: new Date(Date.now() - NOTICE_MS) },
+    }, { projection: { _id: 1 } }),
+    serverModel.findOne({ _id: doc.server }, { projection: { name: 1 } }),
+  ]);
 
-  await recordSecurityEvent({
-    kind: "shellOpened",
-    severity: "info",
-    user: doc.createdBy,
-    tenant: doc.tenant,
-    server: doc.server,
+  await recordAudit({
+    ...entry,
+    target: {
+      kind: "server",
+      id: doc.server,
+      ...(server ? { name: server.name } : {}),
+    },
+    refs: [
+      doc.server,
+      ...(entry.refs ?? []).filter((r) => !r.equals(doc.server)),
+    ],
     detail: what,
     ...(recent ? {} : { notified: true }),
-  }, req);
+  });
   if (recent) return;
 
-  const [tenant, server, opener] = await Promise.all([
+  const [tenant, opener] = await Promise.all([
     tenantModel.findOne({ _id: doc.tenant }, {
       projection: { createdBy: 1, name: 1 },
     }),
-    serverModel.findOne({ _id: doc.server }, { projection: { name: 1 } }),
     userModel.findOne({ _id: doc.createdBy }, {
       projection: { name: 1, email: 1 },
     }),

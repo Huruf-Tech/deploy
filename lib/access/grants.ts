@@ -6,7 +6,14 @@ import { userModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/user.ts";
 import { tenantModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/tenant.ts";
 import { tenantMemberModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/tenantMember.ts";
 import { BoundedCache } from "@/lib/core/boundedCache.ts";
-import { recordSecurityEvent } from "@/lib/security/events.ts";
+import { withAuthSession } from "@/plugins/Huruf-Tech/thunder-core/utils/withAuthSession.ts";
+import { withTenant } from "@/plugins/Huruf-Tech/thunder-core/utils/withTenant.ts";
+import {
+  auditLater,
+  auditNote,
+  auditWho,
+  recordAudit,
+} from "@/lib/audit/audit.ts";
 import {
   serverGroupModel,
   serverModel,
@@ -34,8 +41,8 @@ import {
 /**
  * Giving and taking back access (PLAN §32): the owner manages every member,
  * a lead only the members they invited and only within what they may share.
- * Every change is a security event; Shell or Secrets given by a lead emails
- * the owner.
+ * Every change is a note on its audit entry; Shell or Secrets given by a
+ * lead emails the owner.
  */
 
 type TManager = TAccess;
@@ -114,20 +121,20 @@ const describeGrant = (g: TGrantInput) =>
     g.expiresAt ? ` until ${g.expiresAt.toISOString()}` : ""
   }`;
 
-async function audit(
+/** The change is a note on the request's audit entry (PLAN §35.4). */
+function audit(
   req: Request,
   access: TManager,
-  member: { user: ObjectId },
+  member: { _id: ObjectId; user: ObjectId },
   detail: string,
+  on?: ObjectId,
 ) {
   forgetAccess(access.tenant);
-  await recordSecurityEvent({
-    kind: "accessChanged",
-    severity: "info",
-    user: member.user,
-    tenant: access.tenant,
-    detail: `${detail} (by ${access.user})`,
-  }, req);
+  auditNote(req, {
+    target: { kind: "member", id: member._id },
+    detail,
+    refs: [member.user, ...(on ? [on] : [])],
+  });
 }
 
 /** Gives (or changes) access on one target: one grant per member and target. */
@@ -172,7 +179,7 @@ export async function grant(
     { ...doc, createdAt: new Date() },
     { upsert: true },
   );
-  await audit(req, access, member, `Gave ${describeGrant(input)}`);
+  audit(req, access, member, `Gave ${describeGrant(input)}`, target.id);
   if (!access.owner && (input.shell || input.secrets)) {
     await tellOwner(access, member.user, describeGrant(input));
   }
@@ -190,7 +197,7 @@ export async function revoke(
   if (!doc) throw Response.notFound("Access not found");
   const member = await managedMember(access, doc.member);
   await accessGrantModel.deleteOne({ _id: grantId });
-  await audit(
+  audit(
     req,
     access,
     member,
@@ -200,6 +207,7 @@ export async function revoke(
         target: { ...doc.target, id: doc.target.id?.toHexString() },
       } as TGrantInput)
     }`,
+    doc.target.id,
   );
 }
 
@@ -221,7 +229,7 @@ async function settings(
     },
     ...(Object.keys(unset).length ? { $unset: unset } : {}),
   }, { upsert: true });
-  await audit(req, access, member, detail);
+  audit(req, access, member, detail);
 }
 
 export const setSchedule = (
@@ -372,17 +380,25 @@ const refusedOutside = new BoundedCache<string, true>({
 export async function onOutsideSchedule(
   req: Request,
   access: Extract<TAccess, { owner: false }>,
+  action: string,
 ) {
   const key = access.member.toHexString();
   if (refusedOutside.get(key)) return;
   refusedOutside.set(key, true);
-  await recordSecurityEvent({
-    kind: "outsideSchedule",
-    severity: "info",
-    user: access.user,
-    tenant: access.tenant,
-    detail: `${req.method} ${new URL(req.url).pathname}`,
-  }, req);
+  const session = await withAuthSession(req, true);
+  if (!session) return;
+  const ctx = await withTenant(req, true).catch(() => undefined);
+  // An audit entry (PLAN §35.4); the hook leaves these refusals to this one.
+  auditLater(() =>
+    recordAudit({
+      ...auditWho(req, session, ctx),
+      tenant: access.tenant,
+      action,
+      status: 403,
+      code: "OUTSIDE_SCHEDULE",
+      detail: `${req.method} ${new URL(req.url).pathname}`.slice(0, 200),
+    })
+  );
 }
 
 /** A lead gave Shell or Secrets: the owner hears of it. */
