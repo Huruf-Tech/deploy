@@ -9,6 +9,7 @@ import {
   IconReportMoney,
   IconBucket,
   IconCloud,
+  IconSparkles,
   IconCash,
   IconServerBolt,
   IconBuildingStore,
@@ -58,6 +59,7 @@ import AlertHistory from "@/pages/alerts/History"
 import AuditLog from "@/pages/audit"
 import Members from "@/pages/members"
 import Clouds from "@/pages/clouds"
+import AiAccess from "@/pages/ai-access"
 import CloudConnection from "@/pages/clouds/Connection"
 import Member from "@/pages/members/Member"
 import { isOwnerNow } from "@/hooks/use-access"
@@ -302,6 +304,16 @@ export const routes: TRoutesOverride = {
   },
   // Machines are on the Servers pages; no page of their own.
   cloudMachines: { display: false },
+  // The MCP server (PLAN §34.6): connect an assistant, see what it did.
+  mcp: {
+    name: "AI access",
+    path: "ai-access",
+    group: "Configuration",
+    icon: IconSparkles,
+    priority: 6,
+    display: () => ThunderSDK.isPermitted("mcp", "call"),
+    Component: AiAccess,
+  },
   storages: {
     name: "Storage",
     path: "storage",

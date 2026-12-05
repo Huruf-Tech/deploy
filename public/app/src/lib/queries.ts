@@ -377,6 +377,23 @@ export const queries = {
           params: { id: server },
         })
     ),
+  /** Apps connected as the user's AI assistant (PLAN §34.6), from thunder-core's consents. */
+  mcpConsents: () =>
+    query(
+      ["oauth", "consents"],
+      async ({ signal }) => await ThunderSDK.oauth.consents({ signal })
+    ),
+  /** The user's API keys that carry an `mcp.*` scope. */
+  mcpKeys: () =>
+    query(["apiKeys", "mcp"], async ({ signal }) =>
+      (
+        await ThunderSDK.apiKeys.get({
+          signal,
+          params: {},
+          query: { limit: 200 },
+        })
+      ).results.filter((k) => k.scopes?.some((s) => s.startsWith("mcp.")))
+    ),
   /** Attack mode (PLAN §31.1): every dashboard shows a banner while it's on. */
   securityState: () =>
     query(["security", "state"], async ({ signal }) =>

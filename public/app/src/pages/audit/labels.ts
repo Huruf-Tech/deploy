@@ -13,6 +13,7 @@ type TT = (key: string, options?: Record<string, unknown>) => string
  * so a new route still reads as something.
  */
 export const ACTIONS: Record<string, string> = {
+  "mcp.connected": "Connected an AI assistant",
   "projects.create": "Created a project",
   "projects.update": "Changed a project's settings",
   "projects.del": "Deleted a project",
@@ -213,10 +214,15 @@ export const AREAS: Record<string, string> = {
   apiKeys: "API keys",
   oauthClients: "OAuth apps",
   tenants: "Workspace",
+  mcp: "AI assistants",
 }
 
 export const actionLabel = (t: TT, action: string) =>
-  ACTIONS[action] ? t(ACTIONS[action]) : action
+  ACTIONS[action]
+    ? t(ACTIONS[action])
+    : action.startsWith("mcp.")
+      ? t("Assistant used {{tool}}", { tool: action.slice(4) })
+      : action
 
 /** "Dashboard", "API key ci-deploy", "Claude (OAuth)", "Claude · deploy_project". */
 export function viaLabel(t: TT, via: TAuditEntry["via"]) {
