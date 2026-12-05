@@ -51,6 +51,7 @@ import {
   type TServer,
 } from "./server"
 import { MachinePanel } from "./MachinePanel"
+import { CloudPanel } from "./CloudPanel"
 import { MeasurementsPanel } from "./MeasurementsPanel"
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
@@ -434,6 +435,7 @@ export default function ServerDetail() {
   // Removing servers is the owner's alone (PLAN §32.2).
   const owner = useIsOwner()
   const access = useAccess()
+  const navigate = useNavigate()
   const { id = "" } = useParams<{ id: string }>()
   const [live, setLive] = React.useState<TLiveness>()
   const [removing, setRemoving] = React.useState(false)
@@ -565,6 +567,14 @@ export default function ServerDetail() {
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
+          {server.cloud && (
+            <CloudPanel
+              server={server._id}
+              name={server.name}
+              onChanged={reload}
+              onGone={() => navigate("/servers")}
+            />
+          )}
           {server.provider?.kind === "rented" && (
             <RentalPanel server={server._id} />
           )}

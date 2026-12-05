@@ -22,6 +22,7 @@ import { CodeBlock } from "@/components/console/code-block"
 import { Timeline } from "@/components/console/timeline"
 import { errorMessage } from "@/lib/utils"
 import { DirectChoice } from "./DirectChoice"
+import { CloudProgress, CloudTab } from "./CloudLaunch"
 
 type TProgress = Awaited<
   ReturnType<typeof ThunderSDK.servers.bootstrapProgress>
@@ -291,22 +292,33 @@ export function AddServerDialog({
   open,
   onOpenChange,
   onAdded,
+  owner = true,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onAdded: () => void
+  /** A cloud operator adds machines only through Cloud (PLAN §33.8). */
+  owner?: boolean
 }) {
   const { t } = useTranslation()
   const [session, setSession] = React.useState<string | null>(null)
+  const [cloudSession, setCloudSession] = React.useState<string | null>(null)
 
   const close = (next: boolean) => {
     onOpenChange(next)
-    if (!next) setSession(null)
+    if (!next) {
+      setSession(null)
+      setCloudSession(null)
+    }
+  }
+  const online = () => {
+    toast.success(t("Server online"))
+    onAdded()
   }
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("Add a server")}</DialogTitle>
           <DialogDescription>
@@ -316,25 +328,27 @@ export function AddServerDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {session ? (
-          <InstallProgress
-            session={session}
-            onOnline={() => {
-              toast.success(t("Server online"))
-              onAdded()
-            }}
-          />
+        {cloudSession ? (
+          <CloudProgress session={cloudSession} onOnline={online} />
+        ) : session ? (
+          <InstallProgress session={session} onOnline={online} />
+        ) : !owner ? (
+          <CloudTab owner={false} onStarted={setCloudSession} />
         ) : (
           <Tabs defaultValue="ssh">
             <TabsList className="w-full">
               <TabsTrigger value="ssh">{t("Over SSH")}</TabsTrigger>
               <TabsTrigger value="manual">{t("Manual")}</TabsTrigger>
+              <TabsTrigger value="cloud">{t("Cloud")}</TabsTrigger>
             </TabsList>
             <TabsContent value="ssh" className="pt-4">
               <SshForm onStarted={setSession} />
             </TabsContent>
             <TabsContent value="manual" className="pt-4">
               <ManualInstall />
+            </TabsContent>
+            <TabsContent value="cloud" className="pt-4">
+              <CloudTab owner onStarted={setCloudSession} />
             </TabsContent>
           </Tabs>
         )}

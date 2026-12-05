@@ -9,13 +9,15 @@ export function StatusPill({ state }: { state: TServerState }) {
   const label = {
     online: t("Online"),
     offline: t("Offline"),
+    stopped: t("Stopped"),
+    scheduled: t("Stopped by schedule"),
     pending: t("Waiting for approval"),
     rejected: t("Rejected"),
   }[state]
 
   return (
     <StatusBadge
-      state={state}
+      state={state === "scheduled" ? "stopped" : state}
       tone={state === "rejected" ? "danger" : undefined}
       label={label}
     />

@@ -4,6 +4,7 @@ import { IconPlus } from "@tabler/icons-react"
 
 import { Button } from "@/components/ui/button"
 import { useIsOwner } from "@/pages/rentals/rental"
+import { useAccess } from "@/hooks/use-access"
 import { AddServerDialog } from "./AddServerDialog"
 import { notifyServersChanged, setAddServerOpen } from "./events"
 
@@ -18,8 +19,11 @@ export function AddServerButton() {
   }
   // Unmounted while open (navigation): don't keep the list from refreshing.
   React.useEffect(() => () => setAddServerOpen(false), [])
-  // Adding servers is the owner's alone (PLAN §32.2).
-  if (!useIsOwner()) return null
+  // Adding servers is the owner's (PLAN §32.2), and a cloud operator's with
+  // Launch on a shared connection, through Cloud only (§33.8).
+  const owner = useIsOwner()
+  const { canLaunchCloud } = useAccess()
+  if (!owner && !canLaunchCloud) return null
 
   return (
     <>
@@ -30,6 +34,7 @@ export function AddServerButton() {
         open={open}
         onOpenChange={setOpen}
         onAdded={notifyServersChanged}
+        owner={!!owner}
       />
     </>
   )

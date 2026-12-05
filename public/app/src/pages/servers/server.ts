@@ -37,6 +37,15 @@ export const serverSchema = z.object({
       subscription: z.string().nullish(),
     })
     .nullish(),
+  /** Its machine in a cloud account (PLAN §33), when launched or linked there. */
+  cloud: z
+    .object({
+      provider: z.string(),
+      region: z.string(),
+      instanceId: z.string(),
+      instanceType: z.string(),
+    })
+    .nullish(),
   resources: z
     .object({
       cpu: z.number(),
@@ -96,13 +105,24 @@ export type TServer = z.infer<typeof serverSchema>
 export type TLiveness = Awaited<
   ReturnType<typeof ThunderSDK.servers.liveness>
 >[number]
-export type TServerState = "pending" | "online" | "offline" | "rejected"
+/** `stopped` and `scheduled`: a cloud machine off on purpose (PLAN §33.6), not an outage. */
+export type TServerState =
+  | "pending"
+  | "online"
+  | "offline"
+  | "stopped"
+  | "scheduled"
+  | "rejected"
 
 export const stateOf = (server: TServer, live?: TLiveness): TServerState =>
   server.status === "active"
     ? live?.online
       ? "online"
-      : "offline"
+      : live?.expectedOff === "stopped"
+        ? "stopped"
+        : live?.expectedOff === "schedule"
+          ? "scheduled"
+          : "offline"
     : server.status
 
 /** Hosts partitions, runs no projects itself (PLAN §27.2). */

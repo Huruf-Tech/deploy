@@ -365,7 +365,10 @@ export default function Overview() {
   const running = (projects ?? []).filter((p) => p.status === "running").length
   const failing = (projects ?? []).filter((p) => p.status === "failed").length
   const alertCount = openAlerts?.length ?? 0
-  const offline = (servers?.length ?? 0) - online.length
+  // Cloud machines stopped on purpose (PLAN §33.6) aren't an outage.
+  const offline = (servers ?? []).filter(
+    (s) => !s.online && !s.expectedOff
+  ).length
   const recent = [...(projects ?? [])]
     .filter((p) => p.lastDeployment)
     .sort((a, b) =>
@@ -395,10 +398,12 @@ export default function Overview() {
       sortValue: (s) => s.name,
       cell: (s) => (
         <span className="flex items-center gap-2 font-medium">
-          <StatusDot state={s.online ? "online" : "offline"} />
+          <StatusDot
+            state={s.online ? "online" : s.expectedOff ? "stopped" : "offline"}
+          />
           {s.name}
           <span className="sr-only">
-            {s.online ? t("online") : t("offline")}
+            {s.online ? t("online") : s.expectedOff ? t("stopped") : t("offline")}
           </span>
         </span>
       ),

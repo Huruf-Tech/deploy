@@ -443,7 +443,14 @@ function ServerTable({
 }) {
   const { t } = useTranslation()
   const state = (s: TServer) => stateOf(s, liveness.get(s._id))
-  const ORDER = { pending: 0, offline: 1, online: 2, rejected: 3 }
+  const ORDER: Record<string, number> = {
+    pending: 0,
+    offline: 1,
+    online: 2,
+    scheduled: 3,
+    stopped: 3,
+    rejected: 4,
+  }
 
   const columns: TColumn<TServer>[] = [
     {
