@@ -227,9 +227,10 @@ Project groups are **folders on the Projects page**, not a nav item, and since 2
   - **Turning it on:** they turn it on from the account menu ("Turn on attack mode…", a `ConfirmDialog` with a reason).
   - **State** comes from `useAttackMode` (`hooks/use-attack-mode.ts`), refreshed every minute.
 - **Fresh 2FA** (`lib/step-up.ts` + `components/step-up.tsx`, the dialog mounted once in the shell):
-  - Wrap a request that opens a shell or reveals a secret in `withStepUp(() => …)`. On `STEP_UP_REQUIRED` it asks for the authenticator code once, then runs the request again.
-  - Without 2FA on, the dialog links to the account's Security tab instead.
-  - New shell or secret actions use `withStepUp`; never ask for the code on the page itself.
+  - Wrap a request that opens a shell, reveals a secret or changes anything cloud in `withStepUp(() => …)`. On `STEP_UP_REQUIRED` it asks once, then runs the request again.
+  - The dialog offers **Use a passkey** first when the account has one (and the browser speaks WebAuthn's JSON forms), with the authenticator code beside it as "Or the code"; closing the browser's passkey prompt just says so.
+  - With neither a passkey nor 2FA, the dialog links to the account's Security tab instead.
+  - New shell, secret or cloud actions use `withStepUp`; never ask for the code on the page itself.
 
 ## 9f. Members and access (PLAN §32)
 
