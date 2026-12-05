@@ -48,7 +48,7 @@ import { GetProductsCommand, PricingClient } from "@aws-sdk/client-pricing";
 import { Response } from "@/core/http/response.ts";
 import { BoundedCache } from "@/lib/core/boundedCache.ts";
 import { keyring } from "@/lib/services.ts";
-import { inSchedule } from "@/lib/access/access.ts";
+import { inSchedule } from "@/lib/access/schedule.ts";
 import { powerEvents } from "@/lib/cloud/power.ts";
 import {
   type CloudProvider,

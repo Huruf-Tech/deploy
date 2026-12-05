@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import { inSchedule } from "@/lib/access/access.ts";
+import { inSchedule } from "@/lib/access/schedule.ts";
 import { serverModel } from "@/schemas/infrastructure/server.ts";
 import type { TAccessSchedule } from "@/schemas/security/access.ts";
 import type { TServerCloud } from "@/schemas/infrastructure/cloud.ts";
