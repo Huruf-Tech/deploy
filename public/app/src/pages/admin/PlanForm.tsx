@@ -45,6 +45,7 @@ const LIMITS = [
   ["aiRequestsPerMonth", "AI requests per month", 50],
   ["cloudConnections", "Cloud connections (per owner)", 3],
   ["cloudMachines", "Cloud machines", 10],
+  ["auditLogDays", "Audit log kept (days)", 90],
 ] as const
 
 const FEATURES = [
@@ -318,7 +319,10 @@ export default function PlanForm() {
               <Input
                 id={`limit-${key}`}
                 type="number"
-                min={key === "releasesKept" ? 1 : 0}
+                min={
+                  key === "auditLogDays" ? 7 : key === "releasesKept" ? 1 : 0
+                }
+                max={key === "auditLogDays" ? 400 : undefined}
                 step={1}
                 required
                 value={plan.limits[key]}

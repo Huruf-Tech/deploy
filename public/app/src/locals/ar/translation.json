@@ -2465,5 +2465,6 @@
   "Use your passkey, or the code from your authenticator app. It's good for 10 minutes.": "استخدم مفتاح المرور أو الرمز من تطبيق المصادقة. يبقى صالحًا 10 دقائق.",
   "Use your passkey. It's good for 10 minutes.": "استخدم مفتاح المرور. يبقى صالحًا 10 دقائق.",
   "Use a passkey": "استخدام مفتاح مرور",
-  "Or the code": "أو الرمز"
+  "Or the code": "أو الرمز",
+  "Audit log kept (days)": "مدة حفظ سجل التدقيق (بالأيام)"
 }

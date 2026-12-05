@@ -30,6 +30,8 @@ export const $planLimits = z.object({
   cloudConnections: z.number().int().min(0).default(3),
   /** Servers linked to a cloud machine, per workspace (within `servers`). */
   cloudMachines: z.number().int().min(0).default(10),
+  /** How long the workspace's audit log is kept (PLAN §35.6). */
+  auditLogDays: z.number().int().min(7).max(400).default(90),
 });
 
 export const $planFeatures = z.object({

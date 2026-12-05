@@ -19,6 +19,8 @@ export const SAFETY_LIMITS = {
   /** Cloud machines (PLAN §33.5). */
   SAFETY_CLOUD_LAUNCHES_PER_USER_PER_DAY: 20,
   SAFETY_CLOUD_CONNECTIONS_PER_USER: 10,
+  /** Audit entries per workspace an hour before its writes fold too (PLAN §35.5). */
+  SAFETY_AUDIT_PER_TENANT_PER_HOUR: 2_000,
 };
 
 export const safetyLimit = (key: keyof typeof SAFETY_LIMITS) =>

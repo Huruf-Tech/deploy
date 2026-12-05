@@ -4,6 +4,7 @@ import { paramsAsJson, queryAsJson } from "@/core/http/utils.ts";
 import { Response } from "@/core/http/response.ts";
 import { withAuthSession } from "@/plugins/Huruf-Tech/thunder-core/utils/withAuthSession.ts";
 import { isCookieSession } from "@/lib/security/stepUp.ts";
+import { requestJson } from "@/lib/core/requestJson.ts";
 import {
   accessOf,
   assertProject,
@@ -409,7 +410,6 @@ export default {
     }
     if (rule === "allow" || rule === "filtered") return;
 
-    let parsed: Record<string, unknown> | undefined;
     try {
       await rule({
         req,
@@ -417,14 +417,7 @@ export default {
         name: name ?? "",
         params: paramsAsJson(req),
         query: queryAsJson(req) as Record<string, unknown>,
-        body: async () =>
-          parsed ??= await req.clone().text().then((t) => {
-            try {
-              return t ? JSON.parse(t) : {};
-            } catch {
-              return {};
-            }
-          }),
+        body: () => requestJson(req),
       });
     } catch (e) {
       return refuse(e);

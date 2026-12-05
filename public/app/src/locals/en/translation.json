@@ -2465,5 +2465,6 @@
   "Use your passkey, or the code from your authenticator app. It's good for 10 minutes.": "Use your passkey, or the code from your authenticator app. It's good for 10 minutes.",
   "Use your passkey. It's good for 10 minutes.": "Use your passkey. It's good for 10 minutes.",
   "Use a passkey": "Use a passkey",
-  "Or the code": "Or the code"
+  "Or the code": "Or the code",
+  "Audit log kept (days)": "Audit log kept (days)"
 }

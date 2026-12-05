@@ -62,6 +62,7 @@ import {
   stepUpChallengeModel,
   stepUpModel,
 } from "@/schemas/security/security.ts";
+import { auditEventModel } from "@/schemas/security/audit.ts";
 import { bootstrapSessionModel } from "@/schemas/infrastructure/bootstrapSession.ts";
 import {
   streamChunkModel,
@@ -158,6 +159,32 @@ export const syncDeployIndexes = async () => {
     }),
     securityEventModel.createIndex({ kind: 1, user: 1, server: 1, at: -1 }, {
       name: "kind_user_server_at",
+    }),
+    // The audit log (PLAN §35.5): keyset pages by time, a person's, a
+    // project's or server's history (refs), an action's; account and staff
+    // entries; each entry expires by its plan's retention.
+    auditEventModel.createIndex({ tenant: 1, at: -1, _id: -1 }, {
+      name: "tenant_at",
+    }),
+    auditEventModel.createIndex({ tenant: 1, user: 1, at: -1, _id: -1 }, {
+      name: "tenant_user_at",
+    }),
+    auditEventModel.createIndex({ tenant: 1, refs: 1, at: -1, _id: -1 }, {
+      name: "tenant_refs_at",
+    }),
+    auditEventModel.createIndex({ tenant: 1, action: 1, at: -1, _id: -1 }, {
+      name: "tenant_action_at",
+    }),
+    auditEventModel.createIndex({ user: 1, at: -1, _id: -1 }, {
+      name: "user_at",
+    }),
+    auditEventModel.createIndex({ staff: 1, at: -1, _id: -1 }, {
+      name: "staff_at",
+      partialFilterExpression: { staff: true },
+    }),
+    auditEventModel.createIndex({ expiresAt: 1 }, {
+      name: "ttl",
+      expireAfterSeconds: 0,
     }),
     stepUpModel.createIndex({ expiresAt: 1 }, {
       name: "ttl",

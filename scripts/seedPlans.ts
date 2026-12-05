@@ -34,6 +34,7 @@ export const seedPlans = async () => {
     limits: {
       ...Object.fromEntries(Object.keys(limits).map((k) => [k, UNLIMITED])),
       releasesKept: 20,
+      auditLogDays: 400,
     },
     features: {
       blueGreen: true,
