@@ -32,12 +32,18 @@ async function entries(filter: Record<string, unknown>) {
   return await audit.find(filter, { sort: { at: 1, _id: 1 } }).toArray();
 }
 
-export async function join(who: TSession, owner: TSession, role: string) {
-  const invite = await owner.call("POST", "/tenantInvites/api", {
+/** Joins `owner`'s workspace, invited by `by` (the owner, or a lead in it). */
+async function join(
+  who: TSession,
+  owner: TSession,
+  role: string,
+  by: TSession = owner,
+) {
+  const invite = await by.call("POST", "/tenantInvites/api", {
     email: who.email,
     role,
     url: "http://localhost/invite/{{_id}}",
-  });
+  }, { "x-tenant-id": owner.tenant });
   assertEquals(invite.status, 200, JSON.stringify(invite.json));
   const joined = await who.call("POST", "/tenantMembers/api", {
     invite: invite.json._id,
@@ -283,6 +289,147 @@ Deno.test({
         db.collection("tenantInvites").deleteMany({ tenant: { $in: tenants } }),
       ]);
       for (const s of [owner, member, busy]) await s.cleanup();
+    }
+  },
+});
+
+Deno.test({
+  name: "audit: the owner sees everyone, everyone else their own (§35.7)",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async (t) => {
+    const owner = await testSession("auditv-owner");
+    const lead = await testSession("auditv-lead");
+    const member = await testSession("auditv-member");
+    const operator = await testSession("auditv-operator");
+    const sessions = [owner, lead, member, operator];
+    const tenant = owner.tenantId;
+    const project = new ObjectId();
+    const now = new Date();
+
+    try {
+      await db.collection("projects").insertOne({
+        _id: project,
+        tenant,
+        name: "shop",
+        slug: "shop",
+        kind: "app",
+        source: { type: "image", image: "nginx" },
+        servers: [],
+        placedOn: [],
+        createdBy: owner.user,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const asLead = await join(lead, owner, "lead");
+      // The lead's own team: still not theirs to watch.
+      const asMember = await join(member, owner, "member", lead);
+      const asOperator = await join(operator, owner, "cloudOperator");
+      const asOwner = (m: string, path: string, body?: unknown) =>
+        owner.call(m, path, body);
+      const callers = [asOwner, asLead, asMember, asOperator];
+
+      // Everyone tries the same change on the project (refused or not found).
+      for (const call of callers) {
+        const res = await call("PATCH", `/variables/api/${new ObjectId()}`, {
+          scope: "project",
+          project: String(project),
+          value: "x",
+        });
+        assert([403, 404].includes(res.status), JSON.stringify(res.json));
+      }
+      await auditSettled();
+      const users = (res: { json: { results: { user: string }[] } }) =>
+        res.json.results.map((e) => e.user).sort();
+      const history = `/auditEvents/api?ref=${project}`;
+
+      await t.step("the owner sees every member's activity", async () => {
+        const res = await asOwner("GET", history);
+        assertEquals(res.status, 200, JSON.stringify(res.json));
+        assertEquals(
+          users(res),
+          sessions.map((s) => String(s.user)).sort(),
+        );
+        const mine = res.json.results.find((e: { user: string }) =>
+          e.user === String(owner.user)
+        );
+        assertEquals(mine.userEmail, owner.email);
+        assertEquals(mine.action, "variables.update");
+      });
+
+      await t.step(
+        "a lead, a member and a cloud operator see their own",
+        async () => {
+          for (
+            const [call, who] of [
+              [asLead, lead],
+              [asMember, member],
+              [asOperator, operator],
+            ] as const
+          ) {
+            const res = await call("GET", history);
+            assertEquals(res.status, 200, JSON.stringify(res.json));
+            assertEquals(users(res), [String(who.user)]);
+            const page = await call("GET", "/auditEvents/api");
+            assert(
+              users(page).every((u) => u === String(who.user)),
+              JSON.stringify(page.json),
+            );
+            // Asking for someone else's narrows to nothing, never widens.
+            const other = await call(
+              "GET",
+              `/auditEvents/api?user=${owner.user}`,
+            );
+            assertEquals(other.json.results, []);
+          }
+        },
+      );
+
+      await t.step("account entries are the user's alone", async () => {
+        const res = await member.call("GET", "/auditEvents/api?account=true");
+        assertEquals(res.status, 200, JSON.stringify(res.json));
+        assert(res.json.results.length >= 1);
+        assertEquals(users(res).every((u) => u === String(member.user)), true);
+        assert(
+          res.json.results.some((e: { action: string }) =>
+            e.action === "tenantMembers.create"
+          ),
+        );
+      });
+
+      await t.step("pages are keyset, newest first", async () => {
+        const first = await asOwner("GET", "/auditEvents/api?limit=2");
+        assertEquals(first.json.results.length, 2);
+        assert(first.json.next);
+        const second = await asOwner(
+          "GET",
+          `/auditEvents/api?limit=2&cursor=${first.json.next}`,
+        );
+        const seen = new Set(
+          first.json.results.map((e: { _id: string }) => e._id),
+        );
+        assert(second.json.results.length >= 1);
+        assert(
+          second.json.results.every((e: { _id: string }) => !seen.has(e._id)),
+        );
+        assert(
+          new Date(first.json.results[1].at) >=
+            new Date(second.json.results[0].at),
+        );
+      });
+    } finally {
+      await auditSettled();
+      await Promise.all([
+        audit.deleteMany({
+          $or: [
+            { tenant: { $in: sessions.map((s) => s.tenantId) } },
+            { user: { $in: sessions.map((s) => s.user) } },
+          ],
+        }),
+        db.collection("projects").deleteOne({ _id: project }),
+        db.collection("tenantInvites").deleteMany({ tenant }),
+      ]);
+      for (const s of sessions) await s.cleanup();
     }
   },
 });

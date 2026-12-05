@@ -9,6 +9,7 @@ import { IconArrowLeft, IconRefresh, IconTrash } from "@tabler/icons-react"
 import { Page } from "@/components/page"
 import { PageHeader } from "@/components/console/page-header"
 import { Panel } from "@/components/console/panel"
+import { AuditTable } from "@/pages/audit/AuditTable"
 import { KeyValue } from "@/components/console/key-value"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -93,6 +94,17 @@ export default function ConnectionPage() {
 
       <SignInPanel connection={data} onChanged={changed} />
       <ServersDefaults connection={data} onSaved={changed} />
+      {ThunderSDK.isPermitted("auditEvents", "list") && (
+        <Panel title={t("Activity")} bodyClassName="p-0">
+          <AuditTable
+            filters={{ account: "true", ref: data._id }}
+            label={t("Activity")}
+            empty={t("Nothing recorded for this connection yet.")}
+            compact
+            bare
+          />
+        </Panel>
+      )}
 
       <RemoveDialog
         open={removing}

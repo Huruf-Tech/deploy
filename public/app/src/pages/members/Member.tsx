@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import {
   IconArrowLeft,
+  IconListSearch,
   IconCloud,
   IconFolder,
   IconPlus,
@@ -16,6 +17,7 @@ import {
 import { Page } from "@/components/page"
 import { PageHeader } from "@/components/console/page-header"
 import { Panel } from "@/components/console/panel"
+import { getLocalPath } from "@/core/lib/utils"
 import { DataTable, type TColumn } from "@/components/console/data-table"
 import { StatusBadge } from "@/components/console/status"
 import { ConfirmDialog } from "@/components/confirm-dialog"
@@ -188,14 +190,30 @@ export default function MemberPage() {
           </span>
         }
         actions={
-          <Button
-            size="sm"
-            variant="outline"
-            className="text-destructive-foreground"
-            onClick={() => setRemoving(true)}
-          >
-            <IconTrash aria-hidden /> {t("Remove")}
-          </Button>
+          <>
+            {owner && ThunderSDK.isPermitted("auditEvents", "list") && (
+              <Button
+                size="sm"
+                variant="outline"
+                render={
+                  <Link
+                    to={`${getLocalPath("monitoring/auditEvents")}?user=${data.user}`}
+                  />
+                }
+                nativeButton={false}
+              >
+                <IconListSearch aria-hidden /> {t("See their activity")}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-destructive-foreground"
+              onClick={() => setRemoving(true)}
+            >
+              <IconTrash aria-hidden /> {t("Remove")}
+            </Button>
+          </>
         }
       />
 
@@ -420,70 +438,73 @@ function GiveAccessDialog({
                 </SelectContent>
               </Select>
               {onClouds ? (
-                <Select
-                  value={target}
-                  onValueChange={(v) => v && setTarget(v)}
-                >
+                <Select value={target} onValueChange={(v) => v && setTarget(v)}>
                   <SelectTrigger className="min-w-0 flex-1">
                     <SelectValue placeholder={t("No cloud connections")} />
                   </SelectTrigger>
                   <SelectContent>
                     {clouds.map((c) => (
-                      <SelectItem key={c._id} value={`cloudConnection:${c._id}`}>
+                      <SelectItem
+                        key={c._id}
+                        value={`cloudConnection:${c._id}`}
+                      >
                         {c.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               ) : (
-              <Select value={target} onValueChange={(v) => v && setTarget(v)}>
-                <SelectTrigger className="min-w-0 flex-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">
-                    {onServers ? t("All servers") : t("All projects")}
-                  </SelectItem>
-                  {(onServers ? serverFolders : projectFolders).length > 0 && (
-                    <SelectGroup>
-                      <SelectLabel>{t("Folders")}</SelectLabel>
-                      {(onServers ? serverFolders : projectFolders).map((f) => (
-                        <SelectItem
-                          key={f._id}
-                          value={`${onServers ? "serverFolder" : "projectFolder"}:${f._id}`}
-                        >
-                          {f.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  )}
-                  {onServers && machines.length > 0 && (
+                <Select value={target} onValueChange={(v) => v && setTarget(v)}>
+                  <SelectTrigger className="min-w-0 flex-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">
+                      {onServers ? t("All servers") : t("All projects")}
+                    </SelectItem>
+                    {(onServers ? serverFolders : projectFolders).length >
+                      0 && (
+                      <SelectGroup>
+                        <SelectLabel>{t("Folders")}</SelectLabel>
+                        {(onServers ? serverFolders : projectFolders).map(
+                          (f) => (
+                            <SelectItem
+                              key={f._id}
+                              value={`${onServers ? "serverFolder" : "projectFolder"}:${f._id}`}
+                            >
+                              {f.name}
+                            </SelectItem>
+                          )
+                        )}
+                      </SelectGroup>
+                    )}
+                    {onServers && machines.length > 0 && (
+                      <SelectGroup>
+                        <SelectLabel>
+                          {t("Machines, with their partitions")}
+                        </SelectLabel>
+                        {machines.map((s) => (
+                          <SelectItem key={s._id} value={`server:${s._id}`}>
+                            {s.name}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    )}
                     <SelectGroup>
                       <SelectLabel>
-                        {t("Machines, with their partitions")}
+                        {onServers ? t("Servers") : t("Projects")}
                       </SelectLabel>
-                      {machines.map((s) => (
-                        <SelectItem key={s._id} value={`server:${s._id}`}>
-                          {s.name}
+                      {(onServers ? others : projects).map((x) => (
+                        <SelectItem
+                          key={x._id}
+                          value={`${onServers ? "server" : "project"}:${x._id}`}
+                        >
+                          {x.name}
                         </SelectItem>
                       ))}
                     </SelectGroup>
-                  )}
-                  <SelectGroup>
-                    <SelectLabel>
-                      {onServers ? t("Servers") : t("Projects")}
-                    </SelectLabel>
-                    {(onServers ? others : projects).map((x) => (
-                      <SelectItem
-                        key={x._id}
-                        value={`${onServers ? "server" : "project"}:${x._id}`}
-                      >
-                        {x.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+                  </SelectContent>
+                </Select>
               )}
             </div>
           </Field>
@@ -500,7 +521,9 @@ function GiveAccessDialog({
                     <SelectItem value="power">
                       {t("Start and stop machines")}
                     </SelectItem>
-                    <SelectItem value="launch">{t("Launch machines")}</SelectItem>
+                    <SelectItem value="launch">
+                      {t("Launch machines")}
+                    </SelectItem>
                   </>
                 ) : (
                   <>
@@ -525,22 +548,22 @@ function GiveAccessDialog({
                       "Also launch machines with it, within its allowed regions and sizes. They get Deploy on what they launch."
                     )
                 : onServers
-                ? level === "use"
-                  ? t(
-                      "They can put projects here without seeing the server or what else runs on it."
-                    )
-                  : level === "view"
+                  ? level === "use"
                     ? t(
-                        "They see the server and its metrics, not its projects."
+                        "They can put projects here without seeing the server or what else runs on it."
                       )
+                    : level === "view"
+                      ? t(
+                          "They see the server and its metrics, not its projects."
+                        )
+                      : t(
+                          "They see the server and manage the projects that run only on servers they can deploy to."
+                        )
+                  : level === "view"
+                    ? t("Status, deployments, logs and non-secret variables.")
                     : t(
-                        "They see the server and manage the projects that run only on servers they can deploy to."
-                      )
-                : level === "view"
-                  ? t("Status, deployments, logs and non-secret variables.")
-                  : t(
-                      "Deploy, restart, stop, roll back, settings, domains and adding variables."
-                    )}
+                        "Deploy, restart, stop, roll back, settings, domains and adding variables."
+                      )}
             </FieldDescription>
           </Field>
 

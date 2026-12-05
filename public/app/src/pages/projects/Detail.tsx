@@ -56,6 +56,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { AuditTable } from "@/pages/audit/AuditTable"
 import { PageHeader } from "@/components/console/page-header"
 import { Panel } from "@/components/console/panel"
 import { TemplateVersion } from "./TemplateVersion"
@@ -1150,6 +1151,7 @@ export default function ProjectDetail() {
     (location.state as { tab?: string } | null)?.tab ?? "overview"
   )
   const canDomains = ThunderSDK.isPermitted("domains", "list")
+  const canAudit = ThunderSDK.isPermitted("auditEvents", "list")
   const [open, setOpen] = React.useState<string | null>(null)
   const [logs, setLogs] = React.useState<{
     server: string
@@ -1359,6 +1361,9 @@ export default function ProjectDetail() {
                 <TabsTrigger value="domains">{t("Domains")}</TabsTrigger>
               )}
               <TabsTrigger value="settings">{t("Settings")}</TabsTrigger>
+              {canAudit && (
+                <TabsTrigger value="activity">{t("Activity")}</TabsTrigger>
+              )}
             </TabsList>
           }
         />
@@ -1590,6 +1595,16 @@ export default function ProjectDetail() {
             onSaved={refresh}
           />
         </TabsContent>
+
+        {canAudit && (
+          <TabsContent value="activity">
+            <AuditTable
+              filters={{ ref: project._id }}
+              label={t("Activity")}
+              empty={t("Nothing recorded for this project yet.")}
+            />
+          </TabsContent>
+        )}
       </Tabs>
 
       <DeploymentSheet

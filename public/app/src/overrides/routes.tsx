@@ -14,6 +14,7 @@ import {
   IconBuildingStore,
   IconCoin,
   IconHistory,
+  IconListSearch,
   IconBraces,
   IconBrandGithub,
   IconFolders,
@@ -54,6 +55,7 @@ import ControlPlane from "@/pages/admin/ControlPlane"
 import Network from "@/pages/network"
 import AlertRules from "@/pages/alerts"
 import AlertHistory from "@/pages/alerts/History"
+import AuditLog from "@/pages/audit"
 import Members from "@/pages/members"
 import Clouds from "@/pages/clouds"
 import CloudConnection from "@/pages/clouds/Connection"
@@ -340,6 +342,17 @@ export const routes: TRoutesOverride = {
     priority: 1,
     display: () => ThunderSDK.isPermitted("alertEvents", "list"),
     Component: AlertHistory,
+  },
+
+  // Who did what (PLAN §35.9): everyone, narrowed to their own but the owner.
+  auditEvents: {
+    name: "Audit log",
+    path: "auditEvents",
+    group: "Monitoring",
+    icon: IconListSearch,
+    priority: 2,
+    display: () => ThunderSDK.isPermitted("auditEvents", "list"),
+    Component: AuditLog,
   },
 
   // GitHub's callbacks; nothing to show in the dashboard.

@@ -54,6 +54,7 @@ import {
 import { MachinePanel } from "./MachinePanel"
 import { CloudPanel } from "./CloudPanel"
 import { MeasurementsPanel } from "./MeasurementsPanel"
+import { AuditTable } from "@/pages/audit/AuditTable"
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
 
@@ -565,6 +566,17 @@ export default function ServerDetail() {
                 "Metrics and logs stay on the server and are streamed only while it is connected."
               )}
             />
+          )}
+          {ThunderSDK.isPermitted("auditEvents", "list") && (
+            <Panel title={t("Activity")} bodyClassName="p-0">
+              <AuditTable
+                filters={{ ref: server._id }}
+                label={t("Activity")}
+                empty={t("Nothing recorded for this server yet.")}
+                compact
+                bare
+              />
+            </Panel>
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-4">

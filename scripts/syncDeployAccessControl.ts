@@ -58,6 +58,8 @@ export const syncDeployAccessControl = async () => {
     "networks",
     "alertRules",
     "alertEvents",
+    // The audit log (PLAN §35.7): the owner sees everyone's, others their own.
+    "auditEvents",
     // Attack mode's state and 2FA confirmation; switching checks for the listed admins (PLAN §31).
     "security",
     // Cloud machines (PLAN §33): a user's own connections, and machines in a

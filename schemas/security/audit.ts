@@ -58,3 +58,51 @@ export type TAuditVia = z.output<typeof $auditVia>;
 export const auditEventModel = mongodb.db().collection<TAuditEvent>(
   "auditEvents",
 );
+
+/** Filters of the audit log's page and export (PLAN §35.9). */
+export const $auditQuery = z.object({
+  user: $objectId.optional().describe("A person (the owner's view)"),
+  ref: $objectId.optional().describe(
+    "A project, server, connection… and everything that touched it",
+  ),
+  area: z.string().regex(/^[a-zA-Z]{1,40}$/).optional().describe(
+    "Every action of a router, e.g. projects",
+  ),
+  action: z.string().regex(/^[a-zA-Z]{1,40}\.[a-zA-Z]{0,60}$/).optional(),
+  via: $auditVia.shape.kind.optional(),
+  outcome: z.enum(["done", "refused", "failed"]).optional(),
+  within: z.enum(["24h", "7d", "30d"]).optional().describe(
+    "The last day, week or month (instead of since)",
+  ),
+  since: z.coerce.date().optional(),
+  until: z.coerce.date().optional(),
+});
+
+export type TAuditQuery = z.output<typeof $auditQuery>;
+
+/** An entry as the dashboard reads it, with names looked up for the page. */
+export const $auditView = $auditEvent.omit({
+  tenant: true,
+  user: true,
+  refs: true,
+  via: true,
+  target: true,
+  expiresAt: true,
+  notified: true,
+}).extend({
+  _id: z.string(),
+  user: z.string(),
+  userName: z.string().optional(),
+  userEmail: z.string().optional(),
+  /** The account is gone: the page says "Deleted user". */
+  userDeleted: z.boolean().optional(),
+  via: $auditVia.omit({ id: true }).extend({
+    id: z.string().optional(),
+    name: z.string().optional(),
+  }),
+  target: $auditTarget.omit({ id: true }).extend({
+    id: z.string().optional(),
+    /** Whether a server or project still exists, for the link. */
+    exists: z.boolean().optional(),
+  }).optional(),
+});

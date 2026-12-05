@@ -215,6 +215,14 @@ export const queries = {
         })
     ),
 
+  /** One page of the audit log (PLAN §35.9); later pages load on demand. */
+  auditEvents: (q: TQueryOf<typeof ThunderSDK.auditEvents.list>) =>
+    query(["auditEvents", JSON.stringify(q)], async ({ signal }) =>
+      can("auditEvents", "list")
+        ? await ThunderSDK.auditEvents.list({ query: q, signal })
+        : { results: [] }
+    ),
+
   billing: () =>
     query(
       ["billing"],
