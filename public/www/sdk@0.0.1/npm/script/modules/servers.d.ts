@@ -41,7 +41,7 @@ export type get$return = {
         };
         pairingCode?: string | undefined;
         pairingExpiresAt?: Date | undefined;
-        installMethod: "manual" | "ssh";
+        installMethod: "manual" | "ssh" | "cloud";
         provider: {
             kind: "machine" | "partition" | "rented" | "direct";
             host?: string | undefined;
@@ -185,6 +185,25 @@ export type get$return = {
             country?: string | undefined;
             ip: string;
             at: Date;
+        } | undefined;
+        cloud?: {
+            connection: string;
+            provider: "aws";
+            region: string;
+            instanceId: string;
+            instanceType: string;
+            arch: "amd64" | "arm64";
+            launchedByUs: boolean;
+            schedule?: {
+                timezone: string;
+                windows: {
+                    days: number[];
+                    from: string;
+                    to: string;
+                }[];
+            } | undefined;
+            keepUntil?: Date | undefined;
+            poweredOff?: Date | undefined;
         } | undefined;
         tunnelPort?: number | undefined;
         acceptedBy?: string | undefined;
@@ -396,6 +415,8 @@ export type liveness$return = {
     online: boolean;
     lastSeenAt: string;
     offlineSince?: string | undefined;
+    /** A cloud machine off on purpose (PLAN §33.6): not an outage */
+    expectedOff?: ("stopped" | "schedule") | undefined;
 }[];
 export declare const serversModule: (sdk: typeof BaseSDK) => {
     readonly type: {

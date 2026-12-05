@@ -27,6 +27,8 @@ import { variablesModule } from "./modules/variables.js";
 import { homeModule } from "./modules/home.js";
 import { indexModule } from "./modules/index.js";
 import { agentsModule } from "./modules/agents.js";
+import { cloudMachinesModule } from "./modules/cloudMachines.js";
+import { cloudsModule } from "./modules/clouds.js";
 import { networksModule } from "./modules/networks.js";
 import { registriesModule } from "./modules/registries.js";
 import { serverGroupsModule } from "./modules/serverGroups.js";
@@ -154,6 +156,8 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "home",
         "index",
         "agents",
+        "cloudMachines",
+        "clouds",
         "networks",
         "registries",
         "serverGroups",
@@ -311,6 +315,18 @@ Object.defineProperty(ThunderSDK, "agents", {
     configurable: true,
     writable: true,
     value: agentsModule(_a)
+});
+Object.defineProperty(ThunderSDK, "cloudMachines", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: cloudMachinesModule(_a)
+});
+Object.defineProperty(ThunderSDK, "clouds", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: cloudsModule(_a)
 });
 Object.defineProperty(ThunderSDK, "networks", {
     enumerable: true,

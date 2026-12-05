@@ -30,6 +30,8 @@ const variables_js_1 = require("./modules/variables.js");
 const home_js_1 = require("./modules/home.js");
 const index_js_1 = require("./modules/index.js");
 const agents_js_1 = require("./modules/agents.js");
+const cloudMachines_js_1 = require("./modules/cloudMachines.js");
+const clouds_js_1 = require("./modules/clouds.js");
 const networks_js_1 = require("./modules/networks.js");
 const registries_js_1 = require("./modules/registries.js");
 const serverGroups_js_1 = require("./modules/serverGroups.js");
@@ -158,6 +160,8 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "home",
         "index",
         "agents",
+        "cloudMachines",
+        "clouds",
         "networks",
         "registries",
         "serverGroups",
@@ -315,6 +319,18 @@ Object.defineProperty(ThunderSDK, "agents", {
     configurable: true,
     writable: true,
     value: (0, agents_js_1.agentsModule)(_a)
+});
+Object.defineProperty(ThunderSDK, "cloudMachines", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: (0, cloudMachines_js_1.cloudMachinesModule)(_a)
+});
+Object.defineProperty(ThunderSDK, "clouds", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: (0, clouds_js_1.cloudsModule)(_a)
 });
 Object.defineProperty(ThunderSDK, "networks", {
     enumerable: true,

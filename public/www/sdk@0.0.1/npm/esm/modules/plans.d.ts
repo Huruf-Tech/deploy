@@ -35,6 +35,8 @@ export type create$body = {
         registries?: number;
         domains?: number;
         aiRequestsPerMonth?: number;
+        cloudConnections?: number;
+        cloudMachines?: number;
     };
     features?: {
         blueGreen?: boolean;
@@ -42,6 +44,7 @@ export type create$body = {
         privateNetwork?: boolean;
         backups?: boolean;
         aiAssistant?: boolean;
+        cloudMachines?: boolean;
     };
     commission?: number;
     isFree?: boolean;
@@ -100,6 +103,8 @@ export type get$return = {
             registries: number;
             domains: number;
             aiRequestsPerMonth: number;
+            cloudConnections: number;
+            cloudMachines: number;
         };
         features: {
             blueGreen: boolean;
@@ -107,6 +112,7 @@ export type get$return = {
             privateNetwork: boolean;
             backups: boolean;
             aiAssistant: boolean;
+            cloudMachines: boolean;
         };
         commission: number;
         isFree: boolean;
@@ -155,6 +161,8 @@ export type update$body = {
         registries?: number;
         domains?: number;
         aiRequestsPerMonth?: number;
+        cloudConnections?: number;
+        cloudMachines?: number;
     } | undefined) | undefined;
     features?: ({
         blueGreen?: boolean;
@@ -162,6 +170,7 @@ export type update$body = {
         privateNetwork?: boolean;
         backups?: boolean;
         aiAssistant?: boolean;
+        cloudMachines?: boolean;
     } | undefined) | undefined;
     commission?: (number | undefined) | undefined;
     isFree?: (boolean | undefined) | undefined;

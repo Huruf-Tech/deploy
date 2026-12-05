@@ -146,6 +146,8 @@ export type placementInfo$return = {
         [K in string]: string;
     };
     online: boolean;
+    /** A cloud machine off on purpose (PLAN §33.6) */
+    expectedOff?: ("stopped" | "schedule") | undefined;
     cpuCores: number;
     memoryMb: number;
     cpuReserved: number;

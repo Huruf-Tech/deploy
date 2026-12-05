@@ -27,6 +27,8 @@ import { variablesModule } from "./modules/variables.ts";
 import { homeModule } from "./modules/home.ts";
 import { indexModule } from "./modules/index.ts";
 import { agentsModule } from "./modules/agents.ts";
+import { cloudMachinesModule } from "./modules/cloudMachines.ts";
+import { cloudsModule } from "./modules/clouds.ts";
 import { networksModule } from "./modules/networks.ts";
 import { registriesModule } from "./modules/registries.ts";
 import { serverGroupsModule } from "./modules/serverGroups.ts";
@@ -84,6 +86,8 @@ export class ThunderSDK extends BaseSDK {
         "home",
         "index",
         "agents",
+        "cloudMachines",
+        "clouds",
         "networks",
         "registries",
         "serverGroups",
@@ -137,6 +141,8 @@ export class ThunderSDK extends BaseSDK {
     static home: ReturnType<typeof homeModule> = homeModule(this);
     static index: ReturnType<typeof indexModule> = indexModule(this);
     static agents: ReturnType<typeof agentsModule> = agentsModule(this);
+    static cloudMachines: ReturnType<typeof cloudMachinesModule> = cloudMachinesModule(this);
+    static clouds: ReturnType<typeof cloudsModule> = cloudsModule(this);
     static networks: ReturnType<typeof networksModule> = networksModule(this);
     static registries: ReturnType<typeof registriesModule> = registriesModule(this);
     static serverGroups: ReturnType<typeof serverGroupsModule> = serverGroupsModule(this);

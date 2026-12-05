@@ -24,6 +24,11 @@ export type me$return = {
         deploy: boolean;
         secrets: boolean;
     }[];
+    clouds: {
+        _id: string;
+        power: boolean;
+        launch: boolean;
+    }[];
 };
 export type members$return = {
     _id: string;
@@ -74,12 +79,12 @@ export type member$return = {
     access: {
         _id: string;
         target: {
-            kind: "server" | "serverFolder" | "allServers" | "project" | "projectFolder" | "allProjects";
+            kind: "server" | "serverFolder" | "allServers" | "project" | "projectFolder" | "allProjects" | "cloudConnection";
             id?: string | undefined;
         };
         /** The server's, project's or folder's */
         name: string;
-        level: "use" | "view" | "deploy";
+        level: "use" | "view" | "deploy" | "power" | "launch";
         shell?: boolean | undefined;
         secrets?: boolean | undefined;
         share?: boolean | undefined;
@@ -91,11 +96,11 @@ export type grantAccess$params = {
 };
 export type grantAccess$body = {
     target: {
-        kind: "server" | "serverFolder" | "allServers" | "project" | "projectFolder" | "allProjects";
+        kind: "server" | "serverFolder" | "allServers" | "project" | "projectFolder" | "allProjects" | "cloudConnection";
         /** The server, project or folder; none for all */
         id?: string | undefined;
     };
-    level: "use" | "view" | "deploy";
+    level: "use" | "view" | "deploy" | "power" | "launch";
     shell?: boolean | undefined;
     secrets?: boolean | undefined;
     /** A lead may pass it on to their team */

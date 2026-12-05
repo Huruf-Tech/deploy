@@ -26,6 +26,8 @@ import { variablesModule } from "./modules/variables.js";
 import { homeModule } from "./modules/home.js";
 import { indexModule } from "./modules/index.js";
 import { agentsModule } from "./modules/agents.js";
+import { cloudMachinesModule } from "./modules/cloudMachines.js";
+import { cloudsModule } from "./modules/clouds.js";
 import { networksModule } from "./modules/networks.js";
 import { registriesModule } from "./modules/registries.js";
 import { serverGroupsModule } from "./modules/serverGroups.js";
@@ -81,6 +83,8 @@ export declare class ThunderSDK extends BaseSDK {
     static home: ReturnType<typeof homeModule>;
     static index: ReturnType<typeof indexModule>;
     static agents: ReturnType<typeof agentsModule>;
+    static cloudMachines: ReturnType<typeof cloudMachinesModule>;
+    static clouds: ReturnType<typeof cloudsModule>;
     static networks: ReturnType<typeof networksModule>;
     static registries: ReturnType<typeof registriesModule>;
     static serverGroups: ReturnType<typeof serverGroupsModule>;

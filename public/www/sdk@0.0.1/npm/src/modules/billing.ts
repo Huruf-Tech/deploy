@@ -27,6 +27,8 @@ export type get$return = {
         registries: number;
         domains: number;
         aiRequestsPerMonth: number;
+        cloudConnections: number;
+        cloudMachines: number;
     };
     features: {
         blueGreen: boolean;
@@ -34,6 +36,7 @@ export type get$return = {
         privateNetwork: boolean;
         backups: boolean;
         aiAssistant: boolean;
+        cloudMachines: boolean;
     };
     period?: {
         periodStart: Date;
@@ -95,6 +98,8 @@ export type plans$return = {
         registries: number;
         domains: number;
         aiRequestsPerMonth: number;
+        cloudConnections: number;
+        cloudMachines: number;
     };
     features: {
         blueGreen: boolean;
@@ -102,6 +107,7 @@ export type plans$return = {
         privateNetwork: boolean;
         backups: boolean;
         aiAssistant: boolean;
+        cloudMachines: boolean;
     };
     commission: number;
     isFree: boolean;
