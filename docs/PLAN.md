@@ -134,6 +134,7 @@ A free-to-use SaaS that deploys and operates apps on **the user's own machines**
 | D51 | **Direct servers (§27.6, owner 2026-11-26):** an exception to D48: a machine chosen at install ("Run apps directly on this machine") runs projects itself, without Sysbox, and acts like a partition (`provider.kind: "direct"`, a plan slot). It never hosts partitions; switching either way means reinstalling. For dedicated servers, where partitions only cost resources. |
 | D53 | **Attack mode, tripwires and fresh 2FA (Phase 21, §31, owner 2026-11-30):** after the 2026-11-28 report (§31). Attack mode freezes the control plane for everyone except the admins listed in `ATTACK_MODE_ADMINS`: running apps and agents keep working; changes, secrets and shells stop. It is easy to turn on (a listed admin, the CLI, or the root tripwire) and hard to turn off (a listed admin with a fresh 2FA code, or the CLI). Tripwires refuse and report what should never happen, instead of looking for unusual behaviour. Shells and secret reveals need a 2FA code from the last 10 minutes. Skipped for now: host shells off by default, a lock in the agent, an admin IP allow-list, shell recording; verified email is done in thunder-core. |
 | D54 | **Access per server and project (Phase 22, §32, owner 2026-12-04):** members start with nothing and see and act only on what they are given (servers, machines, projects, or folders of them), at a level (View or Deploy) with Shell and Secrets as separate switches that need 2FA. Team leads pass on part of their access to people they invite. A weekly schedule says when each member has access. Destructive server actions are the owner's alone. Planned; nothing starts before the owner says go. |
+| D55 | **Cloud machines, AWS first (Phase 20, §33, owner 2026-12-05):** each user connects their own cloud accounts (several, of any providers; AWS through a role with an external ID), each with its own settings, and launches Ubuntu machines from Add server, links and manages existing instances, and stops them outside power schedules run by EventBridge Scheduler in their account (no cron with us). A Cloud operator role sees only the connections shared with it (Power or Launch). Plans decide who gets it. One `CloudProvider` interface, so other clouds are classes. Planned; nothing starts before the owner says go. |
 | D52 | **The agent's timer (§10.1, owner 2026-11-27):** scheduled jobs run on each agent, from its desired state, never in the control plane (still no cron there, D34). One goroutine checks every job once a minute and at most two run at once; a failing, hanging or panicking job is reported, never fatal. A job is either a **built-in action** that needs the agent's internals (the restart, through the reconciler) or **`exec`**, a host command the control plane writes, so new jobs need no agent release. Users never type host commands. |
 | D46 | **Payments through Stripe, saved cards first (Phase 15, §25):** customers save a card on a Billing page (Stripe Elements; card data never touches us) and are charged later, off session, when a renewal or payment is short, and on demand through "Add funds". Money always lands in the thunder-core wallet first (`Wallet.ensureBalance` / `addBalance` / `settleTopup`), and every charge still goes through `BillingService`. USD only for now. Gateways sit behind one `PaymentGateway` interface, so more can join the same Billing page later. |
 | D42 | **Managed servers (optional, needs owner consent):** provision EC2 instances on the platform's AWS account and bill plan + metered usage from the wallet. The MVP only prepares the seams (§24). |
@@ -1665,6 +1666,15 @@ The owner (2026-12-04): employees see and act only on the servers and projects t
 - **22f 2FA and the audit trail** (§32.6): Shell and Secrets need 2FA and never work through API keys; every change is a security event.
   - **Status: built (pending review), with 22b:** shells and secrets refused to a member's API keys and OAuth tokens; §31.3's fresh code still applies; `accessChanged` and `outsideSchedule` security events; the owner emailed when a lead gives Shell or Secrets.
 
+### Phase 20 — Cloud machines, AWS first (planned, D55, §33)
+The owner (2026-12-05): launch and manage cloud machines from the dashboard and cut their cost with power schedules; connections belong to users, several per user, each with its own settings. Replaces the old Phase 20 (pool machines on AWS): the admin connects the platform's account like any user. Each sub-phase is reviewed before the next; nothing starts before the owner says go.
+- **20a Connections and plans** (§33.2, §33.3, §33.5, §33.9): the Clouds page, a connection's Connection and Servers sections.
+- **20b Launch** (§33.4): the Cloud tab in Add server, the cloud-init join, progress, console output, prices.
+- **20c Existing instances and power actions** (§33.7).
+- **20d Power schedules** (§33.6).
+- **20e The Cloud operator role** (§33.8).
+- **20f Resize and grow disk** (§33.7, agent `disk.grow`).
+
 ### Phase 14 — Backlog (after MVP)
 - Ability to upgrade already installed agent along with its deps — **done (pending review):**
   - Agents report the SHA-256 of their binary. The control plane compares it with the `SHA256SUMS` the installer uses (`AGENT_DOWNLOAD_BASE`; optional `AGENT_CHECKSUMS_BASE` when the control plane reaches that host under another address), cached 5 minutes.
@@ -1681,7 +1691,7 @@ The owner (2026-12-04): employees see and act only on the servers and projects t
 - PR preview deployments (consent needed)
 - macOS agent (consent needed)
 - **More roles** (owner agrees): viewer (read-only), developer (projects and variables only), billing manager, and per-project access.
-- Managed servers on our AWS account (D42, §24): now Phase 20, after the market (D50, §30)
+- Managed servers on our AWS account (D42, §24): a later variant of Phase 20 (§33.1)
 
 ---
 
@@ -2954,3 +2964,167 @@ These look for things that should never happen, not for unusual behaviour, so ev
 - **Removing a member removes the members they invited**, in the same transaction (Q4). Today nothing does.
 - **The owner can update and remove any member** of their workspace. Today `tenantMembers` patch and delete are limited to the member's inviter (`createdBy`), so the owner can't remove someone a lead invited.
 - **Optional:** members list only the members they invited, plus themselves. Today any member can list every member of the workspace, with their emails.
+
+---
+
+## 33. Cloud machines: AWS first (D55, Phase 20)
+
+### 33.1 Goal and scope
+The owner (2026-12-05): launch cloud machines from the dashboard, manage existing ones, and cut their cost, starting with power schedules. Designed so more clouds and features join later.
+- **The user's own cloud accounts:** each user connects their own; the cloud bills them directly, and we neither pay nor meter. §24 (our account, billed from the wallet) stays a later variant.
+- **Connections belong to the user, not the workspace** (like global variables, D26), and a user may have several, of any providers: two AWS accounts and one Hetzner, say.
+- **Each connection has its own settings** (§33.5), set by the user who connects it.
+- **Plans decide who gets it** (§33.9); admins set that in the plans they create.
+- **Platform capacity comes with it:** since D49 an admin adds the platform's machines like any customer, so the admin connecting the platform's AWS account replaces the old Phase 20 ("pool machines provisioned on AWS").
+- **AWS first.** Hetzner and others are classes behind one interface (§33.2).
+
+### 33.2 Design: connections, providers, and a link on the server
+- **`cloudConnections`** (per user): `user`, `name`, `provider` (`aws`, later `hetzner`…), `verifiedAt`, `error`, and two kinds of settings kept apart (§33.5): the **connection** (how we sign in, §33.3; what the provider offers) and one section per **Huruf Deploy feature** that uses it (`features.servers` now; registry, storage and DNS later).
+- **Using a connection in a workspace:** its user can use it in any workspace they own whose plan includes cloud machines. Cloud operators use one only when it's shared with them (§33.8).
+- **`servers.cloud`** (optional): `{ connection, provider, region, instanceId, instanceType, arch, volumeId, launchedByUs, schedule?, overrideUntil? }`. It sits beside `provider.kind`: a cloud machine is still a `machine` or `direct` server (§27), so partitions, the market and Phase 22 grants work unchanged.
+  - **When the connection is removed** (or its user leaves the workspace), the server keeps running and keeps its agent; its cloud actions show "Connection removed". Removing a connection first offers to delete its power schedules, while we can still reach the account.
+- **`CloudProvider` interface** (§23.3; replaces the planned `AwsManagedProvisioner`):
+  - **Methods:** `verify`, `catalog(region)` (sizes and prices), `image(region, arch)`, `launch(spec)`, `describe(ids)`, `start`, `stop`, `reboot`, `terminate`, `resize(type)`, `growDisk(gb)`, `setPowerSchedule`, `listInstances(region)`, `consoleOutput`.
+  - **`capabilities`:** what this cloud can do. The dashboard shows only those. For example, Hetzner bills a server while it's powered off, so it offers no power schedules.
+  - One class for now: `AwsProvider`, in `lib/cloud/aws/`.
+- **The agent joins the way it does today:** a launched machine runs the installer from cloud-init user data with a one-time join token (`claimJoinToken`, as the SSH wizard does), so it joins without pairing and without SSH. Progress uses the SSH wizard's screen (`bootstrap/:id`).
+
+### 33.3 Signing in to an AWS account
+- **Default: a role with an external ID.**
+  - "Connect AWS" opens a CloudFormation quick-create link that makes two roles: `HurufDeployRole-<id>`, which trusts the platform's AWS identity with the connection's own external ID, and `HurufDeploySchedulerRole-<id>` (§33.6).
+  - The user pastes back the role ARN; we verify with `sts:AssumeRole` and `ec2:DescribeRegions`.
+  - No long-lived keys on our side.
+- **The control plane's own identity:** its EC2 instance profile (production runs on EC2, CONTEXT §4), named in the admin setting `AWS_ASSUMER_ARN` and put in the template.
+- **Fallback: access keys**, sealed with the user's data key (as global variables are), for self-hosted control planes without an AWS identity.
+- **Least privilege, by tag:**
+  - **Read:** `ec2:Describe*`, `ec2:GetConsoleOutput`, `ssm:GetParameter` (Ubuntu image ids), `pricing:GetProducts`.
+  - **Create:** `ec2:RunInstances` only with the tag `huruf-deploy:managed`; `ec2:CreateTags` only on create, or for that key.
+  - **Change and remove** (start, stop, reboot, terminate, modify, `ec2:ModifyVolume`): only where that tag is set.
+  - **Schedules:** `scheduler:*` only in `huruf-*` schedule groups; `iam:PassRole` only for the scheduler role.
+- **Caching:** temporary credentials are kept per connection for up to 50 minutes (bounded, D40).
+
+### 33.4 Adding a machine: the Cloud tab
+Add server gets a third tab beside Over SSH and Manual:
+1. **Connection:** the user's own connections, plus those shared with them, each showing its provider and name. "Connect a cloud" appears inline when there's none.
+2. **Region and size:** the connection's defaults come preselected (§33.5). Each size shows its monthly price. If the connection limits the allowed sizes, only those show.
+3. **Disk:** gp3 and encrypted, at the connection's default size.
+4. **Run apps directly or host partitions** (§27.6), as in the SSH wizard.
+5. **Advanced** (closed): subnet, security group, SSH key pair, Elastic IP and power schedule. Each starts from the connection's settings.
+   - **SSH key pair:** none by default; shells go through the agent.
+   - **Elastic IP:** off. Domains reach projects through the tunnels (§14), so a new address after a stop changes nothing.
+6. **Launch:**
+   - A bootstrap session and join token are created first.
+   - `RunInstances` then starts it with Ubuntu, IMDSv2 required and termination protection on. Tags: `huruf-deploy:managed`, `huruf-deploy:server`, `Name`, plus the connection's own. User data runs the installer.
+   - **Progress:** Launching → Booting → Agent joined → Host ready.
+   - **No join after 10 minutes:** the screen shows the instance's console output and offers Terminate.
+
+### 33.5 A connection's settings: the connection, then one section per feature
+The **Clouds** page (Settings) lists the user's connections. A connection's page has separate sections, never mixed:
+- **Connection** (the provider's side): name, how we sign in (role or keys, §33.3), Verify again, and what the account offers (its regions, read from the provider). Nothing here is about servers.
+- **Servers** (the Huruf Deploy feature, `features.servers`): on or off for this connection, then its defaults, set by the user who connected it:
+  - region, size, Arm or x86, disk size, subnet, security group, SSH key pair, Ubuntu release (24.04 LTS), extra tags;
+  - **allowed regions and sizes** (optional), so cloud operators launch only what the owner allows;
+  - **Ubuntu image:** read from AWS's public parameter (`/aws/service/canonical/ubuntu/server/24.04/stable/current/{arch}/hvm/ebs-gp3/ami-id`), so every region gets the current image with no upkeep; the section can pin its own;
+  - **our security group** (`huruf-deploy`), used when none is chosen and made once per VPC: no inbound port except the private network's UDP port, outbound open. Project ports open on demand (§33.11).
+- **Later features get their own section** beside Servers, with their own switch and defaults: Registry (ECR), Storage (S3), DNS (Route 53). A connection can serve some features and not others.
+- **Platform admins set only safety limits** (D38): launches per user per day and connections per user.
+- **Naming:** the page is "Clouds", not "CloudFormation": CloudFormation is AWS's own product, which we use only for the one-click role (§33.3).
+
+### 33.6 Power schedules
+- **What:** weekly windows in a time zone when the machine runs, with the same shape and editor as working hours (§32.5: `$accessSchedule`, `TimeZoneField`). Outside them it's stopped, and AWS bills only its disk.
+- **Where it runs: EventBridge Scheduler in the connection's account**, not with us.
+  - Each window becomes a start and a stop schedule (cron in its own time zone) that call `ec2:StartInstances` and `StopInstances` directly.
+  - Each server has one schedule group (`huruf-<server>`).
+  - They run while the control plane is down and keep "no cron" (D34). They cost nothing within AWS's 14 million free calls a month.
+  - The agent's timer (D52) can't do it: a stopped machine can't start itself.
+- **Keep running until…:** a one-time stop at that time, with the recurring stops' start date moved past it. **Start now** for a stopped machine.
+- **What else knows:**
+  - **Status and alerts:** off windows come from the stored schedule (`inSchedule`), with no AWS call. The server reads "Stopped by schedule" instead of Offline, and `agentOffline` alerts don't fire.
+  - **Deploys** treat it as an offline server; it converges to its spec when it starts (D5).
+  - **Warnings:** a project with domains whose servers are all scheduled; partitions on the machine stop with it.
+  - **Refused:** a schedule on a machine with active rentals (the market promises 99% uptime, §30.6).
+- **Savings shown:** "About $X a month saved", from the price and the hours off.
+
+### 33.7 Existing instances
+- **Import from a connection:**
+  - It lists the instances in a region and matches each to a server: by the instance ID the agent reports (read from IMDSv2, a small agent change), until then by public or private address.
+  - A match is linked and tagged `huruf-deploy:managed`, which puts it under the role's rules.
+- **No agent yet:**
+  - **Install with SSM**, when the instance runs the SSM agent (Ubuntu's images do) with an instance profile that allows it.
+  - Otherwise, the install command or the SSH wizard.
+- **Actions on a linked server** go through the cloud, so they work while the agent is dead:
+  - **Start, Stop, Reboot.**
+  - **Resize:** stop, change the type, start. It uses the size picker and refuses another architecture.
+  - **Grow disk:** `ModifyVolume`, then the agent's new `disk.grow` command (growpart and resize2fs).
+  - **Terminate:**
+    - Needs the workspace owner (or the connection's user, if that's someone else), a fresh 2FA code (§31.3) and the name typed.
+    - It turns termination protection off first, then removes the server.
+  - **Unlink:** the instance stays; its schedules go.
+- **Removing a linked server** asks whether to terminate the instance too, default No.
+
+### 33.8 The Cloud operator role (Phase 22)
+- **A third role in the invite**, beside Team lead and Member (`cloudOperator` in `scripts/syncDeployAccessControl.ts`). Only the workspace owner invites one; leads can't.
+- **Cloud operators see only the connections shared with them by hand.** Leads and members never see connections, accounts or power actions, even with Deploy on a cloud machine.
+- **Sharing:** the connection's user shares it with a cloud operator of a workspace they own, as a new grant target (`cloudConnection`) with its own levels:
+  - **Power:** start, stop, reboot and keep running the connection's machines in that workspace;
+  - **Launch:** Power, plus adding machines with it within its allowed regions and sizes (§33.5). They get Deploy on the machines they launch, as members do with projects (§32.11, 7).
+  - Expiry, working hours, 2FA rules and the audit trail work as for other grants. No Can share: cloud operators have no team.
+- **Server and project grants** can be given to a cloud operator too, as to a member.
+- **Never shared:** a connection's settings, sign-in, schedules, import, resize, grow disk and terminate. Those stay with its user (destructive server actions are the owner's, D54).
+
+### 33.9 Plans
+The admin decides in the plans they create (`$planFeatures`, `$planLimits`):
+- **`features.cloudMachines`**, off by default. Connecting needs a workspace the user owns whose plan includes it. Launching, importing and power actions need it in the workspace where the machine lives.
+- **`limits.cloudConnections`:** a user's connections, up to the highest limit among the workspaces they own.
+- **`limits.cloudMachines`:** linked machines per workspace (inside `limits.servers`).
+- A workspace that loses the feature (fallback to Free, §22.5) keeps its machines and their schedules in AWS. Only new launches, imports and power actions stop.
+
+### 33.10 Performance and no cron (§20)
+- No cloud call on the agent poll path or in liveness; the lease stays the truth for online and offline.
+- The dashboard reads instance states lazily: one `DescribeInstances` per connection and region, cached 30 seconds (bounded), only for linked servers on screen.
+- Prices are cached a day, Ubuntu image ids an hour.
+- **Later, if lists must change the moment a machine stops:** an EventBridge rule on EC2 state changes could call our webhook (an API destination) instead of us reading.
+
+### 33.11 Later (the owner picks)
+- **Idle stop:** the agent stops its machine (an OS shutdown is a stop on EC2) after N hours without deploys, shells or load. For build and test machines; starting again is a click.
+- **Right-sizing:** capacity insights (§7.1) already know a machine's peak. After 14 days well under it, suggest a smaller type with the saving.
+- **Spot machines** for builds and tests: about 70% cheaper, but AWS can take them back with 2 minutes' notice.
+- **Leftovers that still cost:** unattached volumes, unused Elastic IPs, old snapshots and machines stopped for 30 days, listed per connection with Delete.
+- **Disk snapshots** on a schedule (Data Lifecycle Manager): the volume backups skipped so far.
+- **Ports:** open a project's port in the security group from the project page (the deferred "more public ports").
+- **Other services through the same connection:** ECR (the planned `EcrRegistry`) and S3 storage connections, without keys.
+- **Route 53:** a domain's DNS records made for the customer.
+- **Budgets:** an AWS budget alert per connection.
+- **Hetzner** as the second provider: a simple API and much cheaper machines; no power schedules (§33.2).
+
+### 33.12 Provider APIs, directly (no Pulumi, SST, Terraform or Encore)
+- **Each provider is called directly**, behind `CloudProvider` (§33.2): about 15 calls each, mostly one request each.
+  - **AWS:** `npm:@aws-sdk/client-ec2`, `client-sts`, `client-scheduler`, `client-ssm`, `client-pricing` (official, modular). EC2's API answers in XML and needs SigV4 signing; our own client would need both, plus retries and instance-profile credentials.
+  - **Hetzner, DigitalOcean:** plain REST with a token, through `fetch`; no SDK needed.
+  - **Google Cloud:** the Compute REST API through `fetch`, with a token from workload identity federation or a service account key (`google-auth-library` if needed). Its `@google-cloud/compute` package is large and gRPC-based.
+  - Each provider's code lives only in `lib/cloud/<provider>/`.
+- **Why not infrastructure-as-code tools:**
+  - **Pulumi and Terraform** declare whole stacks and diff them against a saved state. They run an engine (a CLI and plugin processes, minutes per run) and need a state store per user. Our calls are single imperative actions inside a request (start this machine, launch one), on a serverless control plane with no background jobs (CLAUDE.md). Terraform's licence (BSL) is also a problem for an open-source project (D33).
+  - **SST** deploys your own app to AWS (built on Pulumi), and **Encore** is a backend framework that provisions its own app's infrastructure. Neither manages customers' machines from a running service.
+  - **Multi-cloud libraries** (libcloud, jclouds) are Python or Java, and jclouds is retired.
+- **Where IaC is used:** the one CloudFormation template that creates the role in the customer's account (§33.3). If later features need whole stacks (a VPC with a load balancer, say), Pulumi's Automation API could run on a worker server (`workers/`), never in the control plane.
+
+### 33.13 Order
+- **20a Connections and plans:** `cloudConnections` (per user, many, any provider), the CloudFormation template, verify, connection settings, the `CloudProvider` interface, plan features and limits, safety limits.
+- **20b Launch:** the Cloud tab, the cloud-init join, progress and console output, prices.
+- **20c Existing instances and power actions:** import and match, SSM install, Start, Stop, Reboot, Terminate, removal asking to terminate.
+- **20d Power schedules:** EventBridge, Keep running until, status and alerts, warnings and refusals, savings.
+- **20e The Cloud operator role:** the role, the `cloudConnection` grant (Power, Launch) and its dashboard.
+- **20f Resize and grow disk** (agent `disk.grow`).
+- **Tests:**
+  - The suite runs `AwsProvider` against a fake behind the interface.
+  - Each sub-phase gets one manual run on a real account: launch, join, schedule fires, terminate.
+
+### 33.14 Decisions (owner, 2026-12-05)
+1. Each user connects their own cloud accounts, which bill them directly; only users whose plan includes it can connect.
+2. Connections belong to the user, not the workspace. A user may have several, of any providers.
+3. Defaults are set by the user who adds a connection, and each connection has its own. Adding a machine starts by picking the connection.
+4. A **Cloud operator** role (third in the invite) sees only the connections shared with them by hand (§33.8).
+5. Admins decide which plans include cloud machines and their limits; connecting is plan-gated.
+6. A connection's page keeps the connection apart from each feature's settings; the Servers defaults are their own section (§33.5).
+7. Provider APIs are called directly, not through IaC tools (§33.12).
