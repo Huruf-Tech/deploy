@@ -1692,12 +1692,25 @@ The owner (2026-12-05): launch and manage cloud machines from the dashboard and 
   4. Turn on **Cloud machines** in the plans that include it.
   5. One run on a real account: connect, launch, join, schedule fires both ways, keep running, resize, terminate.
 
-### Phase 23 — MCP server (planned, D56, §34)
+### Phase 23 — MCP server (built, pending review, D56, §34)
 The owner (2026-12-05): an assistant acts and debugs on Huruf Deploy for the user. Each sub-phase is reviewed before the next; nothing starts before the owner says go.
 - **23a Transport and sign-in** (§34.2, §34.3): `/mcp`, API keys with the `mcp` scopes, orientation and read tools.
 - **23b Debugging** (§34.4): logs with secrets masked, build logs, reachability, `diagnose_project`.
 - **23c Operate** and **23d Manage** (§34.4).
 - **23e OAuth for apps and AI access** (§34.3, §34.5, §34.6).
+- **Status: 23a–23e built (pending review), 2026-12-05.** On the owner's thunder-core changes (`docs/THUNDER-CORE-MCP-AUTH.md`, reviewed: all seven items in place).
+  - **Server:** `routes/mcp.ts` (`POST /mcp`; GET and DELETE answer 405), `lib/mcp/server.ts` (a stateless `McpServer` and Web-standard transport per request, JSON responses), `lib/mcp/call.ts` (inner calls through the app's own handler with the caller's credential, IP and browser, tagged for the audit log). `OAuth2.addProtectedResource({ path: "/mcp" })` at load, so thunder-core answers discovery and the 401.
+  - **Who may connect:** an OAuth token issued for `/mcp` or an API key with `mcp.*` scopes; the dashboard's cookie is refused (CORS reflects any origin with credentials, so a page elsewhere must not ride on it).
+  - **Scopes are RBAC:** `mcp.read`, `mcp.operate` and `mcp.manage` are policies listing the routes each tier may call, held by the `user` role and every member role (scopes pick which of a role's policies apply). Every inner call is checked by the guard, the access hook (a member's grants and working hours), attack mode and plan limits, as in the dashboard. Descriptions on the policies are what the consent screen shows.
+  - **Tools** (`lib/mcp/tools.ts`, `debug.ts`, `actions.ts`, `catalog.ts`): list_workspaces, whoami, overview, list_servers, get_server, placement, list_projects, get_project, list_deployments, get_deployment, list_releases, list_alerts, list_variables; get_logs, get_build_log, check_reach, diagnose_project; deploy_project, cancel_deployment, rollback_project, restart_project, stop_project, start_project, clear_build_cache; create_project and update_project (on the routes' own schemas, through JSON Schema with ids as plain values), delete_project, set_variable, delete_variable, add_domain, check_domain, remove_domain. A key sees only its tiers' tools.
+  - **Deletes need a token** signed for the user, the tool and the exact target, good 5 minutes, from a first call that changes nothing and shows what goes.
+  - **Secrets:** logs and build logs have the project's and workspace's secret values masked (`[secret KEY]`); variables list "(secret)".
+  - **Audit (24f):** a change is recorded by the audit hook on its inner request, with the app and tool; a read, or anything refused before a route, once by the layer (folded hourly), with its target; log reads by a tool aren't recorded twice. The first use of an app or key emails the user once (`lib/mcp/connected.ts`, a fixed `_id`).
+  - **Limits:** 120 tool calls a minute per user, 64 KB per answer, 10 s waiting for an agent's logs.
+  - **Changed from §34.4:** `power_machine` is left out: cloud changes come from the dashboard with a fresh passkey or code (§33, owner 2026-12-05), which an assistant can't give. `create_alert_rule` is left out: alert rules are the owner's alone (§32). `list_variables` is added.
+  - **Dashboard:** Configuration → AI access (`pages/ai-access/`): the server URL; connecting claude.ai or ChatGPT, Claude Code, or a client with an API key (a key for this workspace with tiers ticked, its secret shown once with the Claude Code command); connected apps with Revoke; keys for assistants with Delete; what assistants did (the audit log, `via: mcp`). DESIGN §9i.
+  - **Tests:** `tests/mcp_test.ts` (discovery, cookie refused, scopes, read and debug tools, a member's narrower view, audit entries, one first-use email) and `tests/mcp_actions_test.ts` (tiers, stop and start, variables with secrets hidden, delete confirmation and a token that can't be reused on another target, audit entries as the assistant's). Not yet run with a real client.
+  - **To do before using it (owner):** after deploying, `deno task setup:prod` (the `mcp.*` policies and roles); in Admin → Envs `OAUTH_DCR_ENABLED=true` and `OAUTH_DCR_SCOPES=mcp.read mcp.operate mcp.manage` for apps that register themselves; then try Claude Code with a key and a claude.ai connector.
 
 ### Phase 24 — Audit log (built, pending review, D57, §35)
 The owner (2026-12-05): who did what, from where, and through what, including AI assistants. 24a–24c ship before Phase 23 (MCP). Each sub-phase is reviewed before the next; nothing starts before the owner says go.

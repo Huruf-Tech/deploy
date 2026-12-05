@@ -260,6 +260,15 @@ Project groups are **folders on the Projects page**, not a nav item, and since 2
 - **Admin → Audit log** (the same page with `admin`, from `auditAdmin.list`): what platform admins changed on the admin routes, staff entries that never appear in a customer's log. No workspace toggle or person list; the action filter lists the admin areas (`ADMIN_AREAS`).
 - **Labels** (`pages/audit/labels.ts`): one map from action to sentence (`ACTIONS`), areas for the filter (`AREAS`), target kinds, way in (`viaLabel`: "Dashboard", "API key ci-deploy", "Claude (OAuth)", "Claude · deploy_project") and outcome. An action without a label shows raw, so a new route still reads as something; add its sentence (English and Arabic) when you add the route.
 
+## 9i. AI access (PLAN §34.6)
+
+- **Configuration → AI access** (`pages/ai-access/`), for anyone who may use the MCP server:
+  - **Connect an assistant:** the server URL (copyable) and three tabs: claude.ai or ChatGPT (add a custom connector, paste the URL, sign in and choose), Claude Code (the `claude mcp add` command), and with an API key (a dialog: name and the tiers as checkboxes, then the secret shown once with the full command).
+  - **Connected apps:** each app, "Unverified app" for self-registered ones, its tiers as badges, last used, Revoke (a `ConfirmDialog`).
+  - **Keys for assistants:** API keys with an `mcp.*` scope, with Delete.
+  - **What assistants did:** `AuditTable` filtered to `via: mcp`.
+- Tiers read the same everywhere (`pages/ai-access/scopes.ts`): See and debug, Deploy, restart, roll back, Create, change, delete.
+
 ## 9c. Private network
 
 "Who reaches whom" is a React Flow graph (`src/pages/network/ReachGraph.tsx`, lazy): servers on a circle, one edge per pair (green both ways, red dashed one way, red no link, grey dotted not in the mesh), the registry host starred. The old matrix stays in the DOM, visually hidden, for screen readers.
