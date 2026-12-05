@@ -135,6 +135,8 @@ A free-to-use SaaS that deploys and operates apps on **the user's own machines**
 | D53 | **Attack mode, tripwires and fresh 2FA (Phase 21, §31, owner 2026-11-30):** after the 2026-11-28 report (§31). Attack mode freezes the control plane for everyone except the admins listed in `ATTACK_MODE_ADMINS`: running apps and agents keep working; changes, secrets and shells stop. It is easy to turn on (a listed admin, the CLI, or the root tripwire) and hard to turn off (a listed admin with a fresh 2FA code, or the CLI). Tripwires refuse and report what should never happen, instead of looking for unusual behaviour. Shells and secret reveals need a 2FA code from the last 10 minutes. Skipped for now: host shells off by default, a lock in the agent, an admin IP allow-list, shell recording; verified email is done in thunder-core. |
 | D54 | **Access per server and project (Phase 22, §32, owner 2026-12-04):** members start with nothing and see and act only on what they are given (servers, machines, projects, or folders of them), at a level (View or Deploy) with Shell and Secrets as separate switches that need 2FA. Team leads pass on part of their access to people they invite. A weekly schedule says when each member has access. Destructive server actions are the owner's alone. Planned; nothing starts before the owner says go. |
 | D55 | **Cloud machines, AWS first (Phase 20, §33, owner 2026-12-05; built, pending review):** each user connects their own cloud accounts (several, of any providers; AWS through a role with an external ID), each with its own settings, and launches Ubuntu machines from Add server, links and manages existing instances, and stops them outside power schedules run by EventBridge Scheduler in their account (no cron with us). A Cloud operator role sees only the connections shared with it (Power or Launch). Plans decide who gets it. One `CloudProvider` interface, so other clouds are classes. Built 2026-12-05, pending review. |
+| D56 | **MCP server (Phase 23, §34, owner 2026-12-05):** a stateless remote MCP server at `/mcp` lets a user's AI assistant look, debug and act on their behalf, never beyond their own access: tools call our own routes in process, so RBAC, access per server and project, working hours, attack mode and limits all apply. API keys for Claude Code, OAuth for apps. Shells, secrets, cloud launches, members and billing stay out. Planned; nothing starts before the owner says go. |
+| D57 | **Audit log (Phase 24, §35, owner 2026-12-05):** reverses "no audit logs for now". One `auditEvents` collection, written by one post hook for every change and a short list of sensitive reads (reveals, exports, resolve, shells, log views), with who, workspace, way in (dashboard, API key, OAuth app, MCP app and tool), action, target, outcome, IP; never values or secrets. At most one insert per request, not awaited, nothing on the agent poll path; kept 90 days by default (`limits.auditLogDays`). The owner sees the whole workspace; everyone else (leads included) their own. Every plan, retention by plan, CSV export on every plan. MCP tool calls are recorded here. Planned; ships before Phase 23. |
 | D52 | **The agent's timer (§10.1, owner 2026-11-27):** scheduled jobs run on each agent, from its desired state, never in the control plane (still no cron there, D34). One goroutine checks every job once a minute and at most two run at once; a failing, hanging or panicking job is reported, never fatal. A job is either a **built-in action** that needs the agent's internals (the restart, through the reconciler) or **`exec`**, a host command the control plane writes, so new jobs need no agent release. Users never type host commands. |
 | D46 | **Payments through Stripe, saved cards first (Phase 15, §25):** customers save a card on a Billing page (Stripe Elements; card data never touches us) and are charged later, off session, when a renewal or payment is short, and on demand through "Add funds". Money always lands in the thunder-core wallet first (`Wallet.ensureBalance` / `addBalance` / `settleTopup`), and every charge still goes through `BillingService`. USD only for now. Gateways sit behind one `PaymentGateway` interface, so more can join the same Billing page later. |
 | D42 | **Managed servers (optional, needs owner consent):** provision EC2 instances on the platform's AWS account and bill plan + metered usage from the wallet. The MVP only prepares the seams (§24). |
@@ -1690,6 +1692,20 @@ The owner (2026-12-05): launch and manage cloud machines from the dashboard and 
   4. Turn on **Cloud machines** in the plans that include it.
   5. One run on a real account: connect, launch, join, schedule fires both ways, keep running, resize, terminate.
 
+### Phase 23 — MCP server (planned, D56, §34)
+The owner (2026-12-05): an assistant acts and debugs on Huruf Deploy for the user. Each sub-phase is reviewed before the next; nothing starts before the owner says go.
+- **23a Transport and sign-in** (§34.2, §34.3): `/mcp`, API keys with the `mcp` scopes, orientation and read tools.
+- **23b Debugging** (§34.4): logs with secrets masked, build logs, reachability, `diagnose_project`.
+- **23c Operate** and **23d Manage** (§34.4).
+- **23e OAuth for apps and AI access** (§34.3, §34.5, §34.6).
+
+### Phase 24 — Audit log (planned, D57, §35)
+The owner (2026-12-05): who did what, from where, and through what, including AI assistants. 24a–24c ship before Phase 23 (MCP). Each sub-phase is reviewed before the next; nothing starts before the owner says go.
+- **24a Recording** (§35.1–§35.6): `auditEvents`, the post hook, the skip list, sensitive reads, folding, the volume cap, retention.
+- **24b One home for each fact** (§35.4): shell opens, access changes and out-of-hours refusals move from `securityEvents`.
+- **24c Dashboard** (§35.7, §35.9): Monitoring → Audit log, and Activity on projects, servers, members, cloud connections and the account.
+- **24d Admin → Audit log**, **24e CSV export**, **24f MCP** (§35.8, built inside Phase 23).
+
 ### Phase 14 — Backlog (after MVP)
 - Ability to upgrade already installed agent along with its deps — **done (pending review):**
   - Agents report the SHA-256 of their binary. The control plane compares it with the `SHA256SUMS` the installer uses (`AGENT_DOWNLOAD_BASE`; optional `AGENT_CHECKSUMS_BASE` when the control plane reaches that host under another address), cached 5 minutes.
@@ -3143,3 +3159,328 @@ The admin decides in the plans they create (`$planFeatures`, `$planLimits`):
 5. Admins decide which plans include cloud machines and their limits; connecting is plan-gated.
 6. A connection's page keeps the connection apart from each feature's settings; the Servers defaults are their own section (§33.5).
 7. Provider APIs are called directly, not through IaC tools (§33.12).
+
+---
+
+## 34. MCP server: AI acts and debugs for the user (D56, Phase 23)
+
+### 34.1 Goal
+The owner (2026-12-05): an MCP server so an AI assistant (Claude, ChatGPT, Cursor, Claude Code…) can look at a workspace, find out why something broke, and act on it, on behalf of the user and never beyond what that user may do.
+- **Examples:**
+  - "Why is the shop down?": status, the last failed deployment with its build log, container logs, reachability, open alerts.
+  - "Roll it back."
+  - "Deploy main on staging."
+  - "Which server has room for another app?"
+  - "Add API_URL to the shop and redeploy."
+- **Not a second AI of ours:** the user's own assistant does the thinking. Our AI template assistant (D45, our Anthropic key) stays as it is.
+
+### 34.2 Shape
+- **One remote MCP server inside the control plane**, at `POST /mcp` (Streamable HTTP), **stateless**:
+  - Every request carries its own credentials and answers in one JSON response.
+  - There are no MCP sessions or SSE on our side, so it fits serverless instances and "no persistent connections" (D2, D44).
+- **Long things are polled, not streamed.** A tool starts a deploy and returns its id; the AI calls `get_deployment` again for progress, the way the dashboard does.
+- **Tools call our own routes in process**, with the caller's credentials, as the tests call the handler:
+  - **Every existing check applies unchanged:** RBAC, access per server and project (§32), working hours, attack mode (§31), plan limits, fresh 2FA.
+  - **No second permission model:** a tool is a thin wrapper (an AI-oriented name and description, input and output schemas, the route it calls, its output trimmed for a model).
+  - **Input schemas come from the routes' own zod schemas**, never written twice.
+- **A curated list, not every route.** About 40 well-described tools in groups: an assistant chooses far better from those than from 300 generated ones.
+- **Library:** the official `@modelcontextprotocol/sdk`, with its Web-standard Streamable HTTP transport in stateless mode. The protocol keeps moving (auth, elicitation, structured output), so following the reference implementation beats a hand-written JSON-RPC.
+
+### 34.3 Signing in
+- **OAuth 2.1, for apps** (claude.ai connectors, ChatGPT, Cursor):
+  - thunder-core already is an OAuth provider: Authorization Code with S256 PKCE, refresh tokens, discovery at `/.well-known/oauth-authorization-server`.
+  - **The MCP spec also wants:**
+    - **Protected resource metadata** (RFC 9728) at `/.well-known/oauth-protected-resource` pointing at it, and a `WWW-Authenticate` header on a 401 from `/mcp`.
+    - **A way for unknown clients to register:** Dynamic Client Registration (RFC 7591), and/or Client ID Metadata Documents.
+  - **What thunder-core lacks** (it has PKCE, discovery, refresh tokens, consent and revocation):
+    1. **Self-registration** (Dynamic Client Registration, RFC 7591): `POST /oauth/register`, advertised as `registration_endpoint`. Today a client exists only if an admin creates one, and claude.ai or ChatGPT arrive as strangers. Guards: public clients only (PKCE, no secret), https or localhost redirect URIs, a rate limit per IP, an allowed scope list, and clients unused for 30 days removed.
+    2. **Protected resource metadata** (RFC 9728) at `/.well-known/oauth-protected-resource`, listing `/mcp` and the authorization server. It must come from thunder-core's `.well-known` router (routes match by file name, so ours can't sit beside it), configurable so the plugin stays general.
+    3. **Resource indicators** (RFC 8707): accept `resource` on authorize and token, and issue the access token for that audience (today always `BASE_URL`); `/mcp` refuses tokens meant for anything else.
+    - Later, maybe: Client ID Metadata Documents, the newer way MCP clients identify themselves.
+  - These are thunder-core changes: we don't edit `plugins/`. A patch is drafted here for the owner to review and apply there (Q4).
+  - The consent screen says what the assistant may do (the scopes below) for which workspace.
+- **API keys, for Claude Code and scripts:** `X-Api-Key` with the `mcp` scopes, from thunder-core's existing keys. Nothing new to sign in.
+- **Scopes** (policies, as thunder-core matches them):
+  - `mcp.read`: see and debug.
+  - `mcp.operate`: deploy, cancel, roll back, restart, stop and start projects; start and stop cloud machines.
+  - `mcp.manage`: create and change projects, variables, domains and alert rules.
+  - Consent asks for read and operate by default; manage is ticked on purpose.
+- **Workspaces:** every tool takes an optional `workspace`. `list_workspaces` names them, and a user with one workspace never needs to.
+
+### 34.4 Tools
+- **Orientation:**
+  - `list_workspaces`.
+  - `whoami`: the user, their role, and what they may do here (§32 `access/me`).
+  - `overview`: servers online, off or offline, failing deployments, open alerts.
+- **Servers:**
+  - `list_servers`.
+  - `get_server`: inventory, setup, resources, its cloud machine's state.
+  - `server_metrics`: a snapshot.
+  - `capacity`: what fits where (§7.1).
+- **Projects and deployments:**
+  - `list_projects`, `get_project`, `list_deployments`, `list_releases`.
+  - `get_deployment`: status and its timeline.
+  - `get_build_log`: the tail of a deployment's build.
+  - `get_logs`: a project's container logs, the last N lines or since a time.
+  - `check_reach`: the reachability check, hop by hop (§9d).
+- **Debugging in one call:** `diagnose_project` gathers what a person would open one by one: status, the last failed deployment and its log tail, container states, reachability, recent alerts. It saves the assistant five round trips and the user five approvals.
+- **Operate** (`mcp.operate`):
+  - `deploy_project` (a branch, a commit or the latest), `cancel_deployment`.
+  - `rollback_project`, `restart_project`.
+  - `stop_project`, `start_project`.
+  - `clear_build_cache`.
+  - `power_machine` (start, stop, reboot a cloud machine).
+- **Manage** (`mcp.manage`):
+  - `create_project` (from a template, a repository, an image or compose), `update_project`.
+  - `set_variable` and `delete_variable`: write only; secret values are never returned.
+  - `add_domain`, `check_domain`, `remove_domain`.
+  - `create_alert_rule`.
+  - `delete_project`.
+- **Deleting needs the person's yes, enforced by the server** (owner, 2026-12-05): a delete (`delete_project`, `remove_domain`, `delete_variable`) first answers with a preview (what goes with it) and a one-time confirmation token good for 5 minutes, and does nothing. Only a second call with that token deletes. So the assistant must show the preview and get an answer, whatever the client does with `destructiveHint` or elicitation.
+- **Alerts:** `list_alerts`.
+- **Never through MCP:**
+  - shells and exec, revealing or exporting secrets;
+  - connecting clouds, launching or terminating machines;
+  - members and access, billing and payments, adding or removing servers.
+  - Each of these needs a person: fresh 2FA (§31.3), money, or other people's access. A later "approve in the dashboard" flow could open some of them.
+
+### 34.5 Safety
+- **The assistant is the user, never more.** A member's assistant sees only that member's servers and projects, and only in their working hours. Attack mode stops it with everything else.
+- **Fresh-2FA actions stay in the dashboard:** a tool can't produce a passkey or code, and shouldn't.
+- **Destructive tools are marked.** Roll back, stop, deletes and cloud power carry `destructiveHint`, so clients ask the person first; deletes also need the confirmation token above.
+- **Secrets don't leak through outputs:**
+  - Variables come back without secret values.
+  - Logs and build logs have the project's secret values masked (exact matches, replaced by `[secret KEY]`) before they leave, because apps print their configuration.
+- **Untrusted text is labelled as data.** Logs, commit messages and repository files can contain instructions aimed at the assistant (prompt injection). Tool descriptions and output wrappers say so, which is all a server can do; confirmations on the client side and the scopes do the rest.
+- **Limits:**
+  - **Calls:** 120 tool calls a minute per user, on the existing rate limiter.
+  - **Output:** log tails at most 500 lines and 64 KB per call.
+  - **Waiting:** a call waits at most 10 seconds for an agent (logs come through the agent's stream, §3.6).
+- **A record of what assistants did:** every tool call lands in the audit log (§35) with the app and the tool as its source, so assistants' actions read beside people's. The AI access page shows that log filtered to assistants.
+- **Revoking:** an app's access is ended from the AI access page (its OAuth consent) or by deleting its API key. A new app's first connection is emailed to the user.
+
+### 34.6 Dashboard: Settings → AI access
+- **How to connect:**
+  - the server URL;
+  - the Claude Code command (`claude mcp add --transport http huruf-deploy https://deploy.huruftech.com/mcp`);
+  - claude.ai and ChatGPT connector steps;
+  - "Create an API key for MCP".
+- **Connected apps:** name, scopes, last used, Revoke.
+- **Recent activity:** the audit log (§35) filtered to assistants, by app and tool, with failures marked.
+
+### 34.7 Performance (§20)
+- Tool calls are ordinary API requests through the same handler: nothing on the agent poll path, and no state between calls.
+- `get_logs` and `get_build_log` open a stream, read once with a bounded wait, and close it.
+- `diagnose_project` runs its reads in parallel.
+
+### 34.8 Order
+- **23a Transport and sign-in:** `/mcp` (stateless), API keys with the `mcp` scopes, the tool wrapper and its in-process call, orientation and read tools.
+- **23b Debugging:** logs and build logs with secret masking, reachability, `diagnose_project`.
+- **23c Operate.**
+- **23d Manage.**
+- **23e OAuth for apps:** the protected-resource metadata, client registration and resource indicators (after the thunder-core change), consent with scopes, the AI access page, the first-connection email.
+- **The audit log (§35, Phase 24) comes first,** so MCP calls are recorded from 23a on.
+- **Tests:** each tool through the real handler: a member sees only their grants; the never-through-MCP actions are absent; secret masking; limits. Then one run each with Claude Code (API key) and a claude.ai connector (OAuth).
+
+### 34.9 Decisions (owner, 2026-12-05)
+1. Every plan gets MCP.
+2. Assistants may delete projects, domains and variables, with the person's confirmation (enforced by the server, §34.4).
+3. There were no general audit logs: they're added as their own feature (§35, Phase 24) and record MCP activity too.
+4. Open: who makes the thunder-core changes (§34.3), the owner or a patch drafted here for review.
+
+---
+
+## 35. Audit log (D57, Phase 24)
+
+**Why (owner, 2026-12-05).** The owner reverses "no audit logs for now" (CONTEXT §6). Every workspace gets a record of who did what, from where, and through what: the dashboard, an API key, an OAuth app or an AI assistant. MCP tool calls (§34) are recorded here, so §34.5's separate `mcpCalls` record is dropped.
+
+**Proposed D57:** one `auditEvents` collection, written by one post hook for every change and a short list of sensitive reads, never request values or secrets. One insert at most per request, never awaited by the response, nothing on the agent poll path. Kept 90 days by default, longer by plan. The owner sees the whole workspace, everyone else their own actions. Security events keep only the platform's tripwires.
+
+### 35.1 What is recorded
+- **Every change made by a person or a program:** any `POST`, `PUT`, `PATCH` or `DELETE` that carries a user (a cookie session, an API key or an OAuth token), our routes and thunder-core's alike (`tenantInvites`, `tenantMembers`, `apiKeys`, `oauthClients`, `tenants`, `users`, `envs`…). Our hooks already see plugin routes: `hooks/security.ts` reads `users` and `auth`.
+  - **On by default.** A new write route is audited without anyone remembering to. Skipping one is an entry in the skip list, with a reason.
+- **Sensitive reads** (`GET`s and read-only `POST`s), from one fixed list:
+  - `variables.reveal`, `variables.exportEnv`, `variables.resolve`;
+  - `servers.installCommand` (it hands out a join token);
+  - shells and exec: `streams.openTerminal`, `openHostTerminal`, `openExec`;
+  - log views: `streams.openLogs`, `openBuild` (logs often hold secrets, §31.1).
+- **Refusals of those:** `403`, `404`, `423` (attack mode) and `5xx` are recorded with their status. A member trying to delete a server, refused, is worth seeing.
+- **MCP tool calls**, exactly one entry per call (§35.8).
+- **Repeated reads are folded together.** Programs call `variables.resolve` up to 60 times a minute (`variableApiReadsPerMinute`), and log views and MCP read tools repeat too. These keep one entry per person, way in, action and target per hour, with a count. Writes are never folded.
+
+### 35.2 What is not recorded
+- **No user, no entry:** agents, ingress (Traefik and frps), GitHub push hooks and payment webhooks. They have their own records already: a push deploy is a deployment with `trigger: "push"`, and a payment is a ledger entry.
+- **Chatty or read-only `POST`s:** `streams.input`, `read`, `close`, `openMetrics`, `openCapacity`, `security.passkeyOptions`, and the rest that 24a finds by going through every non-`GET` handler once. Each one sits in the skip list with its reason.
+- **Ordinary reads:** lists, details, metrics, and the dashboard's own polling.
+- **Noise:** `401`, `400` and `422` validation failures, `429`, and `STEP_UP_REQUIRED` (the dashboard asks and tries again).
+- **The platform's own work:** power schedules firing in AWS, renewals, sweeps and the agent's timer. These are not requests by anyone.
+- **Never any values** (data minimization, D9):
+  - Request bodies are reduced to their **top-level field names** (at most 20). `PATCH /variables/:id` records `value`, never the value.
+  - No response bodies, secret values, terminal input or output (§3.6), or log lines.
+  - No query values, apart from the ids that name the target. `variables.resolve` records the variable names asked for, which aren't secrets, never what came back.
+
+### 35.3 An entry (`auditEvents`)
+- **Who:** `user` and their `role` in the workspace at the time (owner, lead, member, cloudOperator), plus `impersonatedBy` when the session was impersonated.
+  - Names aren't copied. The page looks them up, because a removed member is still a user. A deleted account shows "Deleted user".
+- **Where:** `tenant`. An action outside any workspace, such as a user's own cloud connection or API key, has none: it is an **account** entry.
+- **How (`via`):** `{ kind: dashboard | apiKey | oauth | mcp, id?, tool? }`.
+  - **dashboard** is `isCookieSession`, **apiKey** is `isApiKey` (both in `lib/security/stepUp.ts`), and **oauth** is a session with scopes.
+  - `id` is the API key or the OAuth client, named at read time. Today `withAuthSession` doesn't return either, so this needs §35.10.
+  - **mcp** carries the app (the OAuth client or API key) and `tool`.
+- **What:** `action` is `scope.handler`, as the hooks see them (`projects.deployProject`, `variables.reveal`, `tenantMembers.del`). The dashboard turns it into words, and an unknown action shows raw, so a new route still shows something.
+- **On what:** `target { kind, id?, name? }`, plus `refs`, every id the action touches: the domain, and also its project. A project's or server's history is one query on `refs`.
+  - **Where the target comes from**, in order:
+    1. a note the handler leaves (§35.5);
+    2. the path's `id` and the scope's kind (one table: `servers` → server, `projects` → project…);
+    3. a `project` or `server` field in the body or query;
+    4. the response's `_id` and `name`.
+  - **The name is copied** when the handler or the response has it, so a deleted project still reads "shop".
+- **Changes:** `fields` (names only, as in §35.2) and an optional `detail` of at most 200 characters, written by the handler, never a secret. For example, `describeGrant` in `lib/access/grants.ts` already writes "deploy on server X with shell".
+- **Outcome:** `status` (the HTTP status), and `code` for refusals that have one (`ATTACK_MODE`, `OUTSIDE_SCHEDULE`, `ROOT_REFUSED`).
+- **From:** `ip` and `userAgent` from `requestInfo(req)` (`lib/security/events.ts`), which already caps the user agent at 300 characters.
+- **When:** `at`, `expiresAt` (§35.6), and `count` on folded entries.
+- About 0.5–1 KB an entry.
+
+### 35.4 Security events: one home for each fact
+- **Today `securityEvents` holds two kinds of thing:**
+  - the platform's tripwires: `rootWithoutAdmin`, `adminCreated`, `impersonationAttempt`, `memberRoleRefused`, `attackModeOn` and `Off`;
+  - workspace activity: `shellOpened`, `accessChanged`, `outsideSchedule`.
+- **Recommendation: move the workspace activity here and keep the tripwires where they are.** Writing both, or showing the union of two collections on one paged list, would duplicate data and complicate paging.
+  - **`shellOpened`** becomes the audit entry for `streams.openTerminal`, `openHostTerminal` and `openExec`, which the hook records anyway. `onShellOpened` (`lib/security/tripwires.ts`) keeps its hourly email to the owner. It looks up the last hour's `notified` entry in `auditEvents` (on `refs`) instead of `securityEvents`.
+  - **`accessChanged`:** the `audit()` helper in `lib/access/grants.ts` becomes a note on the grant request's entry, instead of a separate security event.
+  - **`outsideSchedule`** keeps its once-an-hour record per member (`onOutsideSchedule`) as an audit entry. The hook skips `OUTSIDE_SCHEDULE` refusals, so they aren't counted twice.
+- **The tripwires stay in `securityEvents`**, kept a year, alerting the platform. They are platform matters, rare, and often outside any workspace.
+- **Cloud activity emails** (`lib/cloud/notify.ts`) stay as the owner decided. The same change is also in the log.
+
+### 35.5 How it is written (§20)
+- **`lib/audit/`** has one `recordAudit(entry)` and one `hooks/audit.ts`. This is §23.2's `AuditLog` building block. `TenantResource`'s "audit events" come from the hook, never per router.
+- **The post hook:**
+  1. Returns at once for `agents`, `ingress` and the skip list (a `Set` lookup). The poll path gains no DB operation, and `agents_test` asserts it.
+  2. Returns for reads outside the sensitive list.
+  3. Reads who and where from `withAuthSession(req, true)` and `withTenant(req, true)`. The guard has already resolved both and they are cached per request (`withCachedOnRequest`), so this costs **no query**.
+  4. Builds the entry and calls `recordAudit` **without awaiting it**, the way `tellCloudOwner` sends its email (`void … .catch(Logger.error)`). Write requests gain no latency, and a failed insert is logged, never returned.
+     - Ceiling: an entry is lost if the instance dies between the response and the insert. That is fine on the EC2 control plane (CONTEXT §4); the owner took this (2026-12-05). On Deno Deploy we'd await it, which adds about 2 ms to writes only.
+- **A pre hook** runs after the guard (priority between the guard's 100000 and access's 95000). For `POST`, `PUT` and `PATCH`, it reads the body once (JSON only, at most 64 KB) and keeps its top-level field names. The handler consumes the body, so the post hook can't read it later.
+  - That parse is shared, memoised per request, with `hooks/access.ts`, which already clones and parses the body for members. It isn't written twice.
+- **Notes from handlers:** `auditNote(req, { target?, detail?, refs? })`, kept in a request-scoped `WeakMap`. Only where the hook can't infer enough: deletes (to copy the name before it's gone), grants (their detail), streams (the server and container).
+- **Folding** (§35.1): `updateOne` on a deterministic `_id` (`createHash` of tenant, user, via, action, target and hour) with `$inc: { count: 1 }` and `$setOnInsert`. It is still one operation.
+- **Volume cap (D38):** a bounded per-instance counter per workspace per hour.
+  - Past `SAFETY_AUDIT_PER_TENANT_PER_HOUR` (default 2,000, admin-set, read through the cached `Settings`), that workspace's writes are folded for the rest of the hour too.
+  - A runaway script on an API key can't fill the database. Its actions are still counted.
+- **Indexes** (`scripts/syncDeployIndexes.ts`):
+  - `{ tenant, at: -1 }`, the page;
+  - `{ tenant, user, at: -1 }`, a person and members' own view;
+  - `{ tenant, refs, at: -1 }`, a project's or server's history and the shell notice;
+  - `{ tenant, action, at: -1 }`;
+  - `{ user, at: -1 }`, account entries;
+  - TTL on `expiresAt` (`expireAfterSeconds: 0`).
+  - Filters on way in or outcome scan within the workspace and time range, bounded by `limit`.
+- **Reading:** keyset pages of 50 (by `at` and `_id`, never `skip`), projected, within §20.2's 100 ms.
+  - For each page, people, API key names and OAuth client names come from one `$in` read each.
+- **§20.4 rows to add:**
+  - audit volume counter: key tenant, 20,000 entries, 1 h TTL, about 2 MB;
+  - MCP apps already seen: key user and app, 10,000 entries, 1 h TTL, about 1 MB.
+
+### 35.6 Retention and size
+- **`expiresAt` = `at` + the workspace plan's `limits.auditLogDays`**, resolved through `Entitlements` (bounded cache, 60 s). Writes resolve it already, so it is usually a cache hit.
+  - Default 90 days, between 7 and 400.
+  - A per-entry expiry lets each plan keep its own retention under one TTL index.
+  - A change of plan applies to new entries only.
+- **Account entries** (no workspace) are kept 90 days.
+- **Size:** a busy workspace with 1,000 changes a day keeps about 90,000 entries, roughly 60–90 MB at 90 days. A typical one keeps a few MB.
+- **A deleted workspace's entries** expire by TTL. Nothing deletes them early, so the log outlives a malicious deletion.
+
+### 35.7 Who sees what (§32)
+- **The owner:** the whole workspace, every member's activity.
+- **Everyone else** (team leads, members, cloud operators): their own entries only (owner, 2026-12-05).
+- **The same rule everywhere**, the history on a project or server page included: a member with View on a project sees only their own entries there.
+- **Account entries:** only the user themselves, on their account page.
+- **Platform admins:**
+  - They don't browse customers' logs.
+  - They see the account entries of the platform's admin routes (plans, billing and rentals admin, `envs`, `users`, access control) on Admin → Audit log, beside the security events they already get.
+  - **Staff actions on a customer's things** (suspending a rental, say) stay in Admin → Audit log only: they don't appear in the customer's workspace log (owner, 2026-12-05).
+- **Who may read the log isn't recorded:** reading the log is a read.
+- **Checked in the route,** through `accessOf(req)` (`lib/access/access.ts`). The `auditEvents` scope gets a `"filtered"` rule in `hooks/access.ts`. Working hours apply as for every workspace request.
+
+### 35.8 MCP (§34)
+- **Tools call our routes in process, with hooks** (§34.2: RBAC, access, working hours and attack mode are all hooks). So the audit hook sees the inner request.
+  - The MCP layer tags that inner `Request` in a `WeakMap` with the app and the tool, never a header a caller could send. The hook records `via: { kind: "mcp", id: app, tool }`.
+- **One entry per tool call:**
+  - **A write tool** (`deploy_project`, `set_variable`…) is recorded by the hook on its inner write.
+  - **A read tool** (`list_projects`, `diagnose_project` with its several reads) is recorded once by the MCP layer, folded hourly.
+  - A request-scoped flag tells the MCP layer whether the hook already recorded the call. A tool refused before any inner request (a missing `mcp.operate` scope) is recorded by the layer with its refusal.
+- **§34.5's `mcpCalls` collection is dropped.** §34.6's Recent activity is this log filtered to `via.kind = mcp`, by app and tool, with failures marked. §34.9 Q3 is answered.
+- **The first connection of a new app:**
+  - On a call from a user and app pair not seen on this instance (the bounded cache), the layer inserts an account entry `mcp.connected` with a deterministic `_id` (the hash of user and app).
+  - A duplicate-key error means it is already known, so no email is sent and there is no race.
+  - If the insert succeeds, the user gets an email: the app, the time, the IP, and Revoke on AI access.
+  - The same applies to an API key used for MCP for the first time.
+  - The entry expires after 90 days, so an app unused for 90 days that comes back is emailed again, on purpose.
+
+### 35.9 Dashboard
+- **Monitoring → Audit log** (`routes/monitoring/auditEvents.ts`, group Monitoring; `pages/audit/`). Everyone in the workspace sees it, narrowed as in §35.7.
+  - **Table:** time (relative, the exact time on hover), person with role badge, action as a sentence, target (a link while it exists), way in, outcome badge (Done, Refused, Failed), IP.
+    - Way in reads "Dashboard", "API key ci-deploy", "Claude (OAuth)" or "Claude · deploy_project".
+    - A row opens a sheet: user agent, fields changed, detail, count, impersonation.
+  - **Filters:** person, action (grouped by area), target, way in, outcome, time (24 h, 7 d, 30 d, custom). They are kept in the URL, so links from elsewhere land filtered.
+  - Load more by keyset (DESIGN: server-paginated views for growing collections, PLAN §15.4).
+  - **Export CSV** (24e): on every plan (owner, 2026-12-05), for what the caller may see, with the current filters, at most 31 days or 100,000 rows, streamed. Rate-limited on the existing `rateLimiter`.
+- **One `AuditTable` component, filtered, reused everywhere else:**
+  - **a project's Activity tab** beside Settings in `pages/projects/Detail.tsx`, and **a server's Activity** in `ServerDetail.tsx` (on `refs`);
+  - **a member's page** (`pages/members/Member.tsx`): "See their activity", which opens the log filtered by person;
+  - **a cloud connection's page** (`pages/clouds/Connection.tsx`): its Activity;
+  - **Account → Activity:** the user's account entries;
+  - **AI access** (§34.6): Recent activity;
+  - **Admin → Audit log** (§35.7).
+- **Labels:** one map from action to sentence in `pages/audit/labels.ts`, like `members/labels.ts`. An action without a label shows raw.
+- **DESIGN.md** gets a §9h for the page and the component.
+
+### 35.10 thunder-core change (the owner makes it; we don't edit `plugins/`)
+- **`withAuthSession` returns which credential was used:**
+  - an API key's `_id` (the `X-Api-Key` branch has the key from `APIKey.resolve` and drops it);
+  - an OAuth token's `client` (the bearer branch has `consent.client` and drops it).
+- Until then the log says "API key" or "OAuth app" without a name. Nothing else waits for it.
+
+### 35.11 Order
+- **24a Recording:**
+  - `$auditEvent` and `auditEventModel` (`schemas/security/audit.ts`), `lib/audit/`, `hooks/audit.ts`;
+  - the skip list (every non-`GET` handler gone through once), sensitive reads, folding, the volume cap;
+  - indexes and TTL, `limits.auditLogDays`, the shared body parse with `hooks/access.ts`.
+  - No UI.
+- **24b One home for each fact:** `shellOpened`, `accessChanged` and `outsideSchedule` move from `securityEvents` (§35.4); notes on deletes, grants and streams.
+- **24c Dashboard:**
+  - the route with §35.7's visibility, the Audit log page and `AuditTable`;
+  - Activity on projects, servers, members and cloud connections, and Account → Activity;
+  - SDK regenerated, app built.
+- **24d Admin → Audit log.**
+- **24e CSV export.**
+- **24f MCP** (§35.8): built inside Phase 23, from 23a, not after it. The first-connection email lands with 23e.
+- **Before Phase 23:** 24a–24c ship first, so the assistant's first tool call is already recorded.
+- **Tests** (`tests/audit_test.ts`, through the real handlers):
+  - A write leaves one entry with the right person, way in, action, target and outcome. A refused write leaves its status.
+  - **No secret is stored:** set and reveal a variable with value `s3cret-…`, then assert that no audit document contains it.
+  - Agent polls, `streams.input` and ordinary `GET`s leave nothing. The poll keeps its one DB operation (the existing budget test).
+  - `variables.resolve` folds into one entry with a count. The volume cap folds past its limit.
+  - Visibility: owner, lead, member and cloud operator see what §35.7 says, on the page and on a project's history.
+  - The skip list names only handlers that exist, so a renamed handler can't drop out silently.
+  - MCP: one entry per tool call, read or write, and the first-connection email is sent once.
+
+### 35.12 What this changes elsewhere
+- **CONTEXT §6:** "No audit logs for now" is reversed (owner, 2026-12-05).
+- **§6:** the `auditEvents` row takes §35.3's shape.
+- **§12, Phase 4:** reveals and `resolve` reads are audited.
+- **§17:** "Audit log (deferred)" points here.
+- **§3.6:** shell starts are recorded. Their end isn't: a session that closes when idle has no request. Content is never recorded.
+- **§23.2:** `AuditLog` is no longer deferred.
+- **§31.2, §32.6, §33.8:** "audit trail" means this log (§35.4).
+- **§34.5, §34.6, §34.9 Q3:** `mcpCalls` is gone, replaced by §35.8.
+- **§20.4:** two cache rows (§35.5).
+
+### 35.13 Decisions (owner, 2026-12-05)
+1. Every plan gets the log; how long it's kept is set per plan (`limits.auditLogDays`, 90 days by default).
+2. CSV export on every plan.
+3. The owner sees every member's activity; everyone else, team leads included, sees only their own.
+4. Staff actions on a customer's things don't appear in the customer's log.
+5. Sign-ins, password, 2FA and passkey changes: not now.
+6. Entries are written without the response waiting for them.
+7. Repeated reads are folded into one entry per hour with a count (§35.1); writes never are (the owner left it to us: folding keeps the log readable and its size bounded, and nothing a person changed is ever folded away).
