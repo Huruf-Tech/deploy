@@ -1699,12 +1699,20 @@ The owner (2026-12-05): an assistant acts and debugs on Huruf Deploy for the use
 - **23c Operate** and **23d Manage** (§34.4).
 - **23e OAuth for apps and AI access** (§34.3, §34.5, §34.6).
 
-### Phase 24 — Audit log (planned, D57, §35)
+### Phase 24 — Audit log (built, pending review, D57, §35)
 The owner (2026-12-05): who did what, from where, and through what, including AI assistants. 24a–24c ship before Phase 23 (MCP). Each sub-phase is reviewed before the next; nothing starts before the owner says go.
 - **24a Recording** (§35.1–§35.6): `auditEvents`, the post hook, the skip list, sensitive reads, folding, the volume cap, retention.
 - **24b One home for each fact** (§35.4): shell opens, access changes and out-of-hours refusals move from `securityEvents`.
 - **24c Dashboard** (§35.7, §35.9): Monitoring → Audit log, and Activity on projects, servers, members, cloud connections and the account.
 - **24d Admin → Audit log**, **24e CSV export**, **24f MCP** (§35.8, built inside Phase 23).
+- **Status: 24a–24e built (pending review), 2026-12-05.** Commits `528e07fe` (24a), `37b070de` (24b), `b2576736` (24c), `d86ba4ac` (24d), `0ca637a4` (24e), SDK `70aa9634`, app `193086ac`.
+  - **Recording:** `schemas/security/audit.ts`, `lib/audit/` (`audit.ts`, `read.ts`, `export.ts`), `hooks/audit.ts` (priority 97000), `lib/core/requestJson.ts` (one body parse, shared with `hooks/access.ts`). Every skipped write has its reason in `SKIP`; a test checks the skip list names only real handlers. `SAFETY_AUDIT_PER_TENANT_PER_HOUR` (2,000). `limits.auditLogDays` (7–400, default 90; Unlimited 400), each entry with its own `expiresAt` under one TTL index. Platform admin routes are account entries marked `staff`.
+  - **One home:** shell opens, grant changes and out-of-hours attempts are audit entries now; `securityEvents` keeps the platform's tripwires. The hourly shell email to the owner is kept and tested.
+  - **Routes:** `GET /auditEvents/api` (keyset pages, §35.7 visibility: the owner everyone, the rest their own), its CSV export (streamed, ≤31 days or 100,000 rows, 10 an hour per user, cells escaped against spreadsheet formulas), `GET /auditAdmin/api` (root only, staff entries).
+  - **Dashboard:** Monitoring → Audit log (`pages/audit/`), `AuditTable` on project, server, member and cloud connection pages, a "Your account" switch for account entries, Admin → Audit log; DESIGN §9h.
+  - **Changed from §35:** shell opens are never folded (each one counts for the owner's email); a `within` filter (24 h, 7 d, 30 d) instead of free date ranges for now; Account → Activity is the "Your account" switch on the Audit log page (the account page is thunder-core's); some writes that only read are skipped (`ai.draft`, `ai.fix`, `servers.ping`, `domains.check`, `gitIntegrations.refresh`, `templates.render`, `payments.setupCard`); attack mode stays a security event only; Admin → Audit log shows staff entries, not security events.
+  - **Waiting on thunder-core:** the name of the API key or OAuth app (`withAuthSession`, `docs/THUNDER-CORE-MCP-AUTH.md` §5); until then entries say "API key" or "OAuth app".
+  - **Tests:** `tests/audit_test.ts` (one entry per write, refusals, no secret value anywhere, polls and reads leave nothing, folding, the skip list, visibility, export); access, rbac, security, cloud, variables, agents, long-poll and passkey suites pass. Pages not yet seen in a browser.
 
 ### Phase 14 — Backlog (after MVP)
 - Ability to upgrade already installed agent along with its deps — **done (pending review):**
@@ -1924,6 +1932,8 @@ Instances on Deno Deploy are long-lived, so any unbounded module-level `Map`, `S
 | Poll / IP rate-limit buckets | server / IP | 50,000 | 2 min idle | ~5 MB |
 | Agent config (resolved + version) | — | 1 (fixed) | 5 s | tiny (core `cache`) |
 | Env settings (`envs`), plan list | key | ~100 (fixed) | 60 s | tiny (core `cache`) |
+| Audit volume counter (§35.5) | tenant + hour | 20,000 | 1 h | ~2 MB |
+| Shell notices already sent (§35.4) | tenant + server + user | 10,000 | 1 h | ~1 MB |
 
 The total cache budget is **≤ 32 MB per instance**. Adding a new cache requires adding a row to this table in the same PR.
 
