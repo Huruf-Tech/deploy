@@ -1,4 +1,5 @@
 import * as React from "react"
+import { getLocalPath } from "@/core/lib/utils"
 import z from "zod"
 import { Link, useNavigate, useParams } from "react-router"
 import { useTranslation } from "react-i18next"
@@ -572,7 +573,7 @@ export default function ServerDetail() {
               server={server._id}
               name={server.name}
               onChanged={reload}
-              onGone={() => navigate("/servers")}
+              onGone={() => navigate(getLocalPath("infrastructure/servers"))}
             />
           )}
           {server.provider?.kind === "rented" && (

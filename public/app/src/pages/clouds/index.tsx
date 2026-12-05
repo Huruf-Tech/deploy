@@ -1,4 +1,5 @@
 import * as React from "react"
+import { getLocalPath } from "@/core/lib/utils"
 import { ThunderSDK } from "thunder-sdk"
 import { Link, useNavigate } from "react-router"
 import { useTranslation } from "react-i18next"
@@ -87,7 +88,9 @@ export default function CloudsPage() {
       header: t("Servers"),
       className: "max-sm:hidden",
       cell: (c) =>
-        c.features.servers.enabled ? t("On") : (
+        c.features.servers.enabled ? (
+          t("On")
+        ) : (
           <span className="text-muted-foreground">{t("Off")}</span>
         ),
     },
@@ -135,7 +138,7 @@ export default function CloudsPage() {
           action={
             <Button
               size="sm"
-              render={<Link to="/plan" />}
+              render={<Link to={getLocalPath("configuration/plan")} />}
               nativeButton={false}
             >
               {t("See plans")}

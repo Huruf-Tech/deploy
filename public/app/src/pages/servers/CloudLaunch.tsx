@@ -1,4 +1,5 @@
 import * as React from "react"
+import { getLocalPath } from "@/core/lib/utils"
 import { ThunderSDK } from "thunder-sdk"
 import { Link } from "react-router"
 import { useTranslation } from "react-i18next"
@@ -83,7 +84,11 @@ export function CloudTab({
             : t("No cloud connection is shared with you for launching.")}
         </p>
         {owner && (
-          <Button size="sm" render={<Link to="/clouds" />} nativeButton={false}>
+          <Button
+            size="sm"
+            render={<Link to={getLocalPath("infrastructure/clouds")} />}
+            nativeButton={false}
+          >
             <IconCloud aria-hidden /> {t("Connect a cloud")}
           </Button>
         )}
@@ -209,9 +214,8 @@ function LaunchForm({
   }
 
   const sizes =
-    useCached(
-      region ? queries.cloudSizes(id, region, arch) : queries.idle()
-    ).data ?? []
+    useCached(region ? queries.cloudSizes(id, region, arch) : queries.idle())
+      .data ?? []
   const options = useCached(
     region ? queries.cloudOptions(id, region) : queries.idle()
   ).data
@@ -253,7 +257,11 @@ function LaunchForm({
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       {connections.length > 1 && (
-        <ConnectionSelect connections={connections} value={id} onChange={pick} />
+        <ConnectionSelect
+          connections={connections}
+          value={id}
+          onChange={pick}
+        />
       )}
       <Field>
         <FieldLabel htmlFor="cloud-machine-name">{t("Name")}</FieldLabel>
@@ -357,7 +365,9 @@ function LaunchForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>{t("The default network")}</SelectItem>
+                  <SelectItem value={NONE}>
+                    {t("The default network")}
+                  </SelectItem>
                   {(options?.subnets ?? []).map((s) => (
                     <SelectItem key={s.id} value={s.id}>
                       {s.name ? `${s.name} (${s.id})` : s.id} · {s.zone}
@@ -502,7 +512,12 @@ function ExistingMachines({
   const link = (i: TInstance) =>
     run(i, async () => {
       await ThunderSDK.cloudMachines.link({
-        body: { connection: id, region, instanceId: i.id, server: i.match!._id },
+        body: {
+          connection: id,
+          region,
+          instanceId: i.id,
+          server: i.match!._id,
+        },
       })
       toast.success(t("Linked to {{name}}", { name: i.match!.name }))
       reload()
@@ -587,7 +602,11 @@ function ExistingMachines({
             }}
           />
         )}
-        <RegionSelect connection={connection} value={region} onChange={setRegion} />
+        <RegionSelect
+          connection={connection}
+          value={region}
+          onChange={setRegion}
+        />
       </div>
       <DataTable
         label={t("Machines in this region")}
@@ -647,7 +666,11 @@ export function CloudProgress({
       label: t("Boot and install the agent (2–4 minutes)"),
       done: joined,
     },
-    { key: "online", label: t("Server online"), done: progress?.status === "online" },
+    {
+      key: "online",
+      label: t("Server online"),
+      done: progress?.status === "online",
+    },
   ]
   const current = stages.findIndex((s) => !s.done)
 
@@ -685,7 +708,9 @@ export function CloudProgress({
                 : {
                     id: stage.key,
                     label: (
-                      <span className="text-muted-foreground">{stage.label}</span>
+                      <span className="text-muted-foreground">
+                        {stage.label}
+                      </span>
                     ),
                     time: t("Waiting"),
                   }
@@ -714,7 +739,11 @@ export function CloudProgress({
         </div>
       )}
       {output !== null && (
-        <CodeBlock code={output} label={t("Console output")} maxHeight="18rem" />
+        <CodeBlock
+          code={output}
+          label={t("Console output")}
+          maxHeight="18rem"
+        />
       )}
       <ConfirmDialog
         open={terminating}
