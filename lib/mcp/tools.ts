@@ -141,10 +141,14 @@ export const READ_TOOLS: TTool[] = [
             memFreeMb: number;
           }[]
         >("GET", "/projects/api/placement"),
-        ctx.api<{ _id: string; name: string; status?: string }[]>(
-          "GET",
-          "/projects/api",
-        ),
+        ctx.api<
+          {
+            _id: string;
+            name: string;
+            status?: string;
+            lastDeployment?: { status?: string; createdAt?: string };
+          }[]
+        >("GET", "/projects/api"),
         ctx.api<unknown[]>("GET", "/alertEvents/api", {
           query: { open: "true", limit: 50 },
         }),
@@ -152,6 +156,10 @@ export const READ_TOOLS: TTool[] = [
       const offline = servers.filter((s) => !s.online && !s.expectedOff);
       const failing = projects.filter((p) =>
         ["failed", "crashed", "degraded"].includes(String(p.status))
+      );
+      // Still serving its previous release, but its last deploy didn't land.
+      const failedDeploys = projects.filter((p) =>
+        p.lastDeployment?.status === "failed" && !failing.includes(p)
       );
       return {
         summary: {
@@ -161,6 +169,7 @@ export const READ_TOOLS: TTool[] = [
           offline: offline.length,
           projects: projects.length,
           failingProjects: failing.length,
+          lastDeployFailed: failedDeploys.length,
           openAlerts: alerts.length,
         },
         offlineServers: offline.map((s) => ({ id: s.server, name: s.name })),
@@ -168,6 +177,11 @@ export const READ_TOOLS: TTool[] = [
           id: p._id,
           name: p.name,
           status: p.status,
+        })),
+        lastDeployFailed: failedDeploys.map((p) => ({
+          id: p._id,
+          name: p.name,
+          at: p.lastDeployment?.createdAt,
         })),
         openAlerts: list(alerts, 50),
       };

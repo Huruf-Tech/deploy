@@ -43,6 +43,8 @@ type TDeployment = {
   _id: string;
   status: string;
   builtOn?: string[];
+  /** Each server's part; a build that failed early (at the clone) is only here. */
+  servers?: { _id: string; build?: string }[];
   error?: string;
 };
 
@@ -157,7 +159,16 @@ async function buildLog(
   deployment: TDeployment,
   lines: number,
 ) {
-  const server = deployment.builtOn?.[0];
+  // A deployments list leaves out each server's part: read the deployment.
+  const full = deployment.servers ? deployment : await ctx.api<TDeployment>(
+    "GET",
+    `/projects/api/deployments/${deployment._id}`,
+  );
+  // `builtOn` is filled once a build succeeds; one that failed (even at the
+  // clone) still names its server, with its log there.
+  const server = full.builtOn?.[0] ??
+    (full.servers?.find((s) => s.build === "failed") ??
+      full.servers?.find((s) => s.build))?._id;
   if (!server) {
     return {
       log: "",
