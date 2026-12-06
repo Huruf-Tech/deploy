@@ -30,6 +30,21 @@ function Root() {
   )
 }
 
+/**
+ * A tab opened before a deploy still asks for the old build's chunks, which
+ * are gone (the terminal, any lazy page): reload once to get the new build.
+ * Not twice within a minute, so a chunk that's really missing shows its error
+ * instead of reloading forever.
+ */
+window.addEventListener("vite:preloadError", (event) => {
+  const key = "chunkReloadAt"
+  const last = Number(sessionStorage.getItem(key) ?? 0)
+  if (Date.now() - last < 60_000) return
+  sessionStorage.setItem(key, String(Date.now()))
+  event.preventDefault()
+  window.location.reload()
+})
+
 initThunder().then(() => {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
