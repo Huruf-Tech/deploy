@@ -287,6 +287,8 @@ export default new Router("/api", function clouds(router) {
       memMb: z.number(),
       arch: z.enum(["amd64", "arm64"]),
       monthlyUsd: z.number().optional(),
+      previousGeneration: z.boolean().optional(),
+      gpus: z.number().optional(),
     }));
     return {
       shape: () => ({ params: $params, query: $query, return: $return }),

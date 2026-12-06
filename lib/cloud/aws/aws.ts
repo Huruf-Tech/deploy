@@ -5,7 +5,6 @@ import {
   CreateTagsCommand,
   DescribeImagesCommand,
   DescribeInstancesCommand,
-  DescribeInstanceTypeOfferingsCommand,
   DescribeInstanceTypesCommand,
   DescribeKeyPairsCommand,
   DescribeRegionsCommand,
@@ -74,40 +73,6 @@ type TCreds = {
   sessionToken?: string;
 };
 
-/** Sizes offered when a connection doesn't list its own (§33.4). */
-const SIZES: Record<TArch, string[]> = {
-  amd64: [
-    "t3.small",
-    "t3.medium",
-    "t3.large",
-    "t3.xlarge",
-    "t3.2xlarge",
-    "m7i.large",
-    "m7i.xlarge",
-    "m7i.2xlarge",
-    "c7i.large",
-    "c7i.xlarge",
-    "c7i.2xlarge",
-    "r7i.large",
-    "r7i.xlarge",
-  ],
-  arm64: [
-    "t4g.small",
-    "t4g.medium",
-    "t4g.large",
-    "t4g.xlarge",
-    "t4g.2xlarge",
-    "m7g.large",
-    "m7g.xlarge",
-    "m7g.2xlarge",
-    "c7g.large",
-    "c7g.xlarge",
-    "c7g.2xlarge",
-    "r7g.large",
-    "r7g.xlarge",
-  ],
-};
-
 const DAY_NAMES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const SECURITY_GROUP = "huruf-deploy";
 /** The private network's UDP ports: the machine's own and its partitions' (§27). */
@@ -121,12 +86,14 @@ const images = new BoundedCache<string, string>({
   maxEntries: 200,
   ttlMs: 60 * 60_000,
 });
-const prices = new BoundedCache<string, number | null>({
-  maxEntries: 2_000,
+/** Every size offered in a region, per processor: AWS changes it rarely. */
+const regionTypes = new BoundedCache<string, TCloudSize[]>({
+  maxEntries: 100,
   ttlMs: 24 * 60 * 60_000,
 });
-const types = new BoundedCache<string, TCloudSize[]>({
-  maxEntries: 500,
+/** A region's on-demand Linux prices, a month each, by size. */
+const regionPriceLists = new BoundedCache<string, Map<string, number>>({
+  maxEntries: 50,
   ttlMs: 24 * 60 * 60_000,
 });
 
@@ -266,106 +233,141 @@ export class AwsProvider implements CloudProvider {
     return (out.Regions ?? []).map((r) => r.RegionName!).sort();
   }
 
+  /**
+   * Every size AWS offers in the region for the processor (hundreds), or only
+   * the connection's allowed sizes when it lists them (§33.5). Cached a day:
+   * the list is the region's, not the account's.
+   */
   async sizes(c: TConnection, region: string, arch: TArch) {
-    const wanted = c.features.servers.defaults.allowedTypes?.length
-      ? c.features.servers.defaults.allowedTypes
-      : SIZES[arch];
-    const key = `${region}:${arch}:${wanted.join(",")}`;
-    const hit = types.get(key);
+    const all = await this.regionSizes(c, region, arch);
+    const allowed = c.features.servers.defaults.allowedTypes;
+    if (!allowed?.length) return all;
+    const only = new Set(allowed);
+    return all.filter((s) => only.has(s.type));
+  }
+
+  private async regionSizes(c: TConnection, region: string, arch: TArch) {
+    const key = `${region}:${arch}`;
+    const hit = regionTypes.get(key);
     if (hit) return hit;
 
     const ec2 = await this.ec2(c, region);
-    const offered = await aws("list the sizes", () =>
-      ec2.send(
-        new DescribeInstanceTypeOfferingsCommand({
-          LocationType: "region",
-          Filters: [{ Name: "instance-type", Values: wanted }],
-        }),
-      ));
-    const names = (offered.InstanceTypeOfferings ?? []).map((o) =>
-      String(o.InstanceType)
-    );
-    if (!names.length) return [];
-    const described = await aws("describe the sizes", () =>
-      ec2.send(
-        new DescribeInstanceTypesCommand({
-          InstanceTypes: names as _InstanceType[],
-        }),
-      ));
-    const sizes = await Promise.all(
-      (described.InstanceTypes ?? [])
-        .filter((t) =>
-          t.ProcessorInfo?.SupportedArchitectures?.includes(
-            arch === "arm64" ? "arm64" : "x86_64",
-          )
-        )
-        .map(async (t): Promise<TCloudSize> => {
-          const price = await this.monthlyPrice(
-            c,
-            region,
-            String(t.InstanceType),
-          );
-          return {
-            type: String(t.InstanceType),
-            vcpu: t.VCpuInfo?.DefaultVCpus ?? 0,
-            memMb: t.MemoryInfo?.SizeInMiB ?? 0,
-            arch,
-            ...(price === null ? {} : { monthlyUsd: price }),
-          };
-        }),
-    );
-    sizes.sort((a, b) => a.vcpu - b.vcpu || a.memMb - b.memMb);
-    types.set(key, sizes);
+    const [prices, described] = await Promise.all([
+      this.regionPrices(c, region),
+      (async () => {
+        const found = [];
+        let NextToken: string | undefined;
+        // Without names, DescribeInstanceTypes describes the region's own.
+        do {
+          const out = await aws("list the sizes", () =>
+            ec2.send(
+              new DescribeInstanceTypesCommand({
+                Filters: [{
+                  Name: "processor-info.supported-architecture",
+                  Values: [arch === "arm64" ? "arm64" : "x86_64"],
+                }],
+                MaxResults: 100,
+                NextToken,
+              }),
+            ));
+          found.push(...out.InstanceTypes ?? []);
+          NextToken = out.NextToken;
+        } while (NextToken && found.length < 2_000);
+        return found;
+      })(),
+    ]);
+
+    const sizes = described
+      // Sizes that can't run on demand (some only reserved or spot) can't be launched here.
+      .filter((t) => t.SupportedUsageClasses?.includes("on-demand") ?? true)
+      .map((t): TCloudSize => {
+        const type = String(t.InstanceType);
+        const price = prices.get(type);
+        const gpus = (t.GpuInfo?.Gpus ?? []).reduce(
+          (n, g) => n + (g.Count ?? 0),
+          0,
+        );
+        return {
+          type,
+          vcpu: t.VCpuInfo?.DefaultVCpus ?? 0,
+          memMb: t.MemoryInfo?.SizeInMiB ?? 0,
+          arch,
+          ...(price === undefined ? {} : { monthlyUsd: price }),
+          ...(t.CurrentGeneration === false
+            ? { previousGeneration: true }
+            : {}),
+          ...(gpus ? { gpus } : {}),
+        };
+      })
+      .sort((a, b) =>
+        a.vcpu - b.vcpu || a.memMb - b.memMb ||
+        (a.monthlyUsd ?? Infinity) - (b.monthlyUsd ?? Infinity) ||
+        a.type.localeCompare(b.type)
+      );
+    regionTypes.set(key, sizes);
     return sizes;
   }
 
-  /** On-demand Linux price, 730 hours; null when the price list has none. */
-  async monthlyPrice(c: TConnection, region: string, type: string) {
-    const key = `${region}:${type}`;
-    const hit = prices.get(key);
-    if (hit !== undefined) return hit;
+  /**
+   * The region's on-demand Linux prices, 730 hours a month, by size: the
+   * whole list in pages of 100 (about ten calls), not a call per size.
+   * Empty when the price list can't be read; launching works without it.
+   */
+  private async regionPrices(c: TConnection, region: string) {
+    const hit = regionPriceLists.get(region);
+    if (hit) return hit;
     const filter = (Field: string, Value: string) => ({
       Type: "TERM_MATCH" as const,
       Field,
       Value,
     });
-    let price: number | null = null;
+    type TTerm = {
+      priceDimensions?: Record<string, { pricePerUnit?: { USD?: string } }>;
+    };
+    const prices = new Map<string, number>();
     try {
-      const out = await new PricingClient({
+      const pricing = new PricingClient({
         region: "us-east-1",
         credentials: await this.credentials(c),
-      }).send(
-        new GetProductsCommand({
-          ServiceCode: "AmazonEC2",
-          Filters: [
-            filter("instanceType", type),
-            filter("regionCode", region),
-            filter("operatingSystem", "Linux"),
-            filter("tenancy", "Shared"),
-            filter("preInstalledSw", "NA"),
-            filter("capacitystatus", "Used"),
-            filter("licenseModel", "No License required"),
-          ],
-          MaxResults: 5,
-        }),
-      );
-      const product = out.PriceList?.[0];
-      const doc = product
-        ? JSON.parse(typeof product === "string" ? product : String(product))
-        : undefined;
-      type TTerm = {
-        priceDimensions?: Record<string, { pricePerUnit?: { USD?: string } }>;
-      };
-      const term: TTerm | undefined = doc &&
-        Object.values(doc.terms?.OnDemand ?? {})[0];
-      const dimensions = Object.values(term?.priceDimensions ?? {});
-      const usd = dimensions[0]?.pricePerUnit?.USD;
-      if (usd) price = Math.round(Number(usd) * 730 * 100) / 100;
+      });
+      let NextToken: string | undefined;
+      let pages = 0;
+      do {
+        const out = await pricing.send(
+          new GetProductsCommand({
+            ServiceCode: "AmazonEC2",
+            Filters: [
+              filter("regionCode", region),
+              filter("operatingSystem", "Linux"),
+              filter("tenancy", "Shared"),
+              filter("preInstalledSw", "NA"),
+              filter("capacitystatus", "Used"),
+              filter("licenseModel", "No License required"),
+            ],
+            MaxResults: 100,
+            NextToken,
+          }),
+        );
+        for (const raw of out.PriceList ?? []) {
+          const doc = JSON.parse(typeof raw === "string" ? raw : String(raw));
+          const type = doc?.product?.attributes?.instanceType;
+          const term: TTerm | undefined = Object.values(
+            doc?.terms?.OnDemand ?? {},
+          )[0] as TTerm | undefined;
+          const usd = Object.values(term?.priceDimensions ?? {})[0]
+            ?.pricePerUnit?.USD;
+          if (type && usd && Number(usd) > 0) {
+            prices.set(type, Math.round(Number(usd) * 730 * 100) / 100);
+          }
+        }
+        NextToken = out.NextToken;
+      } while (NextToken && ++pages < 40);
     } catch {
-      // No price shown; launching still works.
+      // No prices shown; launching still works.
     }
-    prices.set(key, price);
-    return price;
+    // Only a list that came back is kept; a failed read is tried again next time.
+    if (prices.size) regionPriceLists.set(region, prices);
+    return prices;
   }
 
   async options(c: TConnection, region: string) {

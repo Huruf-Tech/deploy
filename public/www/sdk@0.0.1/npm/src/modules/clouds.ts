@@ -175,6 +175,8 @@ export type sizes$return = {
     memMb: number;
     arch: "amd64" | "arm64";
     monthlyUsd?: number | undefined;
+    previousGeneration?: boolean | undefined;
+    gpus?: number | undefined;
 }[];
 export type options$params = {
     id?: string;

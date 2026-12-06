@@ -33,6 +33,10 @@ export type TCloudSize = {
   arch: TArch;
   /** On-demand, 730 hours; absent when the price list doesn't say. */
   monthlyUsd?: number;
+  /** An older generation AWS still offers (t2, m4…). */
+  previousGeneration?: boolean;
+  /** GPU sizes (g, p families). */
+  gpus?: number;
 };
 
 export type TInstanceState =
