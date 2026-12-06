@@ -269,6 +269,13 @@ Project groups are **folders on the Projects page**, not a nav item, and since 2
   - **What assistants did:** `AuditTable` filtered to `via: mcp`.
 - Tiers read the same everywhere (`pages/ai-access/scopes.ts`): See and debug, Deploy, restart, roll back, Create, change, delete.
 
+## 9j. Emails
+
+- **Every email goes through one layout** (`lib/emails/brand.ts`, installed in `serve.ts`): the logo (`/app/logo-light.png`) and "Huruf Deploy", a white card with an orange accent bar, the headline, the words, an orange button with near-black text, the link spelled out under it, why they got it, and a footer with the host. Table-based with inline styles, for email clients. English only for now.
+- **thunder-core's account emails** (verification, email change, password reset, sign-in link, invite, account deletion) use our words from `COPY`. An invite names the workspace and the inviter.
+- **Our own notices** stay plain subject and text where they're sent (`Mailer.send({ to, subject, text })`). The layout adds the design, keeps the words, and makes links clickable. An email that brings its own `html` goes out as it is.
+- A rendering failure sends the unbranded email. A person always gets their link.
+
 ## 9c. Private network
 
 "Who reaches whom" is a React Flow graph (`src/pages/network/ReachGraph.tsx`, lazy): servers on a circle, one edge per pair (green both ways, red dashed one way, red no link, grey dotted not in the mesh), the registry host starred. The old matrix stays in the DOM, visually hidden, for screen readers.
