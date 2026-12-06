@@ -49,11 +49,8 @@ import { dateTime } from "@/lib/format"
 import { browserZone } from "@/lib/time-zone"
 import { errorMessage } from "@/lib/utils"
 import { withStepUp } from "@/lib/step-up"
-import {
-  instanceStateLabel,
-  providerName,
-  sizeLabel,
-} from "@/pages/clouds/labels"
+import { instanceStateLabel, providerName } from "@/pages/clouds/labels"
+import { SizePicker } from "@/pages/clouds/SizePicker"
 
 type TMachine = Awaited<ReturnType<typeof ThunderSDK.cloudMachines.machine>>
 
@@ -564,21 +561,14 @@ function ResizeDialog({
           </DialogDescription>
         </DialogHeader>
         <Field>
-          <FieldLabel>{t("New size")}</FieldLabel>
-          <Select value={type || null} onValueChange={(v) => v && setType(v)}>
-            <SelectTrigger className="w-full" dir="ltr">
-              <SelectValue placeholder={machine.instanceType} />
-            </SelectTrigger>
-            <SelectContent>
-              {sizes
-                .filter((s) => s.type !== machine.instanceType)
-                .map((s) => (
-                  <SelectItem key={s.type} value={s.type}>
-                    {sizeLabel(t, s)}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
+          <FieldLabel htmlFor="resize-size">{t("New size")}</FieldLabel>
+          <SizePicker
+            id="resize-size"
+            sizes={sizes.filter((s) => s.type !== machine.instanceType)}
+            value={type}
+            onChange={setType}
+            placeholder={machine.instanceType}
+          />
         </Field>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>

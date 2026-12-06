@@ -2323,7 +2323,6 @@
   "Empty: AWS's current Ubuntu image in each region.": "فارغ: أحدث صورة Ubuntu من AWS في كل منطقة.",
   "Existing machine": "جهاز موجود",
   "Finish the connection above to pick regions, sizes and networks.": "أكمل الاتصال أعلاه لاختيار المناطق والأحجام والشبكات.",
-  "For cloud operators, and the sizes offered. Empty: our usual list.": "لمشغّلي السحابة، وهي الأحجام المعروضة. فارغ: قائمتنا المعتادة.",
   "For cloud operators. Empty: every region.": "لمشغّلي السحابة. فارغ: كل المناطق.",
   "Grow": "تكبير",
   "Grow the disk": "تكبير القرص",
@@ -2741,5 +2740,10 @@
   "Sign in to Huruf Deploy when asked, and choose what it may do.": "سجّل الدخول إلى Huruf Deploy عند الطلب، واختر ما يُسمح له به.",
   "Unverified app": "تطبيق غير موثّق",
   "What assistants did": "ما فعله المساعدون",
-  "With an API key": "بمفتاح API"
+  "With an API key": "بمفتاح API",
+  "Search sizes, e.g. t3 or m7g": "ابحث في الأحجام، مثل t3 أو m7g",
+  "No size found.": "لم يُعثر على حجم.",
+  "{{n}} GPU": "{{n}} GPU",
+  "older": "أقدم",
+  "For cloud operators, and the sizes offered. Empty: every size AWS has in the region.": "لمشغّلي السحابة، وهي الأحجام المعروضة. فارغ: كل أحجام AWS في المنطقة."
 }

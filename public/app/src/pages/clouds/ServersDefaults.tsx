@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
 import { errorMessage } from "@/lib/utils"
-import { sizeLabel } from "./labels"
+import { SizePicker } from "./SizePicker"
 
 type TDetail = Awaited<ReturnType<typeof ThunderSDK.clouds.get>>
 type TDefaults = TDetail["features"]["servers"]["defaults"]
@@ -198,22 +198,14 @@ export function ServersDefaults({
               </Select>
             </Field>
             <Field className="sm:col-span-2">
-              <FieldLabel>{t("Size")}</FieldLabel>
-              <Select
-                value={draft.instanceType ?? null}
-                onValueChange={(v) => v && set({ instanceType: v })}
-              >
-                <SelectTrigger className="w-full" dir="ltr">
-                  <SelectValue placeholder={t("Pick a size")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {(sizes ?? []).map((s) => (
-                    <SelectItem key={s.type} value={s.type}>
-                      {sizeLabel(t, s)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <FieldLabel htmlFor="defaults-size">{t("Size")}</FieldLabel>
+              <SizePicker
+                id="defaults-size"
+                sizes={sizes ?? []}
+                value={draft.instanceType ?? ""}
+                onChange={(instanceType) => set({ instanceType })}
+                disabled={!picking}
+              />
             </Field>
             <Field>
               <FieldLabel htmlFor="defaults-disk">{t("Disk (GB)")}</FieldLabel>
@@ -365,7 +357,7 @@ export function ServersDefaults({
               />
               <FieldDescription>
                 {t(
-                  "For cloud operators, and the sizes offered. Empty: our usual list."
+                  "For cloud operators, and the sizes offered. Empty: every size AWS has in the region."
                 )}
               </FieldDescription>
             </Field>

@@ -137,6 +137,7 @@ A free-to-use SaaS that deploys and operates apps on **the user's own machines**
 | D55 | **Cloud machines, AWS first (Phase 20, §33, owner 2026-12-05; built, pending review):** each user connects their own cloud accounts (several, of any providers; AWS through a role with an external ID), each with its own settings, and launches Ubuntu machines from Add server, links and manages existing instances, and stops them outside power schedules run by EventBridge Scheduler in their account (no cron with us). A Cloud operator role sees only the connections shared with it (Power or Launch). Plans decide who gets it. One `CloudProvider` interface, so other clouds are classes. Built 2026-12-05, pending review. |
 | D56 | **MCP server (Phase 23, §34, owner 2026-12-05):** a stateless remote MCP server at `/mcp` lets a user's AI assistant look, debug and act on their behalf, never beyond their own access: tools call our own routes in process, so RBAC, access per server and project, working hours, attack mode and limits all apply. API keys for Claude Code, OAuth for apps. Shells, secrets, cloud launches, members and billing stay out. Planned; nothing starts before the owner says go. |
 | D57 | **Audit log (Phase 24, §35, owner 2026-12-05):** reverses "no audit logs for now". One `auditEvents` collection, written by one post hook for every change and a short list of sensitive reads (reveals, exports, resolve, shells, log views), with who, workspace, way in (dashboard, API key, OAuth app, MCP app and tool), action, target, outcome, IP; never values or secrets. At most one insert per request, not awaited, nothing on the agent poll path; kept 90 days by default (`limits.auditLogDays`). The owner sees the whole workspace; everyone else (leads included) their own. Every plan, retention by plan, CSV export on every plan. MCP tool calls are recorded here. Planned; ships before Phase 23. |
+| D58 | **The container check (Phase 25, §36, 2026-12-06):** every agent tries to start a tiny container every 10 minutes and before builds, and recognizes Docker's "can't start anything" errors; the server then reads "Can't start containers", deploys to it are refused with the fix, and the owner is alerted. A partition is fixed by restarting it from its machine. Checks the outcome, not a likely cause (the 2026-12-06 failure escaped `healSysbox`). Planned; nothing starts before the owner says go. |
 | D52 | **The agent's timer (§10.1, owner 2026-11-27):** scheduled jobs run on each agent, from its desired state, never in the control plane (still no cron there, D34). One goroutine checks every job once a minute and at most two run at once; a failing, hanging or panicking job is reported, never fatal. A job is either a **built-in action** that needs the agent's internals (the restart, through the reconciler) or **`exec`**, a host command the control plane writes, so new jobs need no agent release. Users never type host commands. |
 | D46 | **Payments through Stripe, saved cards first (Phase 15, §25):** customers save a card on a Billing page (Stripe Elements; card data never touches us) and are charged later, off session, when a renewal or payment is short, and on demand through "Add funds". Money always lands in the thunder-core wallet first (`Wallet.ensureBalance` / `addBalance` / `settleTopup`), and every charge still goes through `BillingService`. USD only for now. Gateways sit behind one `PaymentGateway` interface, so more can join the same Billing page later. |
 | D42 | **Managed servers (optional, needs owner consent):** provision EC2 instances on the platform's AWS account and bill plan + metered usage from the wallet. The MVP only prepares the seams (§24). |
@@ -1684,6 +1685,7 @@ The owner (2026-12-05): launch and manage cloud machines from the dashboard and 
 - **Cloud changes need fresh 2FA and are emailed** (owner, 2026-12-05): every cloud change needs a passkey or code from the last 10 minutes (§31.3), and the connection's owner is emailed about each one (`lib/cloud/notify.ts`: connections added, changed or removed; machines launched, linked, installed through SSM, resized, disk grown, schedule changed, unlinked, terminated; a cloud operator's start, stop, reboot and Keep running, not the owner's own). The AWS-side limits, the 24-hour-old 2FA rule and template versions were offered and not wanted for now.
 - **20e The Cloud operator role** (§33.8): role `cloudOperator` (owner invites only); grant target `cloudConnection` with `power` or `launch`, the owner's own connections only, cloud operators only; a cloud operator who launches gets Deploy on the machine. Members page: Invite → Cloud operator; Give access → Clouds.
 - **20f Resize and grow disk** (§33.7): resize stops, changes the type and starts (waiting up to 5 minutes in the request; the same architecture only). **Changed from the plan:** no agent `disk.grow` command: `ModifyVolume`, then Ubuntu's cloud-init grows the partition and file system at the next boot, so no agent release is needed.
+- **Sizes (2026-12-07):** every size AWS offers in the region for the processor (hundreds, from `DescribeInstanceTypes`, cached a day per region), with the region's whole on-demand Linux price list read in pages (cached a day), instead of 13 hand-picked ones. A connection's allowed sizes still narrow it. The dashboard's size fields are a searchable picker (`pages/clouds/SizePicker.tsx`) showing vCPUs, memory, GPUs, price and older generations.
 - **Not built (yet):** agents reporting their instance ID (import matches by address instead); the EventBridge webhook for instant states (states are read on demand, cached 20 s); everything in §33.11.
 - **To do before using it (owner):**
   1. `deno task setup:prod` after deploying (the `cloudOperator` role, the `clouds` and `cloudMachines` permissions, indexes).
@@ -1726,6 +1728,12 @@ The owner (2026-12-05): who did what, from where, and through what, including AI
   - **Changed from §35:** shell opens are never folded (each one counts for the owner's email); a `within` filter (24 h, 7 d, 30 d) instead of free date ranges for now; Account → Activity is the "Your account" switch on the Audit log page (the account page is thunder-core's); some writes that only read are skipped (`ai.draft`, `ai.fix`, `servers.ping`, `domains.check`, `gitIntegrations.refresh`, `templates.render`, `payments.setupCard`); attack mode stays a security event only; Admin → Audit log shows staff entries, not security events.
   - **Waiting on thunder-core:** the name of the API key or OAuth app (`withAuthSession`, `docs/THUNDER-CORE-MCP-AUTH.md` §5); until then entries say "API key" or "OAuth app".
   - **Tests:** `tests/audit_test.ts` (one entry per write, refusals, no secret value anywhere, polls and reads leave nothing, folding, the skip list, visibility, export); access, rbac, security, cloud, variables, agents, long-poll and passkey suites pass. Pages not yet seen in a browser.
+
+### Phase 25 — The container check (planned, D58, §36)
+After Server 2 could no longer start containers unnoticed (2026-12-06). Each sub-phase is reviewed before the next; nothing starts before the owner says go.
+- **25a Agent** (§36.2): the probe image, the check, the error classifier, `health` in polls. An agent release.
+- **25b Control plane** (§36.3): status, refused deploys, the alert, MCP.
+- **25c Fixing** (§36.4): automatic partition restarts if wanted, `healSysbox` widened.
 
 ### Phase 14 — Backlog (after MVP)
 - Ability to upgrade already installed agent along with its deps — **done (pending review):**
@@ -3507,3 +3515,64 @@ The owner (2026-12-05): an MCP server so an AI assistant (Claude, ChatGPT, Curso
 5. Sign-ins, password, 2FA and passkey changes: not now.
 6. Entries are written without the response waiting for them.
 7. Repeated reads are folded into one entry per hour with a count (§35.1); writes never are (the owner left it to us: folding keeps the log readable and its size bounded, and nothing a person changed is ever folded away).
+
+---
+
+## 36. Can this server start containers? The container check (D58, Phase 25)
+
+### 36.1 Why (2026-12-06)
+- **What happened:**
+  - From 18:24, every build of `triggers` on Server 2 (a partition) failed in a second with `clone: exit status 125`.
+  - The build log said why: `failed to mount … overlay … function not implemented`. Docker in the partition could no longer mount image layers, so nothing new could start there, a crashed app included.
+  - Running containers carried on, so nothing looked wrong: the server was online, its checks green, the site answering.
+- **The existing heal didn't catch it.** It is `healSysbox` (§27; found 2026-11-17), run by the machine's agent on every usage report. It restarts partitions that started before Sysbox's services last did. This time Sysbox hadn't restarted, so the heal saw nothing to do.
+- **The lesson:** judging health by a likely cause misses the next cause. Check the outcome instead: can this server start a container right now?
+
+### 36.2 The check (agent)
+- **Every server's agent tries it** (partition, direct server or machine): `docker run --rm --pull=never --network none --entrypoint true <probe image>`, with a 30-second limit.
+  - **The probe image** is tiny (`busybox`, about 4 MB). It is pulled at host setup and labelled so image cleanup keeps it.
+  - **Not pulling at check time** keeps the check about the server, not Docker Hub. A missing probe image is a setup gap and is reported as such.
+- **When:**
+  - every 10 minutes while idle;
+  - right before each build and each new release's containers;
+  - at once after a failure that looks like this one.
+  - At most one check runs at a time.
+- **Failures of the same kind are recognized without a check.** The agent classifies Docker's errors on builds and container starts as `containers broken`: `function not implemented` with a mount, `unsafe procfs`, `failed to create shim`, `OCI runtime create failed`. A build failing this way says so in its own words, instead of `exit status 125`.
+- **Reporting:** the result goes in the agent's next poll as `health.containers { ok, error?, at }`, only when it changes. So nothing is added to idle polls (§20.2).
+- **Cost:** about 0.3 seconds of one core every 10 minutes per server.
+
+### 36.3 What the control plane does with it
+- **On the server:** `servers.health.containers`, written only when it changes (the cold document, §6).
+- **The dashboard:**
+  - the server reads **"Can't start containers"** (warning) beside Online, with Docker's error and the fix (§36.4);
+  - the overview's status line counts it;
+  - the host checks panel gets a **Containers** row.
+- **Deploys:**
+  - a deploy to a server that can't start containers is refused for that server at once: "Server 2 can't start containers (Docker can't mount). Reboot it from its page, then deploy." The other servers deploy as usual.
+  - Old agents, which don't check, keep today's behaviour.
+- **Alerts:** a new server metric, `containersBroken`, with a grace of one check, like `agentOffline` (§13).
+  - **Default rule:** without a rule of their own, the workspace owner is emailed once when it turns broken, and once when it's fixed. A broken server is silent until a crash or a deploy, which is exactly when nobody is watching.
+- **MCP (§34):** `get_server` shows it, `overview` lists servers that can't start containers, and `diagnose_project` puts it first when the project's server is affected.
+
+### 36.4 Fixing it
+- **A partition:** its machine restarts it (`partition.restart`, which the server page's Reboot already sends). Its apps are down for a few seconds.
+- **Automatically, when the owner allows it** (Q1):
+  - the machine restarts a partition whose check has failed twice in a row, 10 minutes apart, at most once an hour;
+  - if it's still broken after that, it stays as it is and the owner is told: "restarted, still broken: the machine needs a look (Sysbox, kernel)";
+  - **never for rented partitions** without the renter's consent (§30: a restart is downtime they pay for). Those alert the machine's owner and the renter instead.
+- **The heal at the machine, broadened:** `healSysbox` also restarts a partition that reports broken containers, beside its timestamp rule, under the same 5-minute guard.
+- **A direct server or a machine** (no Sysbox): no automatic fix. Restarting Docker would stop every app. The page says "Restart Docker on this server (systemctl restart docker)" and links its host terminal.
+
+### 36.5 Order
+- **25a Agent:** the probe image at setup, kept by cleanup; the check and its schedule; the error classifier on builds and starts; `health` in polls. An agent release.
+- **25b Control plane:** `servers.health`, the dashboard rows and status, refusing deploys to broken servers, the `containersBroken` metric with its default email, MCP.
+- **25c Fixing:** automatic partition restarts if the owner wants them (Q1), `healSysbox` widened, the guidance for direct servers and machines.
+- **Tests:**
+  - Agent unit tests: the classifier on real Docker messages, today's included; the schedule; one check at a time.
+  - Control plane tests: a broken report gives the status, refuses the deploy with the message, alerts once and clears once; an automatic restart happens at most once an hour; rented partitions are never restarted automatically.
+  - Reproducing it on the Sysbox spike machine: restart `sysbox-fs` under a running partition, and see the check catch it within 10 minutes.
+
+### 36.6 Questions for the owner
+1. When a partition can't start containers, restart it automatically (twice-failed check, at most once an hour, never rented ones), or only alert and offer the button?
+2. Email the workspace owner by default when a server can't start containers, even without an alert rule?
+3. Check every 10 minutes: right, or more often?

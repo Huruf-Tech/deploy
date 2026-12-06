@@ -2323,7 +2323,6 @@
   "Empty: AWS's current Ubuntu image in each region.": "Empty: AWS's current Ubuntu image in each region.",
   "Existing machine": "Existing machine",
   "Finish the connection above to pick regions, sizes and networks.": "Finish the connection above to pick regions, sizes and networks.",
-  "For cloud operators, and the sizes offered. Empty: our usual list.": "For cloud operators, and the sizes offered. Empty: our usual list.",
   "For cloud operators. Empty: every region.": "For cloud operators. Empty: every region.",
   "Grow": "Grow",
   "Grow the disk": "Grow the disk",
@@ -2741,5 +2740,10 @@
   "Sign in to Huruf Deploy when asked, and choose what it may do.": "Sign in to Huruf Deploy when asked, and choose what it may do.",
   "Unverified app": "Unverified app",
   "What assistants did": "What assistants did",
-  "With an API key": "With an API key"
+  "With an API key": "With an API key",
+  "Search sizes, e.g. t3 or m7g": "Search sizes, e.g. t3 or m7g",
+  "No size found.": "No size found.",
+  "{{n}} GPU": "{{n}} GPU",
+  "older": "older",
+  "For cloud operators, and the sizes offered. Empty: every size AWS has in the region.": "For cloud operators, and the sizes offered. Empty: every size AWS has in the region."
 }

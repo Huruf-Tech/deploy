@@ -26,7 +26,12 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 import { DialogFooter } from "@/components/ui/dialog"
-import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -45,9 +50,10 @@ import { errorMessage } from "@/lib/utils"
 import {
   instanceStateLabel,
   providerName,
-  sizeLabel,
+  sizeDetails,
 } from "@/pages/clouds/labels"
 import { DirectChoice } from "./DirectChoice"
+import { SizePicker } from "@/pages/clouds/SizePicker"
 
 type TConnection = Awaited<
   ReturnType<typeof ThunderSDK.cloudMachines.connections>
@@ -312,21 +318,18 @@ function LaunchForm({
         </Field>
       </div>
       <Field>
-        <FieldLabel>{t("Size")}</FieldLabel>
-        <Select value={type || null} onValueChange={(v) => v && setType(v)}>
-          <SelectTrigger className="w-full" dir="ltr">
-            <SelectValue
-              placeholder={region ? t("Pick a size") : t("Pick a region first")}
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {sizes.map((s) => (
-              <SelectItem key={s.type} value={s.type}>
-                {sizeLabel(t, s)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <FieldLabel htmlFor="cloud-size">{t("Size")}</FieldLabel>
+        <SizePicker
+          id="cloud-size"
+          sizes={sizes}
+          value={type}
+          onChange={setType}
+          disabled={!region}
+          {...(region ? {} : { placeholder: t("Pick a region first") })}
+        />
+        {size && (
+          <FieldDescription dir="ltr">{sizeDetails(t, size)}</FieldDescription>
+        )}
       </Field>
       <Field>
         <FieldLabel htmlFor="cloud-disk">{t("Disk (GB)")}</FieldLabel>
