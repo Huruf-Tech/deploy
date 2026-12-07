@@ -84,10 +84,11 @@ export type member$return = {
         };
         /** The server's, project's or folder's */
         name: string;
-        level: "use" | "view" | "deploy" | "power" | "launch";
+        level: "use" | "view" | "deploy" | "power" | "launch" | "deny";
         shell?: boolean | undefined;
         secrets?: boolean | undefined;
         share?: boolean | undefined;
+        projects?: boolean | undefined;
         expiresAt?: string | undefined;
     }[];
 };
@@ -95,16 +96,18 @@ export type grantAccess$params = {
     id?: string;
 };
 export type grantAccess$body = {
-    target: {
+    targets: {
         kind: "server" | "serverFolder" | "allServers" | "project" | "projectFolder" | "allProjects" | "cloudConnection";
         /** The server, project or folder; none for all */
         id?: string | undefined;
-    };
-    level: "use" | "view" | "deploy" | "power" | "launch";
+    }[];
+    level: "use" | "view" | "deploy" | "power" | "launch" | "deny";
     shell?: boolean | undefined;
     secrets?: boolean | undefined;
     /** A lead may pass it on to their team */
     share?: boolean | undefined;
+    /** Servers: false gives the server without the projects on it (default: with them) */
+    projects?: boolean | undefined;
     expiresAt?: Date | undefined;
 };
 export type revokeAccess$params = {
