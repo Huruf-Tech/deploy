@@ -2760,5 +2760,6 @@
   "Off: the projects already on these servers stay hidden. Shell still reaches everything on a server.": "عند الإيقاف: تبقى المشاريع الموجودة على هذه الخوادم مخفية. لكن الطرفية تصل إلى كل ما على الخادم.",
   "They see the server and deploy their own projects to it, not the projects already there.": "يرون الخادم وينشرون مشاريعهم عليه، دون المشاريع الموجودة عليه.",
   "Search by name": "ابحث بالاسم",
-  "Nothing found.": "لا نتائج."
+  "Nothing found.": "لا نتائج.",
+  "Run commands, after you give it a 2FA code": "تشغيل الأوامر بعد أن تعطيه رمز التحقق الثنائي"
 }

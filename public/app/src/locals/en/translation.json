@@ -2760,5 +2760,6 @@
   "Off: the projects already on these servers stay hidden. Shell still reaches everything on a server.": "Off: the projects already on these servers stay hidden. Shell still reaches everything on a server.",
   "They see the server and deploy their own projects to it, not the projects already there.": "They see the server and deploy their own projects to it, not the projects already there.",
   "Search by name": "Search by name",
-  "Nothing found.": "Nothing found."
+  "Nothing found.": "Nothing found.",
+  "Run commands, after you give it a 2FA code": "Run commands, after you give it a 2FA code"
 }
