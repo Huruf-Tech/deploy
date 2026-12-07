@@ -267,7 +267,7 @@ Project groups are **folders on the Projects page**, not a nav item, and since 2
   - **Connected apps:** each app, "Unverified app" for self-registered ones, its tiers as badges, last used, Revoke (a `ConfirmDialog`).
   - **Keys for assistants:** API keys with an `mcp.*` scope, with Delete.
   - **What assistants did:** `AuditTable` filtered to `via: mcp`.
-- Tiers read the same everywhere (`pages/ai-access/scopes.ts`): See and debug, Deploy, restart, roll back, Create, change, delete.
+- Tiers read the same everywhere (`pages/ai-access/scopes.ts`): See and debug, Deploy, restart, roll back, Create, change, delete, and Run commands, after you give it a 2FA code (never checked by default, PLAN §34.10).
 
 ## 9j. Emails
 

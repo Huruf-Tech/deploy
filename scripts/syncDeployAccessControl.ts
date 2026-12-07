@@ -131,6 +131,22 @@ export const syncDeployAccessControl = async () => {
         "domains.del",
       ],
     ],
+    // Commands on servers and in containers (§34.10): every server needs its
+    // person's 2FA code first (hooks/security.ts), whatever the scope.
+    [
+      "mcp.shell",
+      "Run commands on servers and in containers, after you give the assistant a 2FA code",
+      [
+        "mcp",
+        "projects.get",
+        "security.unlockServerShell",
+        "streams.openExec",
+        "streams.openHostTerminal",
+        "streams.input",
+        "streams.read",
+        "streams.close",
+      ],
+    ],
   ];
   const mcp = [];
   for (const [name, description, permissions] of mcpPolicies) {

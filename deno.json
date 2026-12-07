@@ -109,7 +109,9 @@
     "picomatch": "npm:picomatch@^4.0.4",
     "acme-client": "npm:acme-client@^5.4.0",
     "@peculiar/x509": "npm:@peculiar/x509@^1.14.3",
-    "@plugins/Huruf-Tech/thunder-core/": "./plugins/Huruf-Tech/thunder-core/"
+    "@plugins/Huruf-Tech/thunder-core/": "./plugins/Huruf-Tech/thunder-core/",
+    "better-auth": "npm:better-auth@^1.7.7",
+    "@better-auth/utils": "npm:@better-auth/utils@^0.5.0"
   },
   "scopes": {
     "./plugins/Huruf-Tech/thunder-core/": {

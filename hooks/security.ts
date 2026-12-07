@@ -5,11 +5,15 @@ import { withAuthSession } from "@/plugins/Huruf-Tech/thunder-core/utils/withAut
 import { withTenant } from "@/plugins/Huruf-Tech/thunder-core/utils/withTenant.ts";
 import { attackMode, isAttackModeAdmin } from "@/lib/security/attackMode.ts";
 import {
+  credentialOf,
   hasFreshStepUp,
+  hasShellUnlock,
   isApiKey,
   isCookieSession,
   refuseWithoutStepUp,
+  shellLocked,
 } from "@/lib/security/stepUp.ts";
+import { requestJson } from "@/lib/core/requestJson.ts";
 import {
   isRootWithoutAdmin,
   onImpersonation,
@@ -97,9 +101,14 @@ export default {
       if (!admin) return attackModeRefusal();
     }
 
-    const sensitive = (scope === "streams" && name && SHELLS.has(name)) ||
-      (scope === "variables" && name && REVEALS.has(name));
-    if (sensitive && session && !isApiKey(session)) {
+    const shell = scope === "streams" && !!name && SHELLS.has(name);
+    const reveal = scope === "variables" && !!name && REVEALS.has(name);
+    if (shell && session && credentialOf(session)) {
+      // An API key or an AI assistant: its person unlocked this server with a
+      // 2FA code in the last 10 minutes (PLAN §34.10). Keys used to need nothing.
+      const { server } = await requestJson(req);
+      if (!await hasShellUnlock(session, server)) return shellLocked();
+    } else if ((shell || reveal) && session && !isApiKey(session)) {
       if (!await hasFreshStepUp(session)) {
         return await refuseWithoutStepUp(session);
       }

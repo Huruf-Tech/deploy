@@ -53,6 +53,18 @@ export const stepUpModel = mongodb.db().collection<
   { _id: ObjectId; expiresAt: Date }
 >("stepUps");
 
+/**
+ * A server's shell unlocked for one API key or OAuth app (an AI assistant) by
+ * its person's 2FA code (PLAN §34.10), gone after 10 minutes.
+ */
+export const shellUnlockModel = mongodb.db().collection<{
+  user: ObjectId;
+  /** The API key or OAuth client that asked. */
+  via: ObjectId;
+  server: ObjectId;
+  expiresAt: Date;
+}>("shellUnlocks");
+
 /** A passkey challenge for a session's step-up (PLAN §31.3), gone after 5 minutes. */
 export const stepUpChallengeModel = mongodb.db().collection<
   { _id: ObjectId; challenge: string; expiresAt: Date }

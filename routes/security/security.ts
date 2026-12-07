@@ -2,6 +2,10 @@ import z from "zod";
 import { Router } from "@/core/http/router.ts";
 import { Response } from "@/core/http/response.ts";
 import { bodyAsJson } from "@/core/http/utils.ts";
+import { $objectId } from "@/core/utils/createCRUD.ts";
+import { serverModel } from "@/schemas/infrastructure/server.ts";
+import { accessIn, assertServer, SHELL } from "@/lib/access/access.ts";
+import { auditNote } from "@/lib/audit/audit.ts";
 import { withAuthSession } from "@/plugins/Huruf-Tech/thunder-core/utils/withAuthSession.ts";
 import {
   attackMode,
@@ -15,6 +19,7 @@ import {
   passkeyStepUpOptions,
   refuseWithoutStepUp,
   stepUp,
+  unlockShell,
 } from "@/lib/security/stepUp.ts";
 
 /** Attack mode and fresh 2FA (PLAN §31). */
@@ -125,6 +130,44 @@ export default new Router("/api", function security(router) {
       handler: async (req) => {
         const { code } = $body.parse(await bodyAsJson(req));
         return Response.json({ until: await stepUp(req, code) });
+      },
+    };
+  });
+
+  // An API key or an AI assistant's token asking for one server's shell
+  // (PLAN §34.10): the person's 2FA code unlocks it for that key or app alone,
+  // 10 minutes. A member still needs Shell on the server.
+  router.post("/shellUnlock", function unlockServerShell() {
+    const $body = z.object({
+      server: $objectId,
+      code: z.string().regex(/^\d{6}$/, "The 6-digit code"),
+    });
+    const $return = z.object({ until: z.date() });
+
+    return {
+      shape: () => ({ body: $body, return: $return }),
+      handler: async (req) => {
+        const { server, code } = $body.parse(await bodyAsJson(req));
+        const access = await accessIn(req);
+        if (
+          !await serverModel.countDocuments({
+            _id: server,
+            tenant: access.tenant,
+          })
+        ) {
+          throw Response.notFound("Server not found");
+        }
+        assertServer(access, server, SHELL);
+        const until = await unlockShell(
+          await withAuthSession(req),
+          server,
+          code,
+        );
+        auditNote(req, {
+          target: { kind: "server", id: server },
+          detail: "Unlocked its shell for 10 minutes with a 2FA code",
+        });
+        return Response.json({ until });
       },
     };
   });

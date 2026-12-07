@@ -8,11 +8,13 @@ import { callApi, McpToolError, type TMcpCaller } from "@/lib/mcp/call.ts";
  * `mcp.manage` to create, change and delete.
  */
 
-export type TTier = "read" | "operate" | "manage";
+export type TTier = "read" | "operate" | "manage" | "shell";
 export const TIER_SCOPE: Record<TTier, string> = {
   read: "mcp.read",
   operate: "mcp.operate",
   manage: "mcp.manage",
+  // Commands on servers, each server unlocked by a 2FA code (§34.10).
+  shell: "mcp.shell",
 };
 
 export type TToolContext = {

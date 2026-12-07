@@ -3,7 +3,7 @@ import type { THook } from "@/core/http/hooks.ts";
 import { paramsAsJson, queryAsJson } from "@/core/http/utils.ts";
 import { Response } from "@/core/http/response.ts";
 import { withAuthSession } from "@/plugins/Huruf-Tech/thunder-core/utils/withAuthSession.ts";
-import { isCookieSession } from "@/lib/security/stepUp.ts";
+import { hasShellUnlock, isCookieSession } from "@/lib/security/stepUp.ts";
 import { requestJson } from "@/lib/core/requestJson.ts";
 import {
   accessOf,
@@ -131,18 +131,23 @@ async function streamRule(
     // A project's logs come with the project; anything else on the server is a shell's.
     if (owner) return assertProject(c.access, owner, VIEW);
   }
-  await needsSession(c);
+  await needsSession(c, srv);
   assertServer(c.access, srv, SHELL);
 }
 
-/** Shells and secrets only from the dashboard, never a member's API key or OAuth token (§32.6). */
-async function needsSession(c: TCtx) {
+/**
+ * Shells and secrets from the dashboard (§32.6). A shell also opens for a
+ * key or AI assistant whose person unlocked that server with a 2FA code (§34.10).
+ */
+async function needsSession(c: TCtx, shellOn?: string) {
   const session = await withAuthSession(c.req, true);
-  if (!session || !isCookieSession(session)) {
-    throw Response.forbidden(
-      "Shells and secrets open from the dashboard only, not with API keys",
-    );
-  }
+  if (session && isCookieSession(session)) return;
+  if (session && shellOn && await hasShellUnlock(session, shellOn)) return;
+  throw Response.forbidden(
+    shellOn
+      ? "Shells open from the dashboard, or for a key or app unlocked with a 2FA code"
+      : "Secrets open from the dashboard only, not with API keys",
+  );
 }
 
 const openStream = (kind: string): TRule => async (c) => {

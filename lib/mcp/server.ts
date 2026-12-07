@@ -34,15 +34,19 @@ const INSTRUCTIONS = [
   "For 'why is X down', use diagnose_project if it's offered, else get_project, list_deployments and get_logs.",
   "Deploys and other long tasks return at once: follow them with get_deployment.",
   "Ask the user before anything that stops, rolls back or deletes.",
+  "Shell tools, when offered, need the server unlocked: ask the user for their 2FA code only when a command needs it, and say what you'll run and why.",
 ].join(" ");
 
-/** Which tiers the credential's scopes allow; an unscoped or `*` key allows all. */
+/**
+ * Which tiers the credential's scopes allow; an unscoped or `*` key allows all
+ * but the shell, which is only ever granted by name (§34.10).
+ */
 export function tiersOf(session: TAuthSession): Set<TTier> {
   const scopes = session.scopes ?? [];
   const all = scopes.includes("*") || scopes.includes("full_access");
   return new Set(
     (Object.keys(TIER_SCOPE) as TTier[]).filter((tier) =>
-      all || scopes.includes(TIER_SCOPE[tier])
+      scopes.includes(TIER_SCOPE[tier]) || (all && tier !== "shell")
     ),
   );
 }

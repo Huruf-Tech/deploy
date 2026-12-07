@@ -90,7 +90,7 @@ async function readStream(
 }
 
 /** The project's and workspace's secret values (resolved on our side, never returned). */
-async function secretsOf(workspace: string, project: string) {
+export async function secretsOf(workspace: string, project: string) {
   const tenant = new ObjectId(workspace);
   const set = await resolveVariableSet({
     user: await tenantCreator(tenant),

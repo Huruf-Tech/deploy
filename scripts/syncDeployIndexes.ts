@@ -59,6 +59,7 @@ import {
 import { networkModel } from "@/schemas/infrastructure/network.ts";
 import {
   securityEventModel,
+  shellUnlockModel,
   stepUpChallengeModel,
   stepUpModel,
 } from "@/schemas/security/security.ts";
@@ -190,6 +191,14 @@ export const syncDeployIndexes = async () => {
       expireAfterSeconds: 0,
     }),
     stepUpChallengeModel.createIndex({ expiresAt: 1 }, {
+      name: "ttl",
+      expireAfterSeconds: 0,
+    }),
+    shellUnlockModel.createIndex({ user: 1, via: 1, server: 1 }, {
+      name: "user_via_server",
+      unique: true,
+    }),
+    shellUnlockModel.createIndex({ expiresAt: 1 }, {
       name: "ttl",
       expireAfterSeconds: 0,
     }),

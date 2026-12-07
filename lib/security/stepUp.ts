@@ -4,6 +4,9 @@ import {
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
 import { decodeBase64, decodeBase64Url } from "@std/encoding";
+import { ObjectId } from "mongodb";
+import { symmetricDecrypt } from "better-auth/crypto";
+import { createOTP } from "@better-auth/utils/otp";
 import { Response } from "@/core/http/response.ts";
 import { Env } from "@/core/utils/env.ts";
 import { auth } from "@/plugins/Huruf-Tech/thunder-core/lib/auth.ts";
@@ -14,6 +17,7 @@ import {
 import { rateLimiter } from "@/lib/services.ts";
 import {
   passkeyModel,
+  shellUnlockModel,
   stepUpChallengeModel,
   stepUpModel,
 } from "@/schemas/security/security.ts";
@@ -224,3 +228,92 @@ export async function stepUp(req: Request, code: string) {
   if (!valid) throw Response.badRequest("That code isn't right");
   return await recordStepUp(session.session);
 }
+
+// --- Shells for keys and AI assistants (PLAN §34.10) --------------------------
+
+/** The API key or OAuth app a request came with; none for a dashboard session. */
+export const credentialOf = (session: TAuthSession) =>
+  session.oauthClient?._id ?? session.apiKey?._id;
+
+/**
+ * A code from the person's authenticator app, checked as better-auth's
+ * verifyTOTP does (its decryption, its OTP, 30 s, 6 digits), but without the
+ * dashboard session that endpoint needs: a key or a token has none.
+ */
+async function codeIsRight(user: ObjectId, code: string) {
+  const ctx = await auth.$context;
+  const row = await ctx.adapter.findOne<{ secret: string; verified?: boolean }>(
+    { model: "twoFactor", where: [{ field: "userId", value: String(user) }] },
+  );
+  if (!row || row.verified === false) return false;
+  const secret = await symmetricDecrypt({
+    key: ctx.secretConfig,
+    data: row.secret,
+  });
+  return await createOTP(secret, { period: 30, digits: 6 }).verify(code);
+}
+
+/**
+ * Unlocks a server's shell for the key or app making the request, for 10
+ * minutes, with the person's 2FA code (owner, 2026-12-07: the assistant asks
+ * them for it). Five wrong codes in 15 minutes lock it for the person.
+ */
+export async function unlockShell(
+  session: TAuthSession,
+  server: ObjectId,
+  code: string,
+) {
+  const via = credentialOf(session);
+  if (!via) {
+    throw Response.badRequest(
+      "In the dashboard, confirm with a passkey or code instead",
+    );
+  }
+  if (!hasTwoFactor(session)) {
+    throw Response.forbidden(
+      "Turn on two-factor authentication in your account first",
+    );
+  }
+  if (
+    !await rateLimiter.hit(
+      `shellUnlock:${session.user._id}`,
+      STEP_UP_ATTEMPTS,
+      STEP_UP_WINDOW_SEC,
+    )
+  ) {
+    throw Response.json({
+      message: "Too many codes; try again in 15 minutes",
+    }, { status: 429 });
+  }
+  if (!await codeIsRight(session.user._id, code)) {
+    throw Response.badRequest("That code isn't right");
+  }
+  const expiresAt = new Date(Date.now() + STEP_UP_MS);
+  await shellUnlockModel.updateOne(
+    { user: session.user._id, via, server },
+    { $set: { expiresAt } },
+    { upsert: true },
+  );
+  return expiresAt;
+}
+
+/** Whether this key or app has the server's shell unlocked now. */
+export async function hasShellUnlock(session: TAuthSession, server: unknown) {
+  const via = credentialOf(session);
+  if (!via || typeof server !== "string" || !ObjectId.isValid(server)) {
+    return false;
+  }
+  return !!await shellUnlockModel.findOne({
+    user: session.user._id,
+    via,
+    server: new ObjectId(server),
+    expiresAt: { $gt: new Date() },
+  }, { projection: { _id: 1 } });
+}
+
+export const shellLocked = () =>
+  Response.json({
+    message:
+      "This server's shell is locked for this key or app: unlock it with a code from the authenticator app (it lasts 10 minutes)",
+    code: "SHELL_LOCKED",
+  }, { status: 403 });
