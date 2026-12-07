@@ -2745,5 +2745,20 @@
   "No size found.": "لم يُعثر على حجم.",
   "{{n}} GPU": "{{n}} GPU",
   "older": "أقدم",
-  "For cloud operators, and the sizes offered. Empty: every size AWS has in the region.": "لمشغّلي السحابة، وهي الأحجام المعروضة. فارغ: كل أحجام AWS في المنطقة."
+  "For cloud operators, and the sizes offered. Empty: every size AWS has in the region.": "لمشغّلي السحابة، وهي الأحجام المعروضة. فارغ: كل أحجام AWS في المنطقة.",
+  "Without its projects": "بدون مشاريعه",
+  "Denied": "محظور",
+  "None of these, whatever their access above gives them.": "لا شيء من هذه، مهما منحهم وصولهم أعلاه.",
+  "Deny": "حظر",
+  "Nothing denied.": "لا شيء محظور.",
+  "Now and later": "الآن ولاحقًا",
+  "Machine, with its partitions": "جهاز، مع أقسامه",
+  "Could not deny": "تعذّر الحظر",
+  "Deny access": "حظر الوصول",
+  "They get none of these, whatever their access gives them. A denied server's projects aren't reached through it.": "لن يصلوا إلى أيٍّ من هذه مهما منحهم وصولهم. ولا يُوصَل إلى مشاريع الخادم المحظور من خلاله.",
+  "Include its projects": "تضمين مشاريعه",
+  "Off: the projects already on these servers stay hidden. Shell still reaches everything on a server.": "عند الإيقاف: تبقى المشاريع الموجودة على هذه الخوادم مخفية. لكن الطرفية تصل إلى كل ما على الخادم.",
+  "They see the server and deploy their own projects to it, not the projects already there.": "يرون الخادم وينشرون مشاريعهم عليه، دون المشاريع الموجودة عليه.",
+  "Search by name": "ابحث بالاسم",
+  "Nothing found.": "لا نتائج."
 }

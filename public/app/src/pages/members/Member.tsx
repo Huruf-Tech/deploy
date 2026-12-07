@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import {
   IconArrowLeft,
+  IconBan,
   IconListSearch,
   IconCloud,
   IconFolder,
@@ -39,9 +40,7 @@ import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
@@ -53,6 +52,7 @@ import { queries } from "@/lib/queries"
 import { dateTime } from "@/lib/format"
 import { errorMessage } from "@/lib/utils"
 import { hoursLabel, roleLabel } from "./labels"
+import { TargetPicker, type TTarget } from "./TargetPicker"
 
 type TDetail = Awaited<ReturnType<typeof ThunderSDK.access.member>>
 type TGrant = TDetail["access"][number]
@@ -65,7 +65,13 @@ export default function MemberPage() {
   const navigate = useNavigate()
   const { owner } = useAccess()
   const { data, reload } = useCached(queries.accessMember(id))
-  const [giving, setGiving] = React.useState(false)
+  const [giving, setGiving] = React.useState<"give" | "deny" | null>(null)
+  // A new key each time the dialog opens: it starts empty.
+  const [round, setRound] = React.useState(0)
+  const give = (mode: "give" | "deny") => {
+    setRound((n) => n + 1)
+    setGiving(mode)
+  }
   const [removing, setRemoving] = React.useState(false)
 
   const changed = () => {
@@ -130,6 +136,9 @@ export default function MemberPage() {
           <span>{levelLabel(t, g.level)}</span>
           {g.shell && <Badge variant="secondary">{t("Shell")}</Badge>}
           {g.secrets && <Badge variant="secondary">{t("Secrets")}</Badge>}
+          {g.projects === false && (
+            <Badge variant="outline">{t("Without its projects")}</Badge>
+          )}
           {g.share && <Badge variant="outline">{t("Can share")}</Badge>}
         </span>
       ),
@@ -159,6 +168,8 @@ export default function MemberPage() {
     },
   ]
 
+  const allowed = data.access.filter((g) => g.level !== "deny")
+  const denied = data.access.filter((g) => g.level === "deny")
   const needs2fa =
     !data.twoFactor && data.access.some((g) => g.shell || g.secrets)
 
@@ -228,7 +239,7 @@ export default function MemberPage() {
       <Panel
         title={t("Access")}
         actions={
-          <Button size="sm" onClick={() => setGiving(true)}>
+          <Button size="sm" onClick={() => give("give")}>
             <IconPlus aria-hidden /> {t("Give access")}
           </Button>
         }
@@ -237,10 +248,32 @@ export default function MemberPage() {
         <DataTable
           label={t("Access")}
           columns={columns}
-          rows={data.access}
+          rows={allowed}
           rowId={(g) => g._id}
           className="rounded-none border-0"
           empty={t("Nothing yet: they see no servers or projects.")}
+        />
+      </Panel>
+
+      <Panel
+        title={t("Denied")}
+        description={t(
+          "None of these, whatever their access above gives them."
+        )}
+        actions={
+          <Button size="sm" variant="outline" onClick={() => give("deny")}>
+            <IconBan aria-hidden /> {t("Deny")}
+          </Button>
+        }
+        bodyClassName="p-0"
+      >
+        <DataTable
+          label={t("Denied")}
+          columns={columns.filter((c) => c.id !== "level")}
+          rows={denied}
+          rowId={(g) => g._id}
+          className="rounded-none border-0"
+          empty={t("Nothing denied.")}
         />
       </Panel>
 
@@ -277,8 +310,10 @@ export default function MemberPage() {
       )}
 
       <GiveAccessDialog
-        open={giving}
-        onOpenChange={setGiving}
+        key={round}
+        mode={giving ?? "give"}
+        open={!!giving}
+        onOpenChange={(open) => !open && setGiving(null)}
         member={id}
         owner={owner}
         cloudOperator={data.role === "cloudOperator"}
@@ -317,8 +352,12 @@ const levelLabel = (t: (k: string) => string, level: string) =>
     launch: t("Launch machines"),
   })[level] ?? level
 
-/** What to give access to: everything, a folder, a server (a machine brings its partitions) or a project. */
+/**
+ * What to give access to, or deny: everything, folders, servers (a machine
+ * brings its partitions), projects or cloud connections, several at once.
+ */
 function GiveAccessDialog({
+  mode,
   open,
   onOpenChange,
   member,
@@ -326,6 +365,8 @@ function GiveAccessDialog({
   cloudOperator,
   onSaved,
 }: {
+  /** Deny: none of the picked things, whatever else gives them. */
+  mode: "give" | "deny"
   open: boolean
   onOpenChange: (open: boolean) => void
   member: string
@@ -343,17 +384,55 @@ function GiveAccessDialog({
   const [what, setWhat] = React.useState<"servers" | "projects" | "clouds">(
     "servers"
   )
-  const [target, setTarget] = React.useState("all")
+  const [targets, setTargets] = React.useState<TTarget[]>([])
   const [level, setLevel] = React.useState("view")
   const [shell, setShell] = React.useState(false)
   const [secrets, setSecrets] = React.useState(false)
   const [share, setShare] = React.useState(false)
+  const [withProjects, setWithProjects] = React.useState(true)
   const [until, setUntil] = React.useState("")
   const [busy, setBusy] = React.useState(false)
 
+  const deny = mode === "deny"
   const onServers = what === "servers"
   const onClouds = what === "clouds"
-  const [kind, idOf] = target.split(":") as [string, string | undefined]
+
+  // Picked items match by `value`, so a fresh list each render is fine.
+  const items = ((): TTarget[] => {
+    if (onClouds) {
+      return clouds.map((c) => ({
+        value: `cloudConnection:${c._id}`,
+        label: c.name,
+      }))
+    }
+    const isMachine = (s: (typeof servers)[number]) =>
+      (s as { provider?: { kind?: string } }).provider?.kind === "machine"
+    return [
+      ...(deny
+        ? []
+        : [
+            {
+              value: "all",
+              label: onServers ? t("All servers") : t("All projects"),
+              hint: t("Now and later"),
+            },
+          ]),
+      ...(onServers ? serverFolders : projectFolders).map((f) => ({
+        value: `${onServers ? "serverFolder" : "projectFolder"}:${f._id}`,
+        label: f.name,
+        hint: t("Folder"),
+      })),
+      ...(onServers
+        ? servers.map((s) => ({
+            value: `server:${s._id}`,
+            label: s.name,
+            ...(isMachine(s)
+              ? { hint: t("Machine, with its partitions") }
+              : {}),
+          }))
+        : projects.map((p) => ({ value: `project:${p._id}`, label: p.name }))),
+    ]
+  })()
 
   const save = async () => {
     setBusy(true)
@@ -361,56 +440,61 @@ function GiveAccessDialog({
       await ThunderSDK.access.grantAccess({
         params: { id: member },
         body: {
-          target: {
-            kind: (kind === "all"
-              ? onServers
-                ? "allServers"
-                : "allProjects"
-              : kind) as "server",
-            ...(idOf ? { id: idOf } : {}),
-          },
-          level: level as "view",
-          ...(onServers && shell ? { shell: true } : {}),
-          ...(what === "projects" && secrets ? { secrets: true } : {}),
-          ...(share && !onClouds ? { share: true } : {}),
+          targets: targets.map(({ value }) => {
+            const [kind, id] = value.split(":")
+            return kind === "all"
+              ? { kind: onServers ? "allServers" : "allProjects" }
+              : { kind: kind as "server", id }
+          }),
+          level: (deny ? "deny" : level) as "view",
+          ...(!deny && onServers && shell ? { shell: true } : {}),
+          ...(!deny && what === "projects" && secrets ? { secrets: true } : {}),
+          ...(!deny && share && !onClouds ? { share: true } : {}),
+          ...(!deny && onServers && level === "deploy" && !withProjects
+            ? { projects: false }
+            : {}),
           ...(until ? { expiresAt: new Date(`${until}T23:59:59`) } : {}),
         },
       })
-      toast.success(t("Access given"))
+      toast.success(deny ? t("Denied") : t("Access given"))
       onOpenChange(false)
       onSaved()
     } catch (e) {
-      toast.error(errorMessage(e) ?? t("Could not give access"))
+      toast.error(
+        errorMessage(e) ??
+          (deny ? t("Could not deny") : t("Could not give access"))
+      )
     } finally {
       setBusy(false)
     }
   }
 
-  const machines = servers.filter(
-    (s) => (s as { provider?: { kind?: string } }).provider?.kind === "machine"
-  )
-  const others = servers.filter((s) => !machines.includes(s))
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t("Give access")}</DialogTitle>
+          <DialogTitle>
+            {deny ? t("Deny access") : t("Give access")}
+          </DialogTitle>
           <DialogDescription>
-            {t(
-              "A folder covers what's in it now and later; a machine covers its partitions."
-            )}
+            {deny
+              ? t(
+                  "They get none of these, whatever their access gives them. A denied server's projects aren't reached through it."
+                )
+              : t(
+                  "A folder covers what's in it now and later; a machine covers its partitions."
+                )}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <Field>
-            <FieldLabel>{t("To")}</FieldLabel>
-            <div className="flex gap-2">
+            <FieldLabel htmlFor="grant-targets">{t("To")}</FieldLabel>
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
               <Select
                 items={[
                   { value: "servers", label: t("Servers") },
                   { value: "projects", label: t("Projects") },
-                  ...(owner && cloudOperator
+                  ...(owner && cloudOperator && !deny
                     ? [{ value: "clouds", label: t("Clouds") }]
                     : []),
                 ]}
@@ -418,156 +502,115 @@ function GiveAccessDialog({
                 onValueChange={(v) => {
                   if (!v) return
                   setWhat(v as "servers")
-                  setTarget(
-                    v === "clouds" && clouds[0]
-                      ? `cloudConnection:${clouds[0]._id}`
-                      : "all"
-                  )
+                  setTargets([])
                   setLevel(v === "clouds" ? "power" : "view")
                 }}
               >
-                <SelectTrigger className="w-36">
+                <SelectTrigger className="w-full sm:w-36">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="servers">{t("Servers")}</SelectItem>
                   <SelectItem value="projects">{t("Projects")}</SelectItem>
-                  {owner && cloudOperator && (
+                  {owner && cloudOperator && !deny && (
                     <SelectItem value="clouds">{t("Clouds")}</SelectItem>
                   )}
                 </SelectContent>
               </Select>
-              {onClouds ? (
-                <Select value={target} onValueChange={(v) => v && setTarget(v)}>
-                  <SelectTrigger className="min-w-0 flex-1">
-                    <SelectValue placeholder={t("No cloud connections")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clouds.map((c) => (
-                      <SelectItem
-                        key={c._id}
-                        value={`cloudConnection:${c._id}`}
-                      >
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Select value={target} onValueChange={(v) => v && setTarget(v)}>
-                  <SelectTrigger className="min-w-0 flex-1">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">
-                      {onServers ? t("All servers") : t("All projects")}
-                    </SelectItem>
-                    {(onServers ? serverFolders : projectFolders).length >
-                      0 && (
-                      <SelectGroup>
-                        <SelectLabel>{t("Folders")}</SelectLabel>
-                        {(onServers ? serverFolders : projectFolders).map(
-                          (f) => (
-                            <SelectItem
-                              key={f._id}
-                              value={`${onServers ? "serverFolder" : "projectFolder"}:${f._id}`}
-                            >
-                              {f.name}
-                            </SelectItem>
-                          )
-                        )}
-                      </SelectGroup>
-                    )}
-                    {onServers && machines.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>
-                          {t("Machines, with their partitions")}
-                        </SelectLabel>
-                        {machines.map((s) => (
-                          <SelectItem key={s._id} value={`server:${s._id}`}>
-                            {s.name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    )}
-                    <SelectGroup>
-                      <SelectLabel>
-                        {onServers ? t("Servers") : t("Projects")}
-                      </SelectLabel>
-                      {(onServers ? others : projects).map((x) => (
-                        <SelectItem
-                          key={x._id}
-                          value={`${onServers ? "server" : "project"}:${x._id}`}
-                        >
-                          {x.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              )}
+              <div className="min-w-0 flex-1">
+                <TargetPicker
+                  id="grant-targets"
+                  items={items}
+                  value={targets}
+                  onChange={setTargets}
+                />
+              </div>
             </div>
           </Field>
 
-          <Field>
-            <FieldLabel>{t("Can")}</FieldLabel>
-            <Select value={level} onValueChange={(v) => v && setLevel(v)}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {onClouds ? (
-                  <>
-                    <SelectItem value="power">
-                      {t("Start and stop machines")}
-                    </SelectItem>
-                    <SelectItem value="launch">
-                      {t("Launch machines")}
-                    </SelectItem>
-                  </>
-                ) : (
-                  <>
-                    {onServers && (
-                      <SelectItem value="use">
-                        {t("Put projects on it")}
+          {!deny && (
+            <Field>
+              <FieldLabel>{t("Can")}</FieldLabel>
+              <Select value={level} onValueChange={(v) => v && setLevel(v)}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {onClouds ? (
+                    <>
+                      <SelectItem value="power">
+                        {t("Start and stop machines")}
                       </SelectItem>
-                    )}
-                    <SelectItem value="view">{t("View")}</SelectItem>
-                    <SelectItem value="deploy">{t("Deploy")}</SelectItem>
-                  </>
-                )}
-              </SelectContent>
-            </Select>
-            <FieldDescription>
-              {onClouds
-                ? level === "power"
-                  ? t(
-                      "Start, stop and reboot this connection's machines they can see, and keep them running past their schedule."
-                    )
-                  : t(
-                      "Also launch machines with it, within its allowed regions and sizes. They get Deploy on what they launch."
-                    )
-                : onServers
-                  ? level === "use"
-                    ? t(
-                        "They can put projects here without seeing the server or what else runs on it."
-                      )
-                    : level === "view"
-                      ? t(
-                          "They see the server and its metrics, not its projects."
-                        )
-                      : t(
-                          "They see the server and manage the projects that run only on servers they can deploy to."
-                        )
-                  : level === "view"
-                    ? t("Status, deployments, logs and non-secret variables.")
-                    : t(
-                        "Deploy, restart, stop, roll back, settings, domains and adding variables."
+                      <SelectItem value="launch">
+                        {t("Launch machines")}
+                      </SelectItem>
+                    </>
+                  ) : (
+                    <>
+                      {onServers && (
+                        <SelectItem value="use">
+                          {t("Put projects on it")}
+                        </SelectItem>
                       )}
-            </FieldDescription>
-          </Field>
+                      <SelectItem value="view">{t("View")}</SelectItem>
+                      <SelectItem value="deploy">{t("Deploy")}</SelectItem>
+                    </>
+                  )}
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                {onClouds
+                  ? level === "power"
+                    ? t(
+                        "Start, stop and reboot this connection's machines they can see, and keep them running past their schedule."
+                      )
+                    : t(
+                        "Also launch machines with it, within its allowed regions and sizes. They get Deploy on what they launch."
+                      )
+                  : onServers
+                    ? level === "use"
+                      ? t(
+                          "They can put projects here without seeing the server or what else runs on it."
+                        )
+                      : level === "view"
+                        ? t(
+                            "They see the server and its metrics, not its projects."
+                          )
+                        : withProjects
+                          ? t(
+                              "They see the server and manage the projects that run only on servers they can deploy to."
+                            )
+                          : t(
+                              "They see the server and deploy their own projects to it, not the projects already there."
+                            )
+                    : level === "view"
+                      ? t("Status, deployments, logs and non-secret variables.")
+                      : t(
+                          "Deploy, restart, stop, roll back, settings, domains and adding variables."
+                        )}
+              </FieldDescription>
+            </Field>
+          )}
 
-          {onClouds ? null : onServers ? (
+          {!deny && onServers && level === "deploy" && (
+            <label className="flex items-start justify-between gap-3 text-[13px]">
+              <span>
+                {t("Include its projects")}
+                <span className="block text-xs text-muted-foreground">
+                  {t(
+                    "Off: the projects already on these servers stay hidden. Shell still reaches everything on a server."
+                  )}
+                </span>
+              </span>
+              <Switch
+                checked={withProjects}
+                onCheckedChange={setWithProjects}
+                aria-label={t("Include its projects")}
+              />
+            </label>
+          )}
+
+          {deny || onClouds ? null : onServers ? (
             <label className="flex items-start gap-2 text-[13px]">
               <Checkbox
                 checked={shell}
@@ -598,7 +641,7 @@ function GiveAccessDialog({
               </span>
             </label>
           )}
-          {owner && !onClouds && (
+          {owner && !onClouds && !deny && (
             <label className="flex items-start gap-2 text-[13px]">
               <Checkbox
                 checked={share}
@@ -630,8 +673,12 @@ function GiveAccessDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {t("Cancel")}
           </Button>
-          <Button disabled={busy || (onClouds && !idOf)} onClick={save}>
-            {t("Give access")}
+          <Button
+            variant={deny ? "destructive" : "default"}
+            disabled={busy || !targets.length}
+            onClick={save}
+          >
+            {deny ? t("Deny") : t("Give access")}
           </Button>
         </DialogFooter>
       </DialogContent>

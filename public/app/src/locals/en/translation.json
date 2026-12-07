@@ -2745,5 +2745,20 @@
   "No size found.": "No size found.",
   "{{n}} GPU": "{{n}} GPU",
   "older": "older",
-  "For cloud operators, and the sizes offered. Empty: every size AWS has in the region.": "For cloud operators, and the sizes offered. Empty: every size AWS has in the region."
+  "For cloud operators, and the sizes offered. Empty: every size AWS has in the region.": "For cloud operators, and the sizes offered. Empty: every size AWS has in the region.",
+  "Without its projects": "Without its projects",
+  "Denied": "Denied",
+  "None of these, whatever their access above gives them.": "None of these, whatever their access above gives them.",
+  "Deny": "Deny",
+  "Nothing denied.": "Nothing denied.",
+  "Now and later": "Now and later",
+  "Machine, with its partitions": "Machine, with its partitions",
+  "Could not deny": "Could not deny",
+  "Deny access": "Deny access",
+  "They get none of these, whatever their access gives them. A denied server's projects aren't reached through it.": "They get none of these, whatever their access gives them. A denied server's projects aren't reached through it.",
+  "Include its projects": "Include its projects",
+  "Off: the projects already on these servers stay hidden. Shell still reaches everything on a server.": "Off: the projects already on these servers stay hidden. Shell still reaches everything on a server.",
+  "They see the server and deploy their own projects to it, not the projects already there.": "They see the server and deploy their own projects to it, not the projects already there.",
+  "Search by name": "Search by name",
+  "Nothing found.": "Nothing found."
 }
