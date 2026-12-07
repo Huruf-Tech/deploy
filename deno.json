@@ -109,9 +109,9 @@
     "picomatch": "npm:picomatch@^4.0.4",
     "acme-client": "npm:acme-client@^5.4.0",
     "@peculiar/x509": "npm:@peculiar/x509@^1.14.3",
-    "@plugins/Huruf-Tech/thunder-core/": "./plugins/Huruf-Tech/thunder-core/",
     "better-auth": "npm:better-auth@^1.7.7",
-    "@better-auth/utils": "npm:@better-auth/utils@^0.5.0"
+    "@better-auth/utils": "npm:@better-auth/utils@^0.5.0",
+    "@plugins/Huruf-Tech/thunder-core/": "./plugins/Huruf-Tech/thunder-core/"
   },
   "scopes": {
     "./plugins/Huruf-Tech/thunder-core/": {
@@ -121,7 +121,6 @@
       "@better-auth/passkey": "npm:@better-auth/passkey@^1.7.7",
       "@imagekit/nodejs": "npm:@imagekit/nodejs@^7.5.0",
       "@types/nodemailer": "npm:@types/nodemailer@^7.0.9",
-      "better-auth": "npm:better-auth@^1.7.7",
       "disposable-email-domains": "npm:disposable-email-domains@^1.0.62",
       "jose": "npm:jose@^6.1.3",
       "nodemailer": "npm:nodemailer@^7.0.13"
