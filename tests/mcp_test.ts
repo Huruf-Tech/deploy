@@ -235,7 +235,10 @@ Deno.test({
           await owner.call(
             "POST",
             `/access/api/members/${member!._id}/grants`,
-            { target: { kind: "project", id: String(shown) }, level: "view" },
+            {
+              targets: [{ kind: "project", id: String(shown) }],
+              level: "view",
+            },
           );
           const key = await makeKey(plain, ["mcp.read"]);
           const res = tool(

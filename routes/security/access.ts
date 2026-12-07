@@ -26,8 +26,9 @@ import {
 } from "@/lib/access/grants.ts";
 import {
   $accessSchedule,
-  $grantInput,
   $grantKind,
+  $grantLevel,
+  $grantsInput,
   accessGrantModel,
   memberAccessModel,
 } from "@/schemas/security/access.ts";
@@ -218,10 +219,11 @@ export default new Router("/api", function access(router) {
         _id: z.string(),
         target: z.object({ kind: $grantKind, id: z.string().optional() }),
         name: z.string().describe("The server's, project's or folder's"),
-        level: z.enum(["use", "view", "deploy", "power", "launch"]),
+        level: $grantLevel,
         shell: z.boolean().optional(),
         secrets: z.boolean().optional(),
         share: z.boolean().optional(),
+        projects: z.boolean().optional(),
         expiresAt: z.string().optional(),
       })),
     });
@@ -283,6 +285,7 @@ export default new Router("/api", function access(router) {
             ...(g.shell ? { shell: true } : {}),
             ...(g.secrets ? { secrets: true } : {}),
             ...(g.share ? { share: true } : {}),
+            ...(g.projects === false ? { projects: false } : {}),
             ...(g.expiresAt ? { expiresAt: g.expiresAt } : {}),
           })),
         });
@@ -292,11 +295,16 @@ export default new Router("/api", function access(router) {
 
   router.post("/members/:id/grants", function grantAccess() {
     return {
-      shape: () => ({ params: $params, body: $grantInput }),
+      shape: () => ({ params: $params, body: $grantsInput }),
       handler: async (req) => {
         const { id } = $params.parse(paramsAsJson(req));
-        const input = $grantInput.parse(await bodyAsJson(req));
-        await grant(req, await manager(req), id, input);
+        const { targets, ...rest } = $grantsInput.parse(await bodyAsJson(req));
+        await grant(
+          req,
+          await manager(req),
+          id,
+          targets.map((target) => ({ ...rest, target })),
+        );
         return Response.json({ ok: true });
       },
     };

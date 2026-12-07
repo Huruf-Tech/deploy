@@ -24,6 +24,8 @@ import {
 
 /** Server flags: see it, put projects on it, deploy its projects, shell. */
 export const SEE = 1, USE = 2, DEPLOY = 4, SHELL = 8;
+/** Internal: the server's Deploy reaches the projects on it (a grant's `projects`, default on). */
+const PROJECTS = 16;
 /** Project flags. */
 export const VIEW = 1, P_DEPLOY = 2, SECRETS = 4;
 
@@ -33,6 +35,8 @@ type TResolved = {
   servers: TFlags;
   projects: TFlags;
 };
+/** With the projects denied, so working it out again (a lead's bound) can't give them back. */
+type TExpanded = TResolved & { denied: Set<string> };
 
 export type TMemberGrants = TResolved & {
   /** Cloud connections shared with a cloud operator (PLAN §33.8): POWER, LAUNCH. */
@@ -92,66 +96,88 @@ type TProjectRow = {
 
 const sameId = (a?: ObjectId | null, b?: ObjectId) => !!a && !!b && a.equals(b);
 
-/** Grants → flags on every server and project they reach. */
+/**
+ * Grants → flags on every server and project they reach. A `deny` grant takes
+ * its servers or projects away whatever else gives them (owner, 2026-12-07).
+ */
 export function expand(
-  grants: Pick<TAccessGrant, "target" | "level" | "shell" | "secrets">[],
+  grants: Pick<
+    TAccessGrant,
+    "target" | "level" | "shell" | "secrets" | "projects"
+  >[],
   servers: TServerRow[],
   projects: TProjectRow[],
-): TResolved {
+): TExpanded {
   const out: TResolved = { servers: new Map(), projects: new Map() };
-  const giveServer = (s: TServerRow, flags: number) => {
-    add(out.servers, s._id, flags);
+  const deny: TResolved = { servers: new Map(), projects: new Map() };
+  const giveServer = (into: TResolved, s: TServerRow, flags: number) => {
+    add(into.servers, s._id, flags);
     // A machine's grant covers its partitions, now and later (§32.3).
     if (s.provider?.kind !== "machine") return;
     for (const p of servers) {
-      if (sameId(p.provider?.host, s._id)) add(out.servers, p._id, flags);
+      if (sameId(p.provider?.host, s._id)) add(into.servers, p._id, flags);
     }
   };
 
   for (const g of grants) {
     const { kind, id } = g.target;
     if (kind === "cloudConnection") continue; // not a server or project
+    const into = g.level === "deny" ? deny : out;
     if (SERVER_KINDS.has(kind)) {
-      const flags = SERVER_LEVEL[g.level] | (g.shell ? SHELL | SEE : 0);
+      const flags = g.level === "deny"
+        ? SEE
+        : SERVER_LEVEL[g.level] | (g.shell ? SHELL | SEE : 0) |
+          (g.projects === false ? 0 : PROJECTS);
       for (const s of servers) {
         if (
           kind === "allServers" ||
           (kind === "server" && sameId(s._id, id)) ||
           (kind === "serverFolder" && sameId(s.group, id))
-        ) giveServer(s, flags);
+        ) giveServer(into, s, flags);
       }
     } else {
-      const flags = (PROJECT_LEVEL[g.level] ?? 0) |
-        (g.secrets ? SECRETS | VIEW : 0);
+      const flags = g.level === "deny"
+        ? VIEW
+        : (PROJECT_LEVEL[g.level] ?? 0) | (g.secrets ? SECRETS | VIEW : 0);
       for (const p of projects) {
         if (
           kind === "allProjects" ||
           (kind === "project" && sameId(p._id, id)) ||
           (kind === "projectFolder" && sameId(p.group, id))
-        ) add(out.projects, p._id, flags);
+        ) add(into.projects, p._id, flags);
       }
     }
   }
-  derive(out, projects);
-  return out;
+  for (const k of deny.servers.keys()) out.servers.delete(k);
+  for (const k of deny.projects.keys()) out.projects.delete(k);
+  const denied = new Set(deny.projects.keys());
+  derive(out, projects, denied);
+  return { ...out, denied };
 }
 
 /**
- * Deploy on every server a project runs on covers the project; Shell on one
- * of them gives its secrets too (owner, 2026-12-04, §32.11 Q1).
+ * Deploy on every server a project runs on covers the project, unless one of
+ * those grants leaves the projects out; Shell on one of them gives its secrets
+ * too (owner, 2026-12-04, §32.11 Q1). Denied projects never.
  */
-function derive(out: TResolved, projects: TProjectRow[]) {
+function derive(out: TResolved, projects: TProjectRow[], denied: Set<string>) {
   for (const p of projects) {
+    if (denied.has(String(p._id))) continue;
     const on = [...p.servers, ...p.placedOn].map(String);
     if (!on.length) continue;
-    if (!on.every((s) => (out.servers.get(s) ?? 0) & DEPLOY)) continue;
+    if (
+      !on.every((s) =>
+        ((out.servers.get(s) ?? 0) & (DEPLOY | PROJECTS)) ===
+          (DEPLOY | PROJECTS)
+      )
+    ) continue;
     const shell = on.some((s) => (out.servers.get(s) ?? 0) & SHELL);
     add(out.projects, p._id, VIEW | P_DEPLOY | (shell ? SECRETS : 0));
   }
 }
 
 /** A team member's access never exceeds what their lead may share. */
-function bound(own: TResolved, lead: TResolved, projects: TProjectRow[]) {
+function bound(own: TExpanded, lead: TExpanded, projects: TProjectRow[]) {
   const and = (a: TFlags, b: TFlags) =>
     new Map(
       [...a].map(([k, v]) => [k, v & (b.get(k) ?? 0)] as const).filter((
@@ -162,7 +188,7 @@ function bound(own: TResolved, lead: TResolved, projects: TProjectRow[]) {
     servers: and(own.servers, lead.servers),
     projects: and(own.projects, lead.projects),
   };
-  derive(out, projects);
+  derive(out, projects, new Set([...own.denied, ...lead.denied]));
   return out;
 }
 
@@ -234,12 +260,13 @@ async function resolveMember(
     grants.filter((g) => g.member.equals(id) && live(g, now));
 
   const mine = of(member._id);
-  let own = expand(mine, servers, projects);
-  let share = expand(mine.filter((g) => g.share), servers, projects);
+  // What's denied to someone is never theirs to share either.
+  const shared = (g: TAccessGrant) => g.share || g.level === "deny";
+  let own: TResolved = expand(mine, servers, projects);
+  let share: TResolved = expand(mine.filter(shared), servers, projects);
   if (lead) {
-    const leads = of(lead._id).filter((g) => g.share);
-    const leadShare = expand(leads, servers, projects);
-    own = bound(own, leadShare, projects);
+    const leadShare = expand(of(lead._id).filter(shared), servers, projects);
+    own = bound(own as TExpanded, leadShare, projects);
     // Members can't invite (one level), so they have nothing to share.
     share = { servers: new Map(), projects: new Map() };
   }
@@ -256,9 +283,10 @@ async function resolveMember(
 
   const mySettings = settings.find((s) => s._id.equals(member._id));
   return {
-    ...own,
+    servers: own.servers,
+    projects: own.projects,
     clouds,
-    share,
+    share: { servers: share.servers, projects: share.projects },
     member: member._id,
     user: member.user,
     ...(lead ? { lead: lead._id } : {}),

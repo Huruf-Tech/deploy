@@ -2909,6 +2909,7 @@ These look for things that should never happen, not for unusual behaviour, so ev
 | **View** | Listed; status, metrics, capacity, agent version, ping. Not Use. |
 | **Deploy** | Use and View, plus every project whose servers are all within the member's Deploy servers, at project Deploy (Secrets only with Shell; Q1); update its agent, clean it up, clear its build cache. |
 | **+ Shell** (switch) | The host terminal on that server and container shells on it, and Secrets on every project running there (owner, 2026-12-04: granting a shell means trusting them with the secrets; no separate warning or switch). |
+| **Include its projects** (switch, Deploy; on by default) | Off: the server's Deploy leaves out the projects already on it. They deploy only their own projects there (owner, 2026-12-07: deploy-only access without showing what else runs there). Shell still reaches everything on the server. |
 
 | Project grant (project, project folder, all projects) | |
 |---|---|
@@ -2916,6 +2917,8 @@ These look for things that should never happen, not for unusual behaviour, so ev
 | **Deploy** | View, plus: deploy, restart, stop and start, roll back, cancel; settings and domains; add and change variables (a secret can be set or replaced, never read back); the AI assistant. |
 | **+ Secrets** (switch) | Reveal secret values and export the env file. For members who need a project's secrets without a shell; Shell on its server already includes them. |
 
+- **Deny** (a server, machine, server folder, project or project folder; owner, 2026-12-07): none of it, whatever else gives it, and a lead can't pass it on. A denied server's projects aren't reached through its Deploy. "All" can't be denied (that's no grant). Stored as a grant with level `deny`, one per member and target, so a deny replaces an allow on the same thing and back.
+- **Several at once:** a grant names up to 100 targets (`targets`), checked before any is written, with one audit entry naming them all.
 - **Changing where a project runs** needs Use or Deploy on every server it would run on; a project grant alone deploys only where it already runs.
 - **Creating a project** needs Use or Deploy on the servers it goes on; its creator gets Deploy on it (Q7).
 - **The owner's alone (22a and the rest):**
@@ -3021,6 +3024,7 @@ These look for things that should never happen, not for unusual behaviour, so ev
 6. Shared workspace variables: members see the non-secret ones; changing them needs Can change shared variables.
 7. A member can create projects on servers they have Use or Deploy on, and gets Deploy on them; Use lets the owner allow that without showing the server.
 8. Project grants keep their own Secrets switch, for secrets without a shell. Granting Shell includes Secrets: no separate warning.
+9. (2026-12-07) A Deny list beside Access; server Deploy can leave out the server's projects; Give access and Deny take several targets at once.
 
 ### 32.12 thunder-core changes (the owner makes them; we don't edit `plugins/`)
 - **Removing a member removes the members they invited**, in the same transaction (Q4). Today nothing does.

@@ -343,8 +343,14 @@ Deno.test({
         async () => {
           const memberId = await join(plain, "member");
           const operatorId = await join(op, "cloudOperator");
-          const grant = (member: string, body: unknown) =>
-            owner.call("POST", `/access/api/members/${member}/grants`, body);
+          const grant = (
+            member: string,
+            { target, ...rest }: { target: unknown } & Record<string, unknown>,
+          ) =>
+            owner.call("POST", `/access/api/members/${member}/grants`, {
+              targets: [target],
+              ...rest,
+            });
           const share = {
             target: { kind: "cloudConnection", id: connection },
             level: "power",

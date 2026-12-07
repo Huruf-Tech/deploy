@@ -38,27 +38,67 @@ export const $grantTarget = z.object({
 
 /**
  * Servers: `use` (put projects on it, name only), `view` (see it) or `deploy`
- * (both, plus the projects running only on such servers). Projects: `view` or
- * `deploy`. Shell (servers) also gives the secrets of the projects there.
- * Cloud connections (cloud operators only, §33.8): `power` (start, stop and
- * reboot its machines they see) or `launch` (also add machines with it).
+ * (both, plus the projects running only on such servers, unless `projects` is
+ * false). Projects: `view` or `deploy`. Shell (servers) also gives the secrets
+ * of the projects there. Cloud connections (cloud operators only, §33.8):
+ * `power` (start, stop and reboot its machines they see) or `launch` (also add
+ * machines with it). `deny` (a server, project or folder): none of it, whatever
+ * else gives it; a denied server's projects aren't reached through it.
  */
-export const $grantInput = z.object({
-  target: $grantTarget,
-  level: z.enum(["use", "view", "deploy", "power", "launch"]),
+export const $grantLevel = z.enum([
+  "use",
+  "view",
+  "deploy",
+  "power",
+  "launch",
+  "deny",
+]);
+const $grantFields = {
+  level: $grantLevel,
   shell: z.boolean().optional(),
   secrets: z.boolean().optional(),
   share: z.boolean().optional().describe("A lead may pass it on to their team"),
+  projects: z.boolean().optional().describe(
+    "Servers: false gives the server without the projects on it (default: with them)",
+  ),
   expiresAt: z.coerce.date().optional(),
+};
+const DENIABLE = new Set<TGrantKind>([
+  "server",
+  "serverFolder",
+  "project",
+  "projectFolder",
+]);
+const validGrant = (g: {
+  target: { kind: TGrantKind };
+  level: string;
+  shell?: boolean;
+  secrets?: boolean;
+  share?: boolean;
+  projects?: boolean;
+}) =>
+  g.level === "deny"
+    ? DENIABLE.has(g.target.kind) && !g.shell && !g.secrets && !g.share &&
+      g.projects === undefined
+    : g.target.kind === "cloudConnection"
+    ? (g.level === "power" || g.level === "launch") &&
+      !g.shell && !g.secrets && !g.share && g.projects === undefined
+    : SERVER_KINDS.has(g.target.kind)
+    ? !g.secrets && ["use", "view", "deploy"].includes(g.level)
+    : (g.level === "view" || g.level === "deploy") && !g.shell &&
+      g.projects === undefined;
+const GRANT_RULE =
+  "Servers take Use, View or Deploy, Shell and Projects; projects View or Deploy and Secrets; cloud connections Power or Launch; Deny a server, project or folder";
+
+export const $grantInput = z.object({ target: $grantTarget, ...$grantFields })
+  .refine(validGrant, GRANT_RULE);
+/** The same, on several targets at once (the dashboard's multi-select). */
+export const $grantsInput = z.object({
+  targets: z.array($grantTarget).min(1).max(100),
+  ...$grantFields,
 }).refine(
-  (g) =>
-    g.target.kind === "cloudConnection"
-      ? (g.level === "power" || g.level === "launch") &&
-        !g.shell && !g.secrets && !g.share
-      : SERVER_KINDS.has(g.target.kind)
-      ? !g.secrets && ["use", "view", "deploy"].includes(g.level)
-      : (g.level === "view" || g.level === "deploy") && !g.shell,
-  "Servers take Use, View or Deploy and Shell; projects View or Deploy and Secrets; cloud connections Power or Launch",
+  (g) => g.targets.every((target) => validGrant({ ...g, target })),
+  GRANT_RULE,
 );
 export type TGrantInput = z.output<typeof $grantInput>;
 

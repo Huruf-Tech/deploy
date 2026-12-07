@@ -20,6 +20,7 @@ Deno.test({
     const plain = await testSession("acc-member");
     const lead = await testSession("acc-lead");
     const team = await testSession("acc-team");
+    const denied = await testSession("acc-denied");
     const db = mongodb.db();
     const tenant = owner.tenantId;
 
@@ -102,10 +103,18 @@ Deno.test({
     const ids = (res: { json: unknown }) =>
       ((res.json as { results?: { _id: string }[] }).results ??
         (res.json as { _id: string }[])).map((x) => String(x._id)).sort();
-    const grant = (by: TSession, member: string, body: unknown) =>
-      by.call("POST", `/access/api/members/${member}/grants`, body, {
-        "x-tenant-id": owner.tenant,
-      });
+    // One target per call here; the route takes several (`targets`).
+    const grant = (
+      by: TSession,
+      member: string,
+      { target, ...rest }: { target?: unknown } & Record<string, unknown>,
+    ) =>
+      by.call(
+        "POST",
+        `/access/api/members/${member}/grants`,
+        target ? { targets: [target], ...rest } : rest,
+        { "x-tenant-id": owner.tenant },
+      );
 
     try {
       await db.collection("servers").insertMany([
@@ -297,6 +306,82 @@ Deno.test({
         },
       );
 
+      await t.step(
+        "several at once, Deny, and a server without its projects",
+        async () => {
+          const d = await join(denied, owner, "member");
+          const projectsOf = async () =>
+            ids(await d.call("GET", "/projects/api"));
+          assertEquals(
+            (await grant(owner, d.id, {
+              targets: [
+                { kind: "server", id: String(loose) },
+                { kind: "server", id: String(inFolder) },
+              ],
+              level: "deploy",
+            })).status,
+            200,
+          );
+          assertEquals(
+            await projectsOf(),
+            [String(onLoose), String(foldered)].sort(),
+          );
+
+          // Deny wins over the server's Deploy, for that project only.
+          await grant(owner, d.id, {
+            target: { kind: "project", id: String(foldered) },
+            level: "deny",
+          });
+          assertEquals(await projectsOf(), [String(onLoose)]);
+          assertEquals(
+            (await d.call("GET", `/projects/api/${foldered}`)).status,
+            404,
+          );
+          // A denied server goes, with the projects reached through it.
+          await grant(owner, d.id, {
+            target: { kind: "server", id: String(loose) },
+            level: "deny",
+          });
+          assertEquals(ids(await d.call("GET", "/servers/api")), [
+            String(inFolder),
+          ]);
+          assertEquals(await projectsOf(), []);
+          // "All" can't be denied: that's no grant at all.
+          assertEquals(
+            (await grant(owner, d.id, {
+              target: { kind: "allProjects" },
+              level: "deny",
+            })).status,
+            400,
+          );
+
+          // The same target again replaces the deny: the server, without its projects.
+          await grant(owner, d.id, {
+            target: { kind: "server", id: String(loose) },
+            level: "deploy",
+            projects: false,
+          });
+          assert(
+            ids(await d.call("GET", "/servers/api")).includes(String(loose)),
+          );
+          assertEquals(await projectsOf(), []);
+          const detail = await owner.call(
+            "GET",
+            `/access/api/members/${d.id}`,
+            undefined,
+            { "x-tenant-id": owner.tenant },
+          );
+          const levels = detail.json.access.map((
+            g: { name: string; level: string; projects?: boolean },
+          ) => `${g.name}:${g.level}:${g.projects ?? true}`).sort();
+          assertEquals(levels, [
+            "foldered:deny:true",
+            "in-folder:deploy:true",
+            "loose:deploy:false",
+          ]);
+        },
+      );
+
       await t.step("a lead shares within what they may share", async () => {
         await grant(owner, l.id, {
           target: { kind: "server", id: String(loose) },
@@ -389,7 +474,8 @@ Deno.test({
         assert(changes.length >= 8, String(changes.length));
         assert(
           changes.every((c) =>
-            c.target.kind === "member" && /^(Gave|Took back) /.test(c.detail)
+            c.target.kind === "member" &&
+            /^(Gave|Denied|Took back) /.test(c.detail)
           ),
           JSON.stringify(changes[0]),
         );
@@ -407,7 +493,7 @@ Deno.test({
           "auditEvents",
         ].map((name) => db.collection(name).deleteMany({ tenant })),
       ]);
-      for (const s of [owner, plain, lead, team]) await s.cleanup();
+      for (const s of [owner, plain, lead, team, denied]) await s.cleanup();
     }
   },
 });

@@ -90,7 +90,8 @@ async function assertTarget(access: TManager, target: TGrantInput["target"]) {
 
 /** A lead passes on only what they may share: every server and project it reaches, no more (§32.4). */
 async function assertWithinShare(access: TManager, input: TGrantInput) {
-  if (access.owner) return;
+  // Taking something away is always within what they may do.
+  if (access.owner || input.level === "deny") return;
   if (input.share) {
     throw Response.forbidden("Only the owner lets someone share access");
   }
@@ -115,9 +116,11 @@ async function assertWithinShare(access: TManager, input: TGrantInput) {
 }
 
 const describeGrant = (g: TGrantInput) =>
-  `${g.level} on ${g.target.kind}${g.target.id ? ` ${g.target.id}` : ""}${
-    g.shell ? " with shell" : ""
-  }${g.secrets ? " with secrets" : ""}${g.share ? ", can share" : ""}${
+  `${g.level === "deny" ? "no access" : g.level} on ${g.target.kind}${
+    g.target.id ? ` ${g.target.id}` : ""
+  }${g.shell ? " with shell" : ""}${g.secrets ? " with secrets" : ""}${
+    g.projects === false ? ", without its projects" : ""
+  }${g.share ? ", can share" : ""}${
     g.expiresAt ? ` until ${g.expiresAt.toISOString()}` : ""
   }`;
 
@@ -127,61 +130,78 @@ function audit(
   access: TManager,
   member: { _id: ObjectId; user: ObjectId },
   detail: string,
-  on?: ObjectId,
+  on?: ObjectId | (ObjectId | undefined)[],
 ) {
   forgetAccess(access.tenant);
   auditNote(req, {
     target: { kind: "member", id: member._id },
     detail,
-    refs: [member.user, ...(on ? [on] : [])],
+    refs: [member.user, ...[on].flat().filter((x) => !!x) as ObjectId[]],
   });
 }
 
-/** Gives (or changes) access on one target: one grant per member and target. */
+/**
+ * Gives (or changes, or denies) access on each target: one grant per member
+ * and target, so a deny replaces an allow on the same thing and back. Every
+ * target is checked before any is written.
+ */
 export async function grant(
   req: Request,
   access: TManager,
   memberId: ObjectId,
-  input: TGrantInput,
+  inputs: TGrantInput[],
 ) {
   const member = await managedMember(access, memberId);
-  if (input.target.kind === "cloudConnection") {
-    // The owner shares their own connections, with cloud operators only (§33.8).
-    if (!access.owner) {
-      throw Response.forbidden("Only the owner shares cloud connections");
+  for (const input of inputs) {
+    if (input.target.kind === "cloudConnection") {
+      // The owner shares their own connections, with cloud operators only (§33.8).
+      if (!access.owner) {
+        throw Response.forbidden("Only the owner shares cloud connections");
+      }
+      if (member.role !== CLOUD_OPERATOR) {
+        throw Response.badRequest(
+          "Cloud connections are shared with cloud operators only",
+        );
+      }
     }
-    if (member.role !== CLOUD_OPERATOR) {
-      throw Response.badRequest(
-        "Cloud connections are shared with cloud operators only",
-      );
-    }
+    await assertTarget(access, input.target);
+    await assertWithinShare(access, input);
   }
-  await assertTarget(access, input.target);
-  await assertWithinShare(access, input);
-  const target = {
-    kind: input.target.kind,
-    ...(input.target.id ? { id: new ObjectId(input.target.id) } : {}),
-  };
-  const doc: Omit<TAccessGrant, "createdAt"> = {
-    tenant: access.tenant,
-    member: member._id,
-    user: member.user,
-    target,
-    level: input.level,
-    ...(input.shell ? { shell: true } : {}),
-    ...(input.secrets ? { secrets: true } : {}),
-    ...(input.share ? { share: true } : {}),
-    ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
-    grantedBy: access.user,
-  };
-  await accessGrantModel.replaceOne(
-    { tenant: access.tenant, member: member._id, target },
-    { ...doc, createdAt: new Date() },
-    { upsert: true },
-  );
-  audit(req, access, member, `Gave ${describeGrant(input)}`, target.id);
-  if (!access.owner && (input.shell || input.secrets)) {
-    await tellOwner(access, member.user, describeGrant(input));
+  const details: string[] = [];
+  const targets: (ObjectId | undefined)[] = [];
+  for (const input of inputs) {
+    const target = {
+      kind: input.target.kind,
+      ...(input.target.id ? { id: new ObjectId(input.target.id) } : {}),
+    };
+    const doc: Omit<TAccessGrant, "createdAt"> = {
+      tenant: access.tenant,
+      member: member._id,
+      user: member.user,
+      target,
+      level: input.level,
+      ...(input.shell ? { shell: true } : {}),
+      ...(input.secrets ? { secrets: true } : {}),
+      ...(input.share ? { share: true } : {}),
+      ...(input.projects === false ? { projects: false } : {}),
+      ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
+      grantedBy: access.user,
+    };
+    await accessGrantModel.replaceOne(
+      { tenant: access.tenant, member: member._id, target },
+      { ...doc, createdAt: new Date() },
+      { upsert: true },
+    );
+    details.push(
+      `${input.level === "deny" ? "Denied" : "Gave"} ${describeGrant(input)}`,
+    );
+    targets.push(target.id);
+  }
+  // One entry for the request, naming every target.
+  audit(req, access, member, details.join("; "), targets);
+  const risky = inputs.filter((i) => i.shell || i.secrets);
+  if (!access.owner && risky.length) {
+    await tellOwner(access, member.user, risky.map(describeGrant).join("; "));
   }
 }
 
