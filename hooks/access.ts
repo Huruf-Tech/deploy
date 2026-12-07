@@ -314,7 +314,14 @@ const RULES: Record<string, Record<string, TRule> | "owner"> = {
     versions: "allow",
     render: "allow",
   },
-  gitIntegrations: { list: "allow" },
+  // The handlers allow only the member's own connections and shared ones
+  // (usableIntegration), so the new-project form can list their repositories.
+  gitIntegrations: {
+    list: "allow",
+    repositories: "filtered",
+    branches: "filtered",
+    refresh: "filtered",
+  },
   registries: { list: "allow" },
   storages: { list: "allow" },
   alertEvents: { list: "filtered" },
