@@ -1,7 +1,6 @@
 package pool
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -139,13 +138,12 @@ func RemoveAll(ctx context.Context) error {
 	_, _ = sh.Run(ctx, "nft", "delete", "table", "inet", isolateTable)
 	_ = sh.Iptables(ctx, false, acceptForwarded...)
 	if conf, err := os.ReadFile(nftablesConf); err == nil {
-		for _, file := range []string{rulesFile, isolateFile} {
-			conf = bytes.ReplaceAll(conf, []byte(`include "`+file+`"`+"\n"), nil)
-		}
-		_ = os.WriteFile(nftablesConf, conf, 0o755)
+		_ = os.WriteFile(nftablesConf, withoutIncludes(conf), 0o755)
 	}
 	_ = os.Remove(rulesFile)
 	_ = os.Remove(isolateFile)
+	_, _ = sh.Run(ctx, "systemctl", "disable", "huruf-pool-rules.service")
+	_ = os.Remove(bootUnit)
 
 	if _, err := sh.Run(ctx, "mountpoint", "-q", Root); err == nil {
 		if _, err := sh.Run(ctx, "umount", Root); err != nil {

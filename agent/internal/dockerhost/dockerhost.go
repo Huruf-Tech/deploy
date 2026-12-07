@@ -254,7 +254,7 @@ func ensureWireGuardTools(ctx context.Context) string {
 	}
 	install, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	if _, err := sh.Run(install, "sh", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y wireguard-tools iproute2 || (apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y wireguard-tools iproute2)"); err != nil {
+	if _, err := sh.Run(install, "sh", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-upgrade wireguard-tools iproute2 || (apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-upgrade wireguard-tools iproute2)"); err != nil {
 		return "Installing wireguard-tools failed: " + err.Error()
 	}
 	return "wireguard-tools installed"

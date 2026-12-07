@@ -14,12 +14,31 @@ import (
 // run before Docker's and a drop is final. Partition bridges are `hp-<name>`.
 const table = "huruf_pool"
 
-// The rules also load at boot, before Docker starts the partitions again:
-// nftables.service includes this file.
+// The rules also load at boot, before Docker starts the partitions again,
+// from our own unit. Not nftables.service: its config starts with `flush
+// ruleset` and its stop flushes everything, so any restart of it (a package
+// upgrade, an admin) wiped Docker's NAT and cut the partitions off.
 const (
 	rulesFile    = "/etc/huruf-pool.nft"
 	nftablesConf = "/etc/nftables.conf"
+	bootUnit     = "/etc/systemd/system/huruf-pool-rules.service"
 )
+
+const bootUnitBody = `[Unit]
+Description=Huruf Deploy partition network rules
+DefaultDependencies=no
+After=local-fs.target
+Before=docker.service network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'for f in ` + rulesFile + ` ` + isolateFile + `; do [ -f "$f" ] && nft -f "$f"; done; true'
+
+[Install]
+WantedBy=multi-user.target
+`
 
 // replaceTable is nft input that replaces a whole table: declaring it first
 // lets the delete succeed when it doesn't exist yet.
@@ -34,20 +53,65 @@ func loadRules(ctx context.Context, rules string) error {
 	return err
 }
 
-// persist keeps rules for boot in `file`, included by nftables.conf.
+// persist keeps rules for boot in `file`, loaded by our unit.
 func persist(file, rules string) error {
 	if err := os.WriteFile(file, []byte(rules), 0o644); err != nil {
 		return err
 	}
-	conf, _ := os.ReadFile(nftablesConf)
-	include := []byte(`include "` + file + `"`)
-	if bytes.Contains(conf, include) {
+	return ensureBootUnit()
+}
+
+// ensureBootUnit installs our unit and moves machines off nftables.service:
+// our includes leave its config, and it's disabled (never stopped: stopping
+// it flushes) when what's left is Ubuntu's stock file, so it no longer
+// restarts on upgrades. A config with someone's own rules stays enabled.
+func ensureBootUnit() error {
+	if current, _ := os.ReadFile(bootUnit); string(current) != bootUnitBody {
+		if err := os.WriteFile(bootUnit, []byte(bootUnitBody), 0o644); err != nil {
+			return err
+		}
+		_, _ = sh.Run(context.Background(), "systemctl", "daemon-reload")
+	}
+	if _, err := sh.Run(context.Background(), "systemctl", "enable", "huruf-pool-rules.service"); err != nil {
+		return err
+	}
+	conf, err := os.ReadFile(nftablesConf)
+	if err != nil {
 		return nil
 	}
-	if len(conf) == 0 {
-		conf = []byte("#!/usr/sbin/nft -f\n")
+	if left := withoutIncludes(conf); !bytes.Equal(left, conf) {
+		if err := os.WriteFile(nftablesConf, left, 0o755); err != nil {
+			return err
+		}
+		if stockConf(left) {
+			_, _ = sh.Run(context.Background(), "systemctl", "disable", "nftables")
+		}
 	}
-	return os.WriteFile(nftablesConf, append(append(conf, include...), '\n'), 0o755)
+	return nil
+}
+
+// withoutIncludes is nftables.conf without the lines that loaded our files.
+func withoutIncludes(conf []byte) []byte {
+	for _, file := range []string{rulesFile, isolateFile} {
+		conf = bytes.ReplaceAll(conf, []byte(`include "`+file+`"`+"\n"), nil)
+	}
+	return conf
+}
+
+// stockConf says whether nftables.conf holds nothing but empty tables and
+// chains (Ubuntu's default): disabling its service then changes nothing.
+func stockConf(conf []byte) bool {
+	for _, line := range strings.Split(string(conf), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || line == "}" ||
+			line == "flush ruleset" || strings.HasPrefix(line, "table ") ||
+			strings.HasPrefix(line, "chain ") ||
+			(strings.HasPrefix(line, "type ") && strings.Contains(line, " hook ")) {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // applyRules loads the traffic counters' table. Rentals are isolated one by
@@ -60,11 +124,7 @@ func applyRules(ctx context.Context) error {
 	if err := loadRules(ctx, rules); err != nil {
 		return err
 	}
-	if err := persist(rulesFile, rules); err != nil {
-		return err
-	}
-	_, err := sh.Run(ctx, "systemctl", "enable", "nftables")
-	return err
+	return persist(rulesFile, rules)
 }
 
 // ensureCounters counts a partition's traffic to and from outside the

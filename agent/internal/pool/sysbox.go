@@ -113,9 +113,12 @@ func (d *Sysbox) Setup(ctx context.Context, p protocol.PoolEnsurePayload) (proto
 	result := map[string]any{"notes": &notes}
 	none := protocol.PartitionSize{}
 
+	// --no-upgrade: setup runs after every agent update, on live machines.
+	// Upgrading nftables restarted its service, whose `flush ruleset` wiped
+	// Docker's NAT and cut every partition off (2026-12-07).
 	packages := "fuse3 xfsprogs nftables kmod conntrack"
-	if _, err := sh.Run(ctx, "sh", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "+packages); err != nil {
-		if _, err2 := sh.Run(ctx, "sh", "-c", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "+packages); err2 != nil {
+	if _, err := sh.Run(ctx, "sh", "-c", "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-upgrade "+packages); err != nil {
+		if _, err2 := sh.Run(ctx, "sh", "-c", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-upgrade "+packages); err2 != nil {
 			return none, result, err2
 		}
 	}
