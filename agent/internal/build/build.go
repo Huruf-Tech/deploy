@@ -204,8 +204,14 @@ type commitInfo struct{ sha, author, message string }
 // clone fetches one commit in a throwaway git container, so hosts need no git
 // and the token stays out of the host's process list and disk.
 func clone(ctx context.Context, p protocol.BuildRunPayload, work, src string, log io.Writer) (commitInfo, error) {
+	// A 64-character commit is a SHA-256 repository's: a default (SHA-1) one
+	// can't fetch it ("couldn't find remote ref").
 	script := `set -e
-git init -q
+if printf '%s' "$GIT_REF" | grep -qE '^[0-9a-f]{64}$'; then
+  git init -q --object-format=sha256
+else
+  git init -q
+fi
 git remote add origin "$GIT_URL"
 if [ -n "$GIT_TOKEN" ]; then
   AUTH="Authorization: Basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 | tr -d '\n')"
