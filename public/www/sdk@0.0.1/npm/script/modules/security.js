@@ -106,12 +106,33 @@ const securityModule = (sdk) => {
                 return res;
             }, data);
         },
+        unlockServerShell(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("security", "unlockServerShell");
+                const method = "post";
+                const toPath = (0, path_to_regexp_1.compile)("security/api/shellUnlock");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
     };
     methods.state.__scope = "security";
     methods.setAttack.__scope = "security";
     methods.passkeyOptions.__scope = "security";
     methods.confirmPasskey.__scope = "security";
     methods.confirm.__scope = "security";
+    methods.unlockServerShell.__scope = "security";
     sdk["_moduleGroup"].set(methods, "Security");
     return methods;
 };

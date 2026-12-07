@@ -43,6 +43,13 @@ export type confirm$body = {
 export type confirm$return = {
     until: Date;
 };
+export type unlockServerShell$body = {
+    server?: string;
+    code: string;
+};
+export type unlockServerShell$return = {
+    until: Date;
+};
 
 export const securityModule = (sdk: typeof BaseSDK) => {
     const type = {} as unknown as {
@@ -54,6 +61,8 @@ export const securityModule = (sdk: typeof BaseSDK) => {
         confirmPasskey$return: confirmPasskey$return,
         confirm$body: confirm$body,
         confirm$return: confirm$return,
+        unlockServerShell$body: unlockServerShell$body,
+        unlockServerShell$return: unlockServerShell$return,
     };
 
     const methods = {
@@ -198,6 +207,34 @@ export const securityModule = (sdk: typeof BaseSDK) => {
             return res;
         }, data);
     },
+        unlockServerShell(data: {
+        params?: undefined,
+        query?: undefined,
+        body: unlockServerShell$body,
+    } & TRequestOptions<unlockServerShell$return>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("security", "unlockServerShell");
+
+            const method = "post";
+            const toPath = compile("security/api/shellUnlock");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
     } as const;
 
     (methods.state as any).__scope = "security";
@@ -205,6 +242,7 @@ export const securityModule = (sdk: typeof BaseSDK) => {
     (methods.passkeyOptions as any).__scope = "security";
     (methods.confirmPasskey as any).__scope = "security";
     (methods.confirm as any).__scope = "security";
+    (methods.unlockServerShell as any).__scope = "security";
 
     sdk["_moduleGroup"].set(methods, "Security");
 
