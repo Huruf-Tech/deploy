@@ -23,6 +23,7 @@ import { aiModule } from "./modules/ai.js";
 import { gitIntegrationsModule } from "./modules/gitIntegrations.js";
 import { githubHooksModule } from "./modules/githubHooks.js";
 import { templatesModule } from "./modules/templates.js";
+import { templatesAdminModule } from "./modules/templatesAdmin.js";
 import { variablesModule } from "./modules/variables.js";
 import { homeModule } from "./modules/home.js";
 import { indexModule } from "./modules/index.js";
@@ -156,6 +157,7 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "gitIntegrations",
         "githubHooks",
         "templates",
+        "templatesAdmin",
         "variables",
         "home",
         "index",
@@ -299,6 +301,12 @@ Object.defineProperty(ThunderSDK, "templates", {
     configurable: true,
     writable: true,
     value: templatesModule(_a)
+});
+Object.defineProperty(ThunderSDK, "templatesAdmin", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: templatesAdminModule(_a)
 });
 Object.defineProperty(ThunderSDK, "variables", {
     enumerable: true,

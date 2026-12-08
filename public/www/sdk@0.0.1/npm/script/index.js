@@ -26,6 +26,7 @@ const ai_js_1 = require("./modules/ai.js");
 const gitIntegrations_js_1 = require("./modules/gitIntegrations.js");
 const githubHooks_js_1 = require("./modules/githubHooks.js");
 const templates_js_1 = require("./modules/templates.js");
+const templatesAdmin_js_1 = require("./modules/templatesAdmin.js");
 const variables_js_1 = require("./modules/variables.js");
 const home_js_1 = require("./modules/home.js");
 const index_js_1 = require("./modules/index.js");
@@ -160,6 +161,7 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "gitIntegrations",
         "githubHooks",
         "templates",
+        "templatesAdmin",
         "variables",
         "home",
         "index",
@@ -303,6 +305,12 @@ Object.defineProperty(ThunderSDK, "templates", {
     configurable: true,
     writable: true,
     value: (0, templates_js_1.templatesModule)(_a)
+});
+Object.defineProperty(ThunderSDK, "templatesAdmin", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: (0, templatesAdmin_js_1.templatesAdminModule)(_a)
 });
 Object.defineProperty(ThunderSDK, "variables", {
     enumerable: true,

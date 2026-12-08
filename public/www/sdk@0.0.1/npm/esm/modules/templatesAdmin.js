@@ -1,0 +1,30 @@
+import { compile } from "path-to-regexp";
+export const templatesAdminModule = (sdk) => {
+    const type = {};
+    const methods = {
+        type,
+        saveSystemVersion(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("templatesAdmin", "saveSystemVersion");
+                const method = "post";
+                const toPath = compile("templatesAdmin/api/:id/versions");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
+    };
+    methods.saveSystemVersion.__scope = "templatesAdmin";
+    sdk["_moduleGroup"].set(methods, "Admin");
+    return methods;
+};

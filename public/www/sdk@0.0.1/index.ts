@@ -23,6 +23,7 @@ import { aiModule } from "./modules/ai.ts";
 import { gitIntegrationsModule } from "./modules/gitIntegrations.ts";
 import { githubHooksModule } from "./modules/githubHooks.ts";
 import { templatesModule } from "./modules/templates.ts";
+import { templatesAdminModule } from "./modules/templatesAdmin.ts";
 import { variablesModule } from "./modules/variables.ts";
 import { homeModule } from "./modules/home.ts";
 import { indexModule } from "./modules/index.ts";
@@ -86,6 +87,7 @@ export class ThunderSDK extends BaseSDK {
         "gitIntegrations",
         "githubHooks",
         "templates",
+        "templatesAdmin",
         "variables",
         "home",
         "index",
@@ -145,6 +147,7 @@ export class ThunderSDK extends BaseSDK {
     static gitIntegrations: ReturnType<typeof gitIntegrationsModule> = gitIntegrationsModule(this);
     static githubHooks: ReturnType<typeof githubHooksModule> = githubHooksModule(this);
     static templates: ReturnType<typeof templatesModule> = templatesModule(this);
+    static templatesAdmin: ReturnType<typeof templatesAdminModule> = templatesAdminModule(this);
     static variables: ReturnType<typeof variablesModule> = variablesModule(this);
     static home: ReturnType<typeof homeModule> = homeModule(this);
     static index: ReturnType<typeof indexModule> = indexModule(this);
