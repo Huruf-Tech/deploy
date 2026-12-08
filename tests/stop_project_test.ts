@@ -73,8 +73,8 @@ Deno.test({
           assertEquals(project.containers, []);
           const { json: list } = await call("GET", "/projects/api");
           const listed = list.find((p: { _id: string }) => p._id === web);
-        assert(listed.stopped);
-        assertEquals(listed.serverNames.length, 1, "where it runs, by name");
+          assert(listed.stopped);
+          assertEquals(listed.serverNames.length, 1, "where it runs, by name");
           const deploy = await call("POST", `/projects/api/${web}/deploy`, {});
           assertEquals(deploy.status, 400);
           const restart = await call("POST", `/projects/api/${web}/restart`);
