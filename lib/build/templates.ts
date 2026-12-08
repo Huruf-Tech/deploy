@@ -239,18 +239,20 @@ export async function cloneTemplate(opts: {
     ));
 }
 
-/** Every save is a new immutable version (PLAN §9.1); the counter makes numbers unique. */
+/**
+ * Every save is a new immutable version (PLAN §9.1); the counter makes numbers
+ * unique. `"system"` is a platform admin saving a built-in one: projects keep
+ * the version they're on until they update.
+ */
 export async function saveVersion(opts: {
   id: ObjectId;
-  tenant: ObjectId;
+  tenant: ObjectId | "system";
   user: ObjectId;
   content: TTemplateContent;
 }) {
-  const filter = {
-    _id: opts.id,
-    scope: "tenant" as const,
-    tenant: opts.tenant,
-  };
+  const filter = opts.tenant === "system"
+    ? { _id: opts.id, scope: "system" as const }
+    : { _id: opts.id, scope: "tenant" as const, tenant: opts.tenant };
   const template = await templateModel.findOne(filter, {
     projection: { kind: 1 },
   });
@@ -344,10 +346,12 @@ export async function upsertSystemTemplate(
     return "created";
   }
 
+  // The last version seeded from code (admins' saves carry createdBy): the
+  // code changed since then, or admins' later versions stand.
   const latest = await templateVersionModel.findOne({
     template: existing._id,
-    version: existing.latestVersion,
-  });
+    createdBy: { $exists: false },
+  }, { sort: { version: -1 } });
   const comparable = (v?: Partial<TTemplateVersion> | null) =>
     JSON.stringify([
       v?.dockerfile,
@@ -359,16 +363,18 @@ export async function upsertSystemTemplate(
   await templateModel.updateOne({ _id: existing._id }, { $set: meta });
   if (comparable(latest) === comparable(content)) return "unchanged";
 
-  const version = existing.latestVersion + 1;
   await transaction(async (session) => {
+    const updated = await templateModel.findOneAndUpdate({
+      _id: existing._id,
+    }, {
+      $inc: { latestVersion: 1 },
+      $set: { updatedAt: new Date() },
+    }, { session, returnDocument: "after", projection: { latestVersion: 1 } });
     await templateVersionModel.insertOne({
       ...content,
       template: existing._id,
-      version,
+      version: updated!.latestVersion,
       createdAt: new Date(),
-    }, { session });
-    await templateModel.updateOne({ _id: existing._id }, {
-      $set: { latestVersion: version, updatedAt: new Date() },
     }, { session });
   });
   return "updated";

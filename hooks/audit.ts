@@ -97,6 +97,7 @@ export const STAFF_SCOPES = new Set([
   "accessControlPolicies",
   "controlPlane",
   "wallets",
+  "templatesAdmin",
 ]);
 
 /** A user's own things, outside any workspace (§35.3), whatever workspace the dashboard has open. */
@@ -120,6 +121,7 @@ const KIND: Record<string, string> = {
   projectGroups: "projectFolder",
   alertRules: "alertRule",
   templates: "template",
+  templatesAdmin: "template",
   registries: "registry",
   storages: "storage",
   gitIntegrations: "gitIntegration",

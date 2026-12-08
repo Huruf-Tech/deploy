@@ -1,13 +1,15 @@
 import { assert, assertEquals, assertMatch, assertThrows } from "@std/assert";
+// First: loads the server, whose bootstrap patches zod before schemas exist.
+import { testSession } from "./_session.ts";
 import { ObjectId } from "mongodb";
 import { mongodb } from "@/database.ts";
 import { renderContent, TemplateError } from "@/lib/build/render.ts";
+import { seedTemplates } from "@/scripts/seedTemplates.ts";
 import {
   templateModel,
   templateVersionModel,
 } from "@/schemas/build/template.ts";
 import { tenantUsageModel } from "@/schemas/limits/tenantUsage.ts";
-import { testSession } from "./_session.ts";
 
 Deno.test("render: no HTML escaping, strict inputs, optional blocks, generated secrets", () => {
   const inputs = [
@@ -62,7 +64,7 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const { call, tenantId, cleanup } = await testSession("templates");
+    const { call, user, tenantId, cleanup } = await testSession("templates");
     let thunder = "";
     let mine = "";
 
@@ -219,6 +221,42 @@ Deno.test({
       );
 
       await t.step(
+        "platform admins add versions to built-in ones; the seed keeps them",
+        async () => {
+          // The test database's copy as the code has it now.
+          await seedTemplates();
+          const { json: current } = await call(
+            "GET",
+            `/templates/api/${thunder}`,
+          );
+          const body = {
+            dockerfile: `${current.content.dockerfile}\n# admin edit`,
+            inputs: current.content.inputs,
+            defaults: current.content.defaults,
+            cachePaths: current.content.cachePaths,
+          };
+          const path = `/templatesAdmin/api/${thunder}/versions`;
+          assertEquals((await call("POST", path, body)).status, 403);
+
+          await mongodb.db().collection("users").updateOne({ _id: user }, {
+            $set: { role: "admin" },
+          });
+          const saved = await call("POST", path, body);
+          assertEquals(saved.status, 200, JSON.stringify(saved.json));
+          assertEquals(saved.json.version, current.template.latestVersion + 1);
+
+          // Seeding the unchanged code again leaves the admin's version latest.
+          assertEquals((await seedTemplates()).thunder, "unchanged");
+          const { json: after } = await call(
+            "GET",
+            `/templates/api/${thunder}`,
+          );
+          assertEquals(after.content.version, saved.json.version);
+          assertMatch(after.content.dockerfile, /# admin edit$/);
+        },
+      );
+
+      await t.step(
         "delete removes every version and frees the quota",
         async () => {
           assertEquals(
@@ -254,6 +292,21 @@ Deno.test({
         },
       );
     } finally {
+      // Undo the admin's version of the built-in one.
+      if (thunder) {
+        const id = new ObjectId(thunder);
+        await templateVersionModel.deleteMany({
+          template: id,
+          createdBy: user,
+        });
+        const [last] = await templateVersionModel.find({ template: id }, {
+          sort: { version: -1 },
+          limit: 1,
+        }).toArray();
+        await templateModel.updateOne({ _id: id }, {
+          $set: { latestVersion: last.version },
+        });
+      }
       const own = await templateModel.find({ tenant: tenantId }).toArray();
       await templateVersionModel.deleteMany({
         template: { $in: own.map((t) => t._id) },

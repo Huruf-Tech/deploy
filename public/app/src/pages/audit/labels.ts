@@ -172,6 +172,7 @@ export const ACTIONS: Record<string, string> = {
   "wallets.addBalance": "Added balance to a wallet",
   "wallets.transfer": "Moved money between wallets",
   "wallets.updateOverdraftLimit": "Changed a wallet's overdraft limit",
+  "templatesAdmin.saveSystemVersion": "Saved a built-in template version",
 }
 
 /** The platform's admin areas, for Admin → Audit log's filter. */
@@ -186,6 +187,7 @@ export const ADMIN_AREAS: Record<string, string> = {
   envs: "Settings",
   controlPlane: "Control plane",
   wallets: "Wallets",
+  templatesAdmin: "Built-in templates",
 }
 
 /** Areas for the action filter, in the order people look for them. */

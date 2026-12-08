@@ -149,6 +149,8 @@ export const routes: TRoutesOverride = {
   },
   // The customer's rentals live on the Servers page.
   rentals: { display: false },
+  // Built-in templates are edited on their Templates page.
+  templatesAdmin: { display: false },
   // Machines for rent (PLAN §30.4), beside Servers.
   market: {
     name: "Market",

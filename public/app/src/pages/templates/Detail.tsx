@@ -56,15 +56,20 @@ type TDetail = Awaited<ReturnType<typeof ThunderSDK.templates.get>>
 type TContent = TDetail["content"]
 export type TInput = TContent["inputs"][number]
 
-/** Tenant templates are edited here; saving creates the next version. */
+/**
+ * Tenant templates are edited here, and built-in ones by platform admins;
+ * saving creates the next version.
+ */
 function SourceEditor({
   id,
   kind,
+  system,
   content,
   onSaved,
 }: {
   id: string
   kind: "app" | "service"
+  system: boolean
   content: TContent
   onSaved: (version: number) => void
 }) {
@@ -93,7 +98,7 @@ function SourceEditor({
     }
     setBusy(true)
     try {
-      const { version } = await ThunderSDK.templates.saveTemplateVersion({
+      const request = {
         params: { id },
         body: {
           [field]: source,
@@ -102,7 +107,10 @@ function SourceEditor({
           cachePaths: content.cachePaths,
           ...(changelog ? { changelog } : {}),
         },
-      })
+      }
+      const { version } = system
+        ? await ThunderSDK.templatesAdmin.saveSystemVersion(request)
+        : await ThunderSDK.templates.saveTemplateVersion(request)
       toast.success(t("Saved as version {{version}}", { version }))
       setChangelog("")
       onSaved(version)
@@ -115,6 +123,13 @@ function SourceEditor({
 
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
+      {system && (
+        <p className="text-[13px] text-muted-foreground">
+          {t(
+            "Built-in: saving adds a version for every workspace. Projects stay on their version until they update."
+          )}
+        </p>
+      )}
       <Field>
         <FieldLabel htmlFor="template-source">
           {kind === "app" ? "Dockerfile" : "compose.yaml"}
@@ -418,8 +433,11 @@ export default function TemplateDetail() {
   }
 
   const { template, content } = data
-  const editable =
-    template.scope === "tenant" && content.version === template.latestVersion
+  const system = template.scope === "system"
+  // Built-in ones: platform admins only (root reaches templatesAdmin).
+  const canEdit =
+    !system || ThunderSDK.isPermitted("templatesAdmin", "saveSystemVersion")
+  const editable = canEdit && content.version === template.latestVersion
   const source =
     (template.kind === "app" ? content.dockerfile : content.compose) ?? ""
 
@@ -530,6 +548,7 @@ export default function TemplateDetail() {
                 key={content.version}
                 id={id}
                 kind={template.kind}
+                system={system}
                 content={content}
                 onSaved={() => {
                   setVersion(undefined)
@@ -539,7 +558,7 @@ export default function TemplateDetail() {
               />
             ) : (
               <div className="flex flex-col gap-3">
-                {template.scope === "system" && (
+                {!canEdit && (
                   <p className="text-[13px] text-muted-foreground">
                     {t("Built-in templates are read-only. Clone it to edit.")}
                   </p>
