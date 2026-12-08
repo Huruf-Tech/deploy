@@ -212,7 +212,7 @@ Project groups are **folders on the Projects page**, not a nav item, and since 2
 
 **Watched paths** (project Settings → Source and network, GitHub projects with Deploy on push): a monospace textarea, one path per line, under the Deploy on push switch; hidden while it's off. A push deploy that was refused shows in Deployments as failed with its reason, like any failed deploy.
 
-**Template** (project Settings, `pages/projects/TemplateVersion.tsx`, projects built from a template): a project stays on the template version it was made with. The panel says which version it's on and, when a newer one exists, "Update to version N" saves it at once (outside the Settings form); it applies on the next deploy.
+**Template** (project Settings, `pages/projects/TemplateVersion.tsx`, projects built from a template): a project stays on the template version it was made with. The panel says which version it's on and, when a newer one exists, "Update to version N" saves it at once (outside the Settings form); it applies on the next deploy. **Change template** opens a dialog listing the other templates of the same kind (an app's for an app, a service's for a service, as the API requires), with "Yours" on the workspace's own; it says what the next deploy changes (the Dockerfile, or the compose file with its own volumes) and saves at once, at the new template's latest version.
 
 **Stop and start** (project header, `pages/projects/StopProject.tsx`): "Stop project…" is the last item in the Deploy menu, after a separator, destructive, through `ConfirmDialog`; only once something is live. A stopped project shows a neutral "Stopped" `StatusBadge` in its header and in the Projects list's Last deployment column, and its Deploy button group is replaced by one "Start" button.
 

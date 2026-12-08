@@ -2761,5 +2761,12 @@
   "They see the server and deploy their own projects to it, not the projects already there.": "They see the server and deploy their own projects to it, not the projects already there.",
   "Search by name": "Search by name",
   "Nothing found.": "Nothing found.",
-  "Run commands, after you give it a 2FA code": "Run commands, after you give it a 2FA code"
+  "Run commands, after you give it a 2FA code": "Run commands, after you give it a 2FA code",
+  "Change template": "Change template",
+  "Now built from {{name}}. Deploy to apply it.": "Now built from {{name}}. Deploy to apply it.",
+  "Could not change the template": "Could not change the template",
+  "The next deploy builds with the new template's Dockerfile. Variables stay; add any the new template needs.": "The next deploy builds with the new template's Dockerfile. Variables stay; add any the new template needs.",
+  "Pick a template": "Pick a template",
+  "No other template of this kind": "No other template of this kind",
+  "The new template's compose file replaces this one on the next deploy, with its own volumes: data in volumes it doesn't use stays on the server, unused. Variables stay.": "The new template's compose file replaces this one on the next deploy, with its own volumes: data in volumes it doesn't use stays on the server, unused. Variables stay."
 }

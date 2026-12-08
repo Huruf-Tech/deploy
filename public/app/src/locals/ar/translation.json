@@ -2761,5 +2761,12 @@
   "They see the server and deploy their own projects to it, not the projects already there.": "يرون الخادم وينشرون مشاريعهم عليه، دون المشاريع الموجودة عليه.",
   "Search by name": "ابحث بالاسم",
   "Nothing found.": "لا نتائج.",
-  "Run commands, after you give it a 2FA code": "تشغيل الأوامر بعد أن تعطيه رمز التحقق الثنائي"
+  "Run commands, after you give it a 2FA code": "تشغيل الأوامر بعد أن تعطيه رمز التحقق الثنائي",
+  "Change template": "تغيير القالب",
+  "Now built from {{name}}. Deploy to apply it.": "يُبنى الآن من {{name}}. انشر لتطبيق ذلك.",
+  "Could not change the template": "تعذّر تغيير القالب",
+  "The next deploy builds with the new template's Dockerfile. Variables stay; add any the new template needs.": "يُبنى النشر التالي بملف Dockerfile الخاص بالقالب الجديد. تبقى المتغيرات؛ أضف ما يحتاجه القالب الجديد.",
+  "Pick a template": "اختر قالبًا",
+  "No other template of this kind": "لا يوجد قالب آخر من هذا النوع",
+  "The new template's compose file replaces this one on the next deploy, with its own volumes: data in volumes it doesn't use stays on the server, unused. Variables stay.": "يحلّ ملف compose الخاص بالقالب الجديد محل هذا في النشر التالي، بوحدات تخزينه: تبقى البيانات في الوحدات التي لا يستخدمها على الخادم دون استخدام. تبقى المتغيرات."
 }
