@@ -139,6 +139,7 @@ A free-to-use SaaS that deploys and operates apps on **the user's own machines**
 | D57 | **Audit log (Phase 24, §35, owner 2026-12-05):** reverses "no audit logs for now". One `auditEvents` collection, written by one post hook for every change and a short list of sensitive reads (reveals, exports, resolve, shells, log views), with who, workspace, way in (dashboard, API key, OAuth app, MCP app and tool), action, target, outcome, IP; never values or secrets. At most one insert per request, not awaited, nothing on the agent poll path; kept 90 days by default (`limits.auditLogDays`). The owner sees the whole workspace; everyone else (leads included) their own. Every plan, retention by plan, CSV export on every plan. MCP tool calls are recorded here. Planned; ships before Phase 23. |
 | D58 | **The container check (Phase 25, §36, 2026-12-06):** every agent tries to start a tiny container every 10 minutes and before builds, and recognizes Docker's "can't start anything" errors; the server then reads "Can't start containers", deploys to it are refused with the fix, and the owner is alerted. A partition is fixed by restarting it from its machine. Checks the outcome, not a likely cause (the 2026-12-06 failure escaped `healSysbox`). Planned; nothing starts before the owner says go. |
 | D59 | **MCP shell (§34.10, owner 2026-12-07):** assistants run commands on hosts and in containers once the person gives them their 2FA code for that server (10 minutes, that app only), under an `mcp.shell` scope never included by `*`. Every API key now needs that unlock for shells. Built 2026-12-07. |
+| D60 | **Sysbox updates (§37, owner 2026-12-09):** machines update Sysbox one at a time, stopping their partitions for 2–3 minutes and rolling back if they don't come back. A weekly check installs patch releases on its own in each machine's window (default Sunday 03:00, workspace time zone); minor releases wait for the owner. First: 0.7.1 → 0.7.2, which fixes the partitions that stop starting containers (Sysbox #1046). Planned. |
 | D52 | **The agent's timer (§10.1, owner 2026-11-27):** scheduled jobs run on each agent, from its desired state, never in the control plane (still no cron there, D34). One goroutine checks every job once a minute and at most two run at once; a failing, hanging or panicking job is reported, never fatal. A job is either a **built-in action** that needs the agent's internals (the restart, through the reconciler) or **`exec`**, a host command the control plane writes, so new jobs need no agent release. Users never type host commands. |
 | D46 | **Payments through Stripe, saved cards first (Phase 15, §25):** customers save a card on a Billing page (Stripe Elements; card data never touches us) and are charged later, off session, when a renewal or payment is short, and on demand through "Add funds". Money always lands in the thunder-core wallet first (`Wallet.ensureBalance` / `addBalance` / `settleTopup`), and every charge still goes through `BillingService`. USD only for now. Gateways sit behind one `PaymentGateway` interface, so more can join the same Billing page later. |
 | D42 | **Managed servers (optional, needs owner consent):** provision EC2 instances on the platform's AWS account and bill plan + metered usage from the wallet. The MVP only prepares the seams (§24). |
@@ -1733,9 +1734,15 @@ The owner (2026-12-05): who did what, from where, and through what, including AI
 
 ### Phase 25 — The container check (planned, D58, §36)
 After Server 2 could no longer start containers unnoticed (2026-12-06). Each sub-phase is reviewed before the next; nothing starts before the owner says go.
-- **25a Agent** (§36.2): the probe image, the check, the error classifier, `health` in polls. An agent release.
+- **25a Agent** (§36.2): the probe image, the check, the error classifier, `health` in polls. An agent release. **Built 2026-12-09, pending review:** `agent/internal/health` (probe `busybox:1.37` pulled at host setup; a check every 10 minutes, before each build, and at once when a container start fails with Docker's signs; a build on a broken server fails with "this server can't start containers…"); `health.containers` in polls, sent when it changes until a poll carries it. Not yet: a check right before each new release's containers (a failed start triggers one instead).
 - **25b Control plane** (§36.3): status, refused deploys, the alert, MCP.
 - **25c Fixing** (§36.4): automatic partition restarts if wanted, `healSysbox` widened.
+
+### Phase 26 — Sysbox updates (planned, D60, §37)
+After the cause of §36 was found: a Sysbox 0.7.1 bug, fixed in 0.7.2. Each sub-phase is reviewed before the next; nothing starts before the owner says go.
+- **26a Update one machine** (§37.2): `sysbox.update` on the machine's agent, with rollback. Tried on the spike containers first. An agent release. **Built 2026-12-09, pending review:** `agent/internal/pool/sysboxupdate.go`; packages kept in `/var/cache/huruf-deploy/sysbox`; new machines install 0.7.2. No control plane yet: 26b sends the command.
+- **26b One machine at a time** (§37.3): the control plane's rollout, the machine page's button, 0.7.2 everywhere.
+- **26c Weekly** (§37.4): the release check, patch releases in the window, minor ones on approval.
 
 ### Phase 14 — Backlog (after MVP)
 - Ability to upgrade already installed agent along with its deps — **done (pending review):**
@@ -3588,6 +3595,45 @@ The owner (2026-12-05): an MCP server so an AI assistant (Claude, ChatGPT, Curso
   - Reproducing it on the Sysbox spike machine: restart `sysbox-fs` under a running partition, and see the check catch it within 10 minutes.
 
 ### 36.6 Questions for the owner
-1. When a partition can't start containers, restart it automatically (twice-failed check, at most once an hour, never rented ones), or only alert and offer the button?
+1. When a partition can't start containers, restart it automatically (twice-failed check, at most once an hour, never rented ones), or only alert and offer the button? **Owner (2026-12-09): restart automatically** (25c).
 2. Email the workspace owner by default when a server can't start containers, even without an alert rule?
 3. Check every 10 minutes: right, or more often?
+
+## 37. Sysbox updates (D60, Phase 26)
+
+### 37.1 Why (2026-12-09)
+- **It happened again,** on Server 1 this time: from about 15:39, `mount` and `openat2` in the partition failed with `function not implemented`. Builds of shintro-storefront failed at the clone, and an app's health check failed. Sysbox's services were running and hadn't restarted since 13 Nov, so `healSysbox` saw nothing. A partition restart fixed it (19:51).
+- **The cause is known:** Sysbox issue #1046. On a passing `POLLERR`, sysbox-fs closes a container's seccomp listener, and every call it intercepted then fails with `ENOSYS`. Reported on 0.7.1 with kernel 7.0 on AWS, as ours.
+- **Fixed in 0.7.2** (2026-11-23), with three security fixes (read-only mounts made writable from inside). We stayed on 0.7.1 because `sysboxVersion` is pinned and `ensureSysbox` installs only when Sysbox is missing: on purpose, as an update stops every partition on the machine, but nothing moved the pin.
+- **The lesson:** Sysbox has bugs that hit us; updates must be routine, not forgotten.
+
+### 37.2 Updating one machine (agent)
+- **`sysbox.update {version}`** on a machine's agent:
+  1. note the installed version and keep its `.deb`;
+  2. download the new `.deb` and check it unpacks;
+  3. stop the machine's partitions (Sysbox can't be replaced under running containers);
+  4. install it (`apt-get install`), restart Sysbox's services and wait for them;
+  5. start the partitions and wait until each answers the container check (§36.2) and its agent polls again;
+  6. on any failure: reinstall the kept version, start the partitions, and report the error.
+- **Downtime:** apps that run only on that machine's partitions, about 2–3 minutes. Apps on several servers stay up on the others.
+- **Rented partitions** (§30) are updated only in a window the renter was told about; until then the machine waits and its owner sees why.
+- **Tried first** on the local spike containers: the order above, the rollback, and that Docker on the machine keeps its other containers.
+
+### 37.3 One machine at a time (control plane)
+- The machine page shows Sysbox's version and **Update Sysbox** when a newer one is allowed. The servers list offers it for several machines.
+- **The rollout:** a workspace's machines update one after another, never two at once; the next starts after the previous reported success. A failure stops the rollout and alerts the owner.
+- **State:** on the machine (`sysbox {version, updating?, lastError?}`), written only when it changes. Started from an agent's poll, like every other piggybacked task (no cron, D34).
+- **First use:** 0.7.2 on ip-172-31-20-93 (Server 1), then ip-172-31-43-39 (Server 2).
+
+### 37.4 Weekly (owner 2026-12-09)
+- **The check:** once a week the control plane asks GitHub for Sysbox's releases (one request for all workspaces, cached a week), from a poll.
+- **What installs on its own:** patch releases of the same minor (0.7.2 → 0.7.3), once 7 days old, so others meet regressions first. One machine goes first; the others follow a day later if it's healthy.
+- **Minor releases** (0.7 → 0.8): the machine shows "Sysbox 0.8.0 available" and waits for the owner's Update.
+- **The window:** each machine's update window, default Sunday 03:00 in the workspace's time zone, editable on the machine page. Outside it, nothing starts.
+- **Alerts:** done, rolled back or failed, to the workspace owner.
+
+### 37.5 Order and tests
+- **26a** agent `sysbox.update` with rollback; Go tests for the steps and the rollback; tried on the spike containers. Agent release.
+- **26b** control plane rollout, page and button; tests: one machine at a time, a failure stops the rollout, rented partitions wait.
+- **26c** weekly check: patch vs minor, the 7-day wait, the window, one machine first; tests with a fake release list.
+- **With Phase 25:** the container check (§36) is what tells an update it worked, and catches the next Sysbox bug between updates. Build 25a before 26a.
