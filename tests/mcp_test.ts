@@ -128,7 +128,9 @@ Deno.test({
         );
         assertEquals(meta.status, 200);
         assertMatch(meta.json.resource, /\/mcp$/);
-        assert(meta.json.scopes_supported.includes("mcp.read"));
+        for (const scope of ["mcp.read", "mcp.manage", "mcp.shell"]) {
+          assert(meta.json.scopes_supported.includes(scope), scope);
+        }
       });
 
       await t.step("the dashboard's cookie isn't accepted", async () => {

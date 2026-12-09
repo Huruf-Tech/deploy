@@ -5,16 +5,19 @@ import { withAuthSession } from "@/plugins/Huruf-Tech/thunder-core/utils/withAut
 import { OAuth2 } from "@/plugins/Huruf-Tech/thunder-core/lib/oauth2.ts";
 import { isCookieSession } from "@/lib/security/stepUp.ts";
 import { handleMcp } from "@/lib/mcp/server.ts";
+import { TIER_SCOPE } from "@/lib/mcp/tools.ts";
 
 /**
  * The MCP server (PLAN §34): `POST /mcp`, stateless Streamable HTTP. Signed in
  * with an OAuth token issued for this resource or an API key with `mcp.*`
  * scopes; never the dashboard's cookie, which another site could ride on.
  */
+// Every tier's scope, `mcp.shell` too: clients ask for what this advertises
+// (`scopes_supported`), so a scope missing here never reaches the consent screen.
 OAuth2.addProtectedResource({
   path: "/mcp",
   name: "Huruf Deploy",
-  scopes: ["mcp.read", "mcp.operate", "mcp.manage"],
+  scopes: Object.values(TIER_SCOPE),
 });
 
 const notStreaming = () =>
