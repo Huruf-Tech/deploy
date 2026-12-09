@@ -12,7 +12,7 @@ export type list$query = {
 export type list$return = {
     rule: string;
     ruleName: string;
-    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
+    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "containersBroken" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
     threshold: number;
     server?: string | undefined;
     project?: string | undefined;

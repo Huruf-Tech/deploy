@@ -148,6 +148,8 @@ export type placementInfo$return = {
     online: boolean;
     /** A cloud machine off on purpose (PLAN §33.6) */
     expectedOff?: ("stopped" | "schedule") | undefined;
+    /** Its container check failed (PLAN §36.3) */
+    cantStartContainers?: boolean | undefined;
     cpuCores: number;
     memoryMb: number;
     cpuReserved: number;

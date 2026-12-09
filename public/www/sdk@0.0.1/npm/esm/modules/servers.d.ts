@@ -192,7 +192,20 @@ export type get$return = {
                     error?: string | undefined;
                     rolledBack?: boolean | undefined;
                     by?: string | undefined;
+                    auto?: boolean | undefined;
                 } | undefined;
+                window?: {
+                    day: number;
+                    minute: number;
+                    timezone: string;
+                } | undefined;
+            } | undefined;
+        } | undefined;
+        health?: {
+            containers?: {
+                ok: boolean;
+                error?: string | undefined;
+                at: Date;
             } | undefined;
         } | undefined;
         region?: {
@@ -347,6 +360,16 @@ export type updateAgent$params = {
 export type sysboxRelease$return = {
     version: string;
 };
+export type setSysboxWindow$params = {
+    id?: string;
+};
+export type setSysboxWindow$body = {
+    /** 0 is Sunday */
+    day: number;
+    /** From midnight */
+    minute: number;
+    timezone: string;
+};
 export type updateSysbox$params = {
     id?: string;
 };
@@ -467,6 +490,8 @@ export declare const serversModule: (sdk: typeof BaseSDK) => {
         agentRelease$return: agentRelease$return;
         updateAgent$params: updateAgent$params;
         sysboxRelease$return: sysboxRelease$return;
+        setSysboxWindow$params: setSysboxWindow$params;
+        setSysboxWindow$body: setSysboxWindow$body;
         updateSysbox$params: updateSysbox$params;
         reboot$params: reboot$params;
         reboot$return: reboot$return;
@@ -653,6 +678,17 @@ export declare const serversModule: (sdk: typeof BaseSDK) => {
         then: <TResult1 = sysboxRelease$return, TResult2 = never>(onfulfilled?: ((value: sysboxRelease$return) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
         catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<sysboxRelease$return | TResult>;
         finally: (onfinally?: (() => void) | null | undefined) => Promise<sysboxRelease$return>;
+    };
+    readonly setSysboxWindow: (data: {
+        params: setSysboxWindow$params;
+        query?: undefined;
+        body: setSysboxWindow$body;
+    } & TRequestOptions<unknown>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
+        readonly data: Promise<unknown>;
+        then: <TResult1 = unknown, TResult2 = never>(onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
     };
     readonly updateSysbox: (data: {
         params: updateSysbox$params;
