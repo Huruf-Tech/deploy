@@ -33,6 +33,7 @@ import { latestAgent, requestAgentUpdate } from "@/lib/agents/updates.ts";
 import { tenantOwner } from "@/lib/billing/owner.ts";
 import { accessIn, onlyIds, serverIds } from "@/lib/access/access.ts";
 import { rebootServer } from "@/lib/pool/pool.ts";
+import { queueSysboxUpdate, SYSBOX_RELEASE } from "@/lib/pool/sysboxUpdate.ts";
 import {
   agentEndpoints,
   bootstrapStatus,
@@ -333,6 +334,28 @@ export default new Router("/api", function servers(router) {
           server: id,
           user: user._id,
         });
+        return Response.json({ ok: true });
+      },
+    };
+  });
+
+  // The Sysbox release machines update to (PLAN §37).
+  router.get("/sysbox/release", function sysboxRelease() {
+    return {
+      shape: () => ({ return: z.object({ version: z.string() }) }),
+      handler: () => Response.json({ version: SYSBOX_RELEASE }),
+    };
+  });
+
+  // A machine's partitions stop for a minute or two while Sysbox updates;
+  // machines go one at a time (PLAN §37.3). The owner's call.
+  router.post("/:id/updateSysbox", function updateSysbox() {
+    return {
+      shape: () => ({ params: $params }),
+      handler: async (req) => {
+        const { id } = $params.parse(paramsAsJson(req));
+        const { tenant, user } = await tenantOwner(req, "update Sysbox");
+        await queueSysboxUpdate(tenant._id, [id], user._id);
         return Response.json({ ok: true });
       },
     };

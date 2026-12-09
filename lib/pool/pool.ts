@@ -121,6 +121,9 @@ export async function recordPoolSetup(
         ? { "pool.allocatable": result.allocatable as TPartitionSize }
         : {}),
       ...(outcome.error ? { "pool.error": outcome.error.slice(0, 1_000) } : {}),
+      ...(typeof result.sysbox === "string"
+        ? { "pool.sysbox.version": result.sysbox.slice(0, 20) }
+        : {}),
       "pool.updatedAt": new Date(),
     },
   });

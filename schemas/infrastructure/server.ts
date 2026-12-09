@@ -125,6 +125,22 @@ export const $server = $serverUpdate.extend({
     accepting: z.boolean().optional(),
     /** What the machine costs its owner a month (cents), for cost vs revenue. */
     monthlyCost: z.number().int().min(0).optional(),
+    /** Sysbox here (PLAN §37): its release, and the latest update to it. */
+    sysbox: z.object({
+      version: z.string().max(20).optional().describe("0.7.2"),
+      update: z.object({
+        to: z.string().max(20),
+        /** queued → updating → done or failed; queued ones stop when one fails. */
+        status: z.enum(["queued", "updating", "done", "failed", "stopped"]),
+        queuedAt: z.date(),
+        startedAt: z.date().optional(),
+        finishedAt: z.date().optional(),
+        error: z.string().max(1_000).optional(),
+        /** It failed and the release before it runs again. */
+        rolledBack: z.boolean().optional(),
+        by: $objectId.optional(),
+      }).optional(),
+    }).optional(),
   }).optional(),
   /** The country of its public address (PLAN §30.3), looked up, never typed. */
   region: z.object({

@@ -2771,5 +2771,20 @@
   "The next deploy builds with the new template's Dockerfile. Variables stay; add any the new template needs.": "يُبنى النشر التالي بملف Dockerfile الخاص بالقالب الجديد. تبقى المتغيرات؛ أضف ما يحتاجه القالب الجديد.",
   "Pick a template": "اختر قالبًا",
   "No other template of this kind": "لا يوجد قالب آخر من هذا النوع",
-  "The new template's compose file replaces this one on the next deploy, with its own volumes: data in volumes it doesn't use stays on the server, unused. Variables stay.": "يحلّ ملف compose الخاص بالقالب الجديد محل هذا في النشر التالي، بوحدات تخزينه: تبقى البيانات في الوحدات التي لا يستخدمها على الخادم دون استخدام. تبقى المتغيرات."
+  "The new template's compose file replaces this one on the next deploy, with its own volumes: data in volumes it doesn't use stays on the server, unused. Variables stay.": "يحلّ ملف compose الخاص بالقالب الجديد محل هذا في النشر التالي، بوحدات تخزينه: تبقى البيانات في الوحدات التي لا يستخدمها على الخادم دون استخدام. تبقى المتغيرات.",
+  "Sysbox update started": "بدأ تحديث Sysbox",
+  "Could not start the update": "تعذّر بدء التحديث",
+  "Sysbox {{version}}": "Sysbox {{version}}",
+  "Sysbox": "Sysbox",
+  "Updating to {{version}}: its partitions are stopped for a minute or two": "جارٍ التحديث إلى {{version}}: أقسامه متوقفة لدقيقة أو دقيقتين",
+  "Waiting for another machine to finish updating": "بانتظار انتهاء جهاز آخر من التحديث",
+  "{{version}} is available": "الإصدار {{version}} متاح",
+  "Its version isn't known yet; {{version}} is the latest": "إصداره غير معروف بعد؛ أحدث إصدار هو {{version}}",
+  "Update Sysbox": "تحديث Sysbox",
+  "Updating to {{version}} failed, so the release before it runs again.": "فشل التحديث إلى {{version}}، لذا يعمل الإصدار السابق مجددًا.",
+  "Updating to {{version}} failed.": "فشل التحديث إلى {{version}}.",
+  "Not updated: another machine's update failed first.": "لم يُحدَّث: فشل تحديث جهاز آخر أولًا.",
+  "Update Sysbox on {{name}}?": "تحديث Sysbox على {{name}}؟",
+  "Its partitions stop for a minute or two, so apps that run only on them go down meanwhile. If {{version}} doesn't work, the release before it is put back. Other machines update one at a time.": "تتوقف أقسامه لدقيقة أو دقيقتين، فتتوقف التطبيقات التي تعمل عليها وحدها خلال ذلك. إن لم يعمل الإصدار {{version}} يُعاد الإصدار السابق. تُحدَّث الأجهزة الأخرى واحدًا تلو الآخر.",
+  "Updated a machine's Sysbox": "حدّث Sysbox على جهاز"
 }

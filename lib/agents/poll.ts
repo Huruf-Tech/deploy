@@ -7,6 +7,7 @@ import { forgetAgent, type TAgentIdentity } from "@/lib/agents/agentAuth.ts";
 import { getAgentConfig } from "@/lib/agents/config.ts";
 import { recordHostSetup } from "@/lib/agents/commands.ts";
 import { recordPoolSetup } from "@/lib/pool/pool.ts";
+import { finished as sysboxUpdated } from "@/lib/pool/sysboxUpdate.ts";
 import { rentals } from "@/lib/services.ts";
 import { offlineSweep, shardOf } from "@/lib/agents/sweep.ts";
 import { serverModel } from "@/schemas/infrastructure/server.ts";
@@ -363,13 +364,17 @@ const ingestCommandResults = async (
           "build.run",
           "partition.receive",
           "partition.remove",
+          "sysbox.update",
         ],
       },
     }, { projection: { seq: 1, type: 1 } })
     .toArray();
   for (const { _id, seq, type } of typed) {
     const event = fresh.find((e) => e.data.seq === seq)!;
-    if (type === "partition.remove") {
+    if (type === "sysbox.update") {
+      // The rollout goes on, or stops (PLAN §37.3).
+      await sysboxUpdated(identity.server, event.data);
+    } else if (type === "partition.remove") {
       // Gone now, not at the machine's next report (PLAN §27.2).
       const name = event.data.result?.name;
       if (event.data.ok && typeof name === "string") {

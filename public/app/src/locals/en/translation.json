@@ -2771,5 +2771,20 @@
   "The next deploy builds with the new template's Dockerfile. Variables stay; add any the new template needs.": "The next deploy builds with the new template's Dockerfile. Variables stay; add any the new template needs.",
   "Pick a template": "Pick a template",
   "No other template of this kind": "No other template of this kind",
-  "The new template's compose file replaces this one on the next deploy, with its own volumes: data in volumes it doesn't use stays on the server, unused. Variables stay.": "The new template's compose file replaces this one on the next deploy, with its own volumes: data in volumes it doesn't use stays on the server, unused. Variables stay."
+  "The new template's compose file replaces this one on the next deploy, with its own volumes: data in volumes it doesn't use stays on the server, unused. Variables stay.": "The new template's compose file replaces this one on the next deploy, with its own volumes: data in volumes it doesn't use stays on the server, unused. Variables stay.",
+  "Sysbox update started": "Sysbox update started",
+  "Could not start the update": "Could not start the update",
+  "Sysbox {{version}}": "Sysbox {{version}}",
+  "Sysbox": "Sysbox",
+  "Updating to {{version}}: its partitions are stopped for a minute or two": "Updating to {{version}}: its partitions are stopped for a minute or two",
+  "Waiting for another machine to finish updating": "Waiting for another machine to finish updating",
+  "{{version}} is available": "{{version}} is available",
+  "Its version isn't known yet; {{version}} is the latest": "Its version isn't known yet; {{version}} is the latest",
+  "Update Sysbox": "Update Sysbox",
+  "Updating to {{version}} failed, so the release before it runs again.": "Updating to {{version}} failed, so the release before it runs again.",
+  "Updating to {{version}} failed.": "Updating to {{version}} failed.",
+  "Not updated: another machine's update failed first.": "Not updated: another machine's update failed first.",
+  "Update Sysbox on {{name}}?": "Update Sysbox on {{name}}?",
+  "Its partitions stop for a minute or two, so apps that run only on them go down meanwhile. If {{version}} doesn't work, the release before it is put back. Other machines update one at a time.": "Its partitions stop for a minute or two, so apps that run only on them go down meanwhile. If {{version}} doesn't work, the release before it is put back. Other machines update one at a time.",
+  "Updated a machine's Sysbox": "Updated a machine's Sysbox"
 }

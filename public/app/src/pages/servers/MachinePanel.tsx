@@ -26,6 +26,7 @@ import { bytes, gbOfMb, sizeText } from "@/lib/format"
 import { cn, errorMessage } from "@/lib/utils"
 import type { TServer } from "./server"
 import { useIsOwner } from "@/pages/rentals/rental"
+import { SysboxUpdate } from "./SysboxUpdate"
 
 type TSize = { cpus: number; memMb: number; diskGb: number }
 type TRow = Awaited<ReturnType<typeof ThunderSDK.servers.partitions>>[number]
@@ -193,6 +194,13 @@ export function MachinePanel({
             },
             { label: t("Free"), value: sizeText(free) },
           ]}
+        />
+      )}
+      {pool.status === "ready" && (
+        <SysboxUpdate
+          server={server}
+          canChange={canChange}
+          onChanged={onChanged}
         />
       )}
       {pending.map((p) => (

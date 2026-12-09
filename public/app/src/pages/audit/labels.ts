@@ -36,6 +36,7 @@ export const ACTIONS: Record<string, string> = {
   "servers.cleanup": "Cleaned up a server",
   "servers.reboot": "Rebooted a server",
   "servers.updateAgent": "Updated a server's agent",
+  "servers.updateSysbox": "Updated a machine's Sysbox",
   "servers.setDnsName": "Changed a server's DNS name",
   "servers.moveToFolder": "Moved servers to a folder",
   "servers.clearCaches": "Cleared build caches",

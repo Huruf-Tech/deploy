@@ -82,6 +82,20 @@ export const serverSchema = z.object({
       rent: z.object({ enabled: z.boolean() }).nullish(),
       accepting: z.boolean().nullish(),
       monthlyCost: z.number().nullish(),
+      /** Sysbox's release and its latest update (PLAN §37). */
+      sysbox: z
+        .object({
+          version: z.string().nullish(),
+          update: z
+            .object({
+              to: z.string(),
+              status: z.enum(["queued", "updating", "done", "failed", "stopped"]),
+              error: z.string().nullish(),
+              rolledBack: z.boolean().nullish(),
+            })
+            .nullish(),
+        })
+        .nullish(),
     })
     .nullish(),
   setup: z
