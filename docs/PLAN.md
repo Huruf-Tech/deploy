@@ -1740,7 +1740,8 @@ After Server 2 could no longer start containers unnoticed (2026-12-06). Each sub
 
 ### Phase 26 — Sysbox updates (planned, D60, §37)
 After the cause of §36 was found: a Sysbox 0.7.1 bug, fixed in 0.7.2. Each sub-phase is reviewed before the next; nothing starts before the owner says go.
-- **26a Update one machine** (§37.2): `sysbox.update` on the machine's agent, with rollback. Tried on the spike containers first. An agent release. **Built 2026-12-09, pending review:** `agent/internal/pool/sysboxupdate.go`; packages kept in `/var/cache/huruf-deploy/sysbox`; new machines install 0.7.2. No control plane yet: 26b sends the command.
+- **26a Update one machine** (§37.2): `sysbox.update` on the machine's agent, with rollback. Tried on the spike containers first. An agent release. **Built 2026-12-09, pending review:** `agent/internal/pool/sysboxupdate.go`; packages kept in `/var/cache/huruf-deploy/sysbox`; new machines install 0.7.2. No control plane yet: 26b sends the command. Released in agent 0.1.26.
+  - **Verified 2026-12-09** on a local test machine (Ubuntu 24.04 in a privileged container, Docker 29.1.3, a Docker-in-Sysbox partition): with the partition stopped, 0.7.1 → 0.7.2, back to 0.7.1, and 0.7.2 again each installed with `apt-get install --allow-downgrades`, Sysbox's services came back, and the partition started a container after each (about 13 s a round). Packages now come from GitHub releases: Nestybox's own host answers 404. A test machine needs `kmod` and `fuse3`, which real machines have.
 - **26b One machine at a time** (§37.3): the control plane's rollout, the machine page's button, 0.7.2 everywhere.
 - **26c Weekly** (§37.4): the release check, patch releases in the window, minor ones on approval.
 
