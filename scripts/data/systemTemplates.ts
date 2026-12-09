@@ -144,7 +144,8 @@ COPY package.json package-lock.json ./
 RUN --mount=type=cache,id={{build.cacheKey}}-npm,target=/root/.npm npm ci --ignore-scripts
 COPY . .
 RUN npm rebuild && npm run --if-present postinstall
-RUN --mount=type=secret,id=huruf-env . /run/secrets/huruf-env && npm run build && npm prune --omit=dev
+# .next/cache is the build's own cache (Turbopack writes GBs there): not shipped. next start recreates it.
+RUN --mount=type=secret,id=huruf-env . /run/secrets/huruf-env && npm run build && rm -rf .next/cache && npm prune --omit=dev
 
 FROM node:{{inputs.nodeVersion}}-alpine
 WORKDIR /app
