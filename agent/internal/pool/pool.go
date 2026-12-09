@@ -123,6 +123,9 @@ type Manager struct {
 	lastMu  sync.Mutex
 	last    []protocol.PartitionUsage
 	resizes map[string]resizeState
+
+	// The partitions' container checks (PLAN §36.4).
+	watch watchState
 }
 
 type resizeState struct {

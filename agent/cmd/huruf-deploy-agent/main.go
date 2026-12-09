@@ -173,6 +173,8 @@ func main() {
 	}
 	a.Partitions = pools.Usage
 	a.IsMachine = pools.Ready
+	// A partition that can't start containers is restarted here (PLAN §36.4).
+	go pools.WatchPartitions(ctx, log)
 	// What a machine measures for the market (PLAN §29), on the disk its
 	// partitions live on, weekly.
 	benchmarks := &bench.Store{Path: filepath.Join(*stateDir, "benchmark.json")}
