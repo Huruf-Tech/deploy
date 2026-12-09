@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/docker"
@@ -29,10 +30,21 @@ type Builder struct {
 	Dir string // <state dir>/builds
 	Log *slog.Logger
 
-	mu        sync.Mutex // one build at a time: builds are CPU and disk heavy
-	running   sync.Map   // deployment → its context.CancelFunc
-	cancelled sync.Map   // deployments cancelled before their build arrived
-	cleanedAt time.Time  // the last disk cleanup; under mu
+	mu        sync.Mutex   // one build at a time: builds are CPU and disk heavy
+	holder    atomic.Value // string: what holds mu, for "Waiting for …"
+	running   sync.Map     // deployment → its context.CancelFunc
+	cancelled sync.Map     // deployments cancelled before their build arrived
+	cleanedAt time.Time    // the last disk cleanup; under mu
+}
+
+// hold names what just took mu; held says it (best effort: it's only for the log).
+func (b *Builder) hold(what string) { b.holder.Store(what) }
+
+func (b *Builder) held() string {
+	if what, ok := b.holder.Load().(string); ok && what != "" {
+		return what
+	}
+	return "another build"
 }
 
 // LogPath is where a deployment's build log lives on this server.
@@ -81,10 +93,13 @@ func (b *Builder) Run(ctx context.Context, p protocol.BuildRunPayload) (map[stri
 		fmt.Fprintf(logFile, "==> "+format+"\n", args...)
 	}
 
+	// Each server has its own lock: a build here waits only for this server's
+	// other work, never for another server's build.
 	if !b.mu.TryLock() {
-		logf("Waiting for another build on this server to finish")
+		logf("Waiting for %s on this server to finish", b.held())
 		b.mu.Lock()
 	}
+	b.hold("the build of " + strings.TrimPrefix(p.Image, "huruf/"))
 	defer b.mu.Unlock()
 	defer b.pruneLogs()
 	if ctx.Err() != nil {
@@ -282,6 +297,7 @@ func (b *Builder) ClearCache(ctx context.Context, p protocol.CacheClearPayload) 
 	if p.All {
 		// Not while a build runs: it would lose its cache midway.
 		b.mu.Lock()
+		b.hold("clearing the build cache")
 		defer b.mu.Unlock()
 		cache, err := sh.Run(ctx, "docker", "builder", "prune", "-af")
 		if err != nil {

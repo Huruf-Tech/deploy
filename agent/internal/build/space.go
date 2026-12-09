@@ -262,6 +262,7 @@ func (b *Builder) WatchDisk(ctx context.Context) {
 			continue
 		}
 		if time.Since(b.cleanedAt) >= cleanEvery {
+			b.hold("the disk cleanup")
 			b.clean(ctx, lowMark, steps[:cheap])
 		}
 		b.mu.Unlock()
