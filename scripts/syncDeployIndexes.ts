@@ -26,6 +26,7 @@ import { tenantUsageModel } from "@/schemas/limits/tenantUsage.ts";
 import {
   serverGroupModel,
   serverModel,
+  sysboxJobSlotModel,
 } from "@/schemas/infrastructure/server.ts";
 import { serverLeaseModel } from "@/schemas/infrastructure/serverLease.ts";
 import {
@@ -634,6 +635,9 @@ export const syncDeployIndexes = async () => {
     })),
   );
   await domainJobSlotModel.updateOne({ _id: 0 }, {
+    $setOnInsert: { nextRunAt: new Date(0) },
+  }, { upsert: true });
+  await sysboxJobSlotModel.updateOne({ _id: 0 }, {
     $setOnInsert: { nextRunAt: new Date(0) },
   }, { upsert: true });
 };

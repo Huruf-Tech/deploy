@@ -58,6 +58,8 @@ const DEFAULTS: Record<TAlertRule["metric"], [number, number]> = {
   room: [512, 600],
   agentOffline: [0, 20],
   deployFailed: [0, 0],
+  // One check's grace: a partition restarted at once (§36.4) never alerts.
+  containersBroken: [0, 600],
   // Control plane: % of one core, % of host memory, p95 ms, % of requests,
   // % of the expected polls that arrive (below fires).
   cpCpu: [80, 300],

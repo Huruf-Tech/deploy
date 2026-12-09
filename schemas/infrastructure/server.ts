@@ -139,7 +139,24 @@ export const $server = $serverUpdate.extend({
         /** It failed and the release before it runs again. */
         rolledBack: z.boolean().optional(),
         by: $objectId.optional(),
+        /** Started by the scheduled check (PLAN §37.4), not the owner. */
+        auto: z.boolean().optional(),
       }).optional(),
+      /** When updates may stop its partitions: an hour from `minute` on `day` (0 Sunday). */
+      window: z.object({
+        day: z.number().int().min(0).max(6),
+        minute: z.number().int().min(0).max(1_439),
+        timezone: z.string().max(64),
+      }).optional(),
+    }).optional(),
+  }).optional(),
+  /** What its agent's checks found (PLAN §36.3), written when it changes. */
+  health: z.object({
+    /** Can it start a container? */
+    containers: z.object({
+      ok: z.boolean(),
+      error: z.string().max(500).optional(),
+      at: z.date(),
     }).optional(),
   }).optional(),
   /** The country of its public address (PLAN §30.3), looked up, never typed. */
@@ -174,6 +191,11 @@ export const takesSlot = (kind?: string) =>
   kind === "partition" || kind === "direct";
 
 export const serverModel = mongodb.db().collection<TServer>("servers");
+
+/** One slot for the scheduled Sysbox check's piggybacked ticks (PLAN §37.4). */
+export const sysboxJobSlotModel = mongodb.db().collection<
+  { _id: number; nextRunAt: Date }
+>("sysboxJobSlots");
 
 /** Folders on the Servers page, as projects have (PLAN §5). */
 export const $serverGroup = z.object({

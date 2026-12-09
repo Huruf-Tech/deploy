@@ -65,6 +65,7 @@ const DEFAULTS: Record<TMetric, [number, number]> = {
   room: [512, 600],
   agentOffline: [0, 20],
   deployFailed: [0, 0],
+  containersBroken: [0, 600],
   cpCpu: [80, 300],
   cpMemory: [90, 300],
   cpPollLatency: [100, 300],
@@ -305,7 +306,11 @@ function RuleDialog({
                   )
                 : metric === "agentOffline"
                   ? t("A server back within this grace period never alerts.")
-                  : metric === "deployFailed"
+                  : metric === "containersBroken"
+                    ? t(
+                        "A partition its machine restarts within this grace period never alerts. Without a rule, the owner is emailed."
+                      )
+                    : metric === "deployFailed"
                     ? t("Resolves when a later deploy succeeds.")
                     : null}
           </FieldDescription>

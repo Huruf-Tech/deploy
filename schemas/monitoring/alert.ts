@@ -11,6 +11,8 @@ export const $alertMetric = z.enum([
   "room",
   "agentOffline",
   "deployFailed",
+  // The container check (PLAN §36.3): the server can't start containers.
+  "containersBroken",
   // The control plane itself (platform admins' rules).
   "cpCpu",
   "cpMemory",
@@ -24,7 +26,7 @@ export const AGENT_METRICS = ["cpu", "memory", "disk", "room"] as const;
 
 /** Which metrics each target kind supports. */
 export const METRICS_BY_TARGET = {
-  server: ["cpu", "memory", "disk", "room", "agentOffline"],
+  server: ["cpu", "memory", "disk", "room", "agentOffline", "containersBroken"],
   project: ["cpu", "memory", "deployFailed"],
   controlPlane: [
     "cpCpu",

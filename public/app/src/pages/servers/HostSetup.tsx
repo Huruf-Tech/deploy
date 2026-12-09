@@ -34,7 +34,14 @@ export function HostSetup({
   const [busy, setBusy] = React.useState(false)
   const setup = server.setup
   const warnings = setup?.checks?.filter((c) => !c.ok) ?? []
-  const passed = setup?.checks?.filter((c) => c.ok) ?? []
+  // The agent's container check (PLAN §36.3), beside setup's own checks.
+  const containers = server.health?.containers
+  const passed = [
+    ...(setup?.checks?.filter((c) => c.ok) ?? []),
+    ...(containers?.ok
+      ? [{ name: t("containers"), detail: t("a test container starts") }]
+      : []),
+  ]
   const section = React.useRef<HTMLDivElement>(null)
   // Minutes host setup has been running, once it's unusually long (≥ 3).
   const startedAt = setup?.updatedAt ? new Date(setup.updatedAt).getTime() : 0
@@ -118,6 +125,29 @@ export function HostSetup({
             wrap
             className="bg-background text-foreground"
           />
+        </div>
+      )}
+      {containers?.ok === false && (
+        <div
+          role="alert"
+          className="flex gap-2 rounded-lg bg-destructive-soft px-3 py-2 text-destructive-foreground"
+        >
+          <IconAlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span className="min-w-0">
+            <span className="block font-medium">
+              {t("Can't start containers")}
+            </span>
+            <span className="block">
+              {t(
+                "Apps already running keep running, but nothing new starts here: deploys, restarts and a crashed app restarting. A partition is restarted by its machine on its own; otherwise restart this server."
+              )}
+            </span>
+            {containers.error && (
+              <span className="mt-1 block break-words text-xs">
+                {containers.error}
+              </span>
+            )}
+          </span>
         </div>
       )}
       {setup?.error && (

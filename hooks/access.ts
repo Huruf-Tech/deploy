@@ -226,6 +226,7 @@ const RULES: Record<string, Record<string, TRule> | "owner"> = {
     removePartition: "owner",
     reboot: "owner",
     updateSysbox: "owner",
+    setSysboxWindow: "owner",
     accept: "owner",
     reject: "owner",
     bootstrap: "owner",

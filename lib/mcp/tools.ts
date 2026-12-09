@@ -97,6 +97,14 @@ export async function workspacesOf(caller: TMcpCaller, tool: string) {
 const list = <T>(items: T[] | undefined, max = 200) =>
   (items ?? []).slice(0, max);
 
+/** Docker's error when the server's container check failed (PLAN §36.3). */
+export const cantStart = (server: Record<string, unknown>) => {
+  const c = (server.health as
+    | { containers?: { ok?: boolean; error?: string } }
+    | undefined)?.containers;
+  return c?.ok === false ? c.error || "Docker couldn't start a container" : "";
+};
+
 export const READ_TOOLS: TTool[] = [
   {
     name: "list_workspaces",
@@ -155,6 +163,11 @@ export const READ_TOOLS: TTool[] = [
           query: { open: "true", limit: 50 },
         }),
       ]);
+      // Online yet unable to start containers (PLAN §36.3): silent until a deploy or a crash.
+      const { results: docs } = await ctx.api<
+        { results: Record<string, unknown>[] }
+      >("GET", "/servers/api", { query: { limit: 500 } });
+      const broken = list(docs, 500).filter((s) => cantStart(s));
       const offline = servers.filter((s) => !s.online && !s.expectedOff);
       const failing = projects.filter((p) =>
         ["failed", "crashed", "degraded"].includes(String(p.status))
@@ -169,12 +182,18 @@ export const READ_TOOLS: TTool[] = [
           online: servers.filter((s) => s.online).length,
           stoppedOnPurpose: servers.filter((s) => s.expectedOff).length,
           offline: offline.length,
+          cantStartContainers: broken.length,
           projects: projects.length,
           failingProjects: failing.length,
           lastDeployFailed: failedDeploys.length,
           openAlerts: alerts.length,
         },
         offlineServers: offline.map((s) => ({ id: s.server, name: s.name })),
+        cantStartContainers: broken.map((s) => ({
+          id: s._id,
+          name: s.name,
+          error: cantStart(s),
+        })),
         failingProjects: failing.map((p) => ({
           id: p._id,
           name: p.name,
@@ -229,6 +248,7 @@ export const READ_TOOLS: TTool[] = [
             : undefined,
           os: inv.os,
           agentVersion: inv.agentVersion,
+          ...(cantStart(s) ? { cantStartContainers: cantStart(s) } : {}),
           ...(s.cloud ? { cloud: s.cloud } : {}),
         };
       });

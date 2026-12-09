@@ -5,6 +5,7 @@ import { resolveVariableSet } from "@/lib/variables/variables.ts";
 import { McpToolError } from "@/lib/mcp/call.ts";
 import {
   $workspace,
+  cantStart,
   type TTool,
   type TToolContext,
   UNTRUSTED,
@@ -300,7 +301,32 @@ export const DEBUG_TOOLS: TTool[] = [
           : undefined,
       ]);
       const { containers: _, ...rest } = project;
+      // First: a server that can't start containers explains every failed
+      // deploy and restart there (PLAN §36.3).
+      const servers = (project as { servers?: { _id?: string }[] }).servers ??
+        [];
+      const docs = await Promise.all(
+        servers.filter((s) => s._id).map((s) =>
+          ctx.api<{ results?: Record<string, unknown>[] }>(
+            "GET",
+            `/servers/api/${s._id}`,
+          ).then((r) => r.results?.[0]).catch(() => undefined)
+        ),
+      );
+      const broken = docs.filter((s): s is Record<string, unknown> =>
+        !!s && !!cantStart(s)
+      );
       return {
+        ...(broken.length
+          ? {
+            cantStartContainers: broken.map((s) => ({
+              server: s.name,
+              error: cantStart(s),
+              fix:
+                "A partition is restarted by its machine on its own; otherwise restart the server from its page, then deploy again.",
+            })),
+          }
+          : {}),
         project: rest,
         containers: project.containers?.map((c) => ({
           server: c.serverName,

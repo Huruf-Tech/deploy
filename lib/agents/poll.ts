@@ -7,7 +7,10 @@ import { forgetAgent, type TAgentIdentity } from "@/lib/agents/agentAuth.ts";
 import { getAgentConfig } from "@/lib/agents/config.ts";
 import { recordHostSetup } from "@/lib/agents/commands.ts";
 import { recordPoolSetup } from "@/lib/pool/pool.ts";
-import { finished as sysboxUpdated } from "@/lib/pool/sysboxUpdate.ts";
+import {
+  finished as sysboxUpdated,
+  sysboxChecks,
+} from "@/lib/pool/sysboxUpdate.ts";
 import { rentals } from "@/lib/services.ts";
 import { offlineSweep, shardOf } from "@/lib/agents/sweep.ts";
 import { serverModel } from "@/schemas/infrastructure/server.ts";
@@ -30,6 +33,7 @@ import {
   deliverInBackground,
   onAgentAlert,
   onAutoscale,
+  onContainersHealth,
   onScheduleRan,
   onServerBack,
 } from "@/lib/monitoring/alerts.ts";
@@ -228,8 +232,15 @@ const poll = async (
     request.summary?.partitions?.length &&
     rentals.recordUsage(identity.server, request.summary.partitions)
       .catch((e) => console.warn("[rentals] usage:", e)),
+    // Sent only when it changes (PLAN §36.3): idle polls carry nothing.
+    request.health?.containers &&
+    onContainersHealth(identity.server, request.health.containers)
+      .catch((e) => console.warn("[health] containers:", e)),
     offlineSweep.tick(lease.shard ?? shardOf(identity.server)),
     offlineSweep.tickRandom(),
+    // Machines' Sysbox in their update windows (PLAN §37.4): an in-memory
+    // due check, a claim every 15 minutes.
+    sysboxChecks.tick(0),
   ]);
 
   // Nothing to deliver: wait for a wake (a command, a spec, terminal input).

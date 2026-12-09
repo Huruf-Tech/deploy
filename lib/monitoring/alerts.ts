@@ -14,6 +14,7 @@ import {
 } from "@/schemas/monitoring/alert.ts";
 import { serverModel } from "@/schemas/infrastructure/server.ts";
 import { offOnPurpose } from "@/lib/cloud/power.ts";
+import { notifyOwner } from "@/lib/billing/notify.ts";
 import { projectModel } from "@/schemas/applications/project.ts";
 import type {
   $alertEvent as $agentAlertEvent,
@@ -201,6 +202,67 @@ export const onServerBack = async (server: ObjectId) => {
   await resolveEvents({ server, metric: "agentOffline" });
 };
 
+/**
+ * The container check changed (PLAN §36.3): recorded on the server; its
+ * rules fire after one check's grace, or, with none, the owner is emailed
+ * once when it breaks and once when it's fixed. A first report that all is
+ * well says nothing.
+ */
+export async function onContainersHealth(
+  server: ObjectId,
+  health: { ok: boolean; error?: string; at: string },
+) {
+  const at = new Date(health.at);
+  const before = await serverModel.findOneAndUpdate({ _id: server }, {
+    $set: {
+      "health.containers": {
+        ok: health.ok,
+        ...(health.error ? { error: health.error.slice(0, 500) } : {}),
+        at: isNaN(at.getTime()) ? new Date() : at,
+      },
+    },
+  }, {
+    returnDocument: "before",
+    projection: { tenant: 1, name: 1, "health.containers.ok": 1 },
+  });
+  if (!before) return;
+  const was = before.health?.containers?.ok ?? true;
+  if (was === health.ok) return;
+
+  const rules = (await rulesFor([before.tenant], "containersBroken"))
+    .filter((r) => !r.target.ref || r.target.ref.equals(server));
+  if (health.ok) {
+    await resolveEvents({ server, metric: "containersBroken" });
+  } else {
+    for (const rule of rules) {
+      await openEvent(rule, { server }, {
+        firedAt: new Date(Date.now() + rule.forSec * 1000),
+        detail: health.error,
+      });
+    }
+  }
+  if (rules.length) return;
+  await notifyOwner(
+    before.tenant,
+    health.ok
+      ? {
+        subject: `${before.name} can start containers again`,
+        text:
+          `${before.name} in {workspace} can start containers again: deploys and restarts work there.`,
+      }
+      : {
+        subject: `${before.name} can't start containers`,
+        text: [
+          `${before.name} in {workspace} can't start containers. Apps already running keep running, but nothing new starts there: deploys, restarts and a crashed app restarting.`,
+          "",
+          `Docker said: ${health.error ?? "(no error)"}`,
+          "",
+          "A partition is restarted by its machine on its own. Otherwise, restart the server from its page.",
+        ].join("\n"),
+      },
+  ).catch((e) => log(`containers notice: ${e}`));
+}
+
 /** From the rollout state machine (PLAN §13); open until a deploy succeeds. */
 export async function onDeployFailed(
   deployment: { tenant: ObjectId; project: ObjectId },
@@ -298,6 +360,7 @@ const LABEL: Record<TAlertRule["metric"], string> = {
   room: "Memory room",
   agentOffline: "Server offline",
   deployFailed: "Deploy failed",
+  containersBroken: "Can't start containers",
   cpCpu: "Control plane CPU",
   cpMemory: "Control plane host memory",
   cpPollLatency: "Agent poll time (p95)",
@@ -336,6 +399,10 @@ export function noticeOf(
     ? `Security: ${event.detail ?? "an event"}`
     : event.metric === "agentOffline"
     ? `${names.server ?? "A server"} stopped reporting`
+    : event.metric === "containersBroken"
+    ? `${names.server ?? "A server"} can't start containers${
+      event.detail ? `: ${event.detail}` : ""
+    }`
     : event.metric === "deployFailed"
     ? `A deploy of ${names.project ?? "a project"} failed${
       event.detail ? `: ${event.detail}` : ""

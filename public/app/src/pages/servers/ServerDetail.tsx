@@ -495,7 +495,19 @@ export default function ServerDetail() {
         title={
           <ServerName server={server._id} name={server.name} onSaved={reload} />
         }
-        status={<StatusPill state={state} />}
+        status={
+          <span className="inline-flex items-center gap-1.5">
+            <StatusPill state={state} />
+            {server.health?.containers?.ok === false && (
+              <a href="#host-setup">
+                <StatusBadge
+                  tone="danger"
+                  label={t("Can't start containers")}
+                />
+              </a>
+            )}
+          </span>
+        }
         description={
           <span dir="ltr" className="font-mono text-xs">
             {inventory.hostname}

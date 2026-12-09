@@ -376,14 +376,17 @@ export default function Overview() {
     )
     .slice(0, 6)
 
+  // Online, yet nothing new starts there (PLAN §36.3).
+  const broken = (servers ?? []).filter((s) => s.cantStartContainers).length
   const problems = [
     alertCount && t("{{count}} open alert(s)", { count: alertCount }),
     offline && t("{{n}} server(s) offline", { n: offline }),
+    broken && t("{{n}} server(s) can't start containers", { n: broken }),
     failing && t("{{n}} project(s) failing", { n: failing }),
   ].filter(Boolean)
   const status = !servers ? undefined : problems.length ? (
     <StatusBadge
-      tone={alertCount || failing ? "danger" : "warning"}
+      tone={alertCount || failing || broken ? "danger" : "warning"}
       label={problems.join(" · ")}
     />
   ) : (

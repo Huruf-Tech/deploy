@@ -33,7 +33,7 @@ import { latestAgent, requestAgentUpdate } from "@/lib/agents/updates.ts";
 import { tenantOwner } from "@/lib/billing/owner.ts";
 import { accessIn, onlyIds, serverIds } from "@/lib/access/access.ts";
 import { rebootServer } from "@/lib/pool/pool.ts";
-import { queueSysboxUpdate, SYSBOX_RELEASE } from "@/lib/pool/sysboxUpdate.ts";
+import { latestSysbox, queueSysboxUpdate } from "@/lib/pool/sysboxUpdate.ts";
 import {
   agentEndpoints,
   bootstrapStatus,
@@ -339,11 +339,44 @@ export default new Router("/api", function servers(router) {
     };
   });
 
-  // The Sysbox release machines update to (PLAN §37).
+  // The newest Sysbox release: what "Update Sysbox" installs (PLAN §37).
   router.get("/sysbox/release", function sysboxRelease() {
     return {
       shape: () => ({ return: z.object({ version: z.string() }) }),
-      handler: () => Response.json({ version: SYSBOX_RELEASE }),
+      handler: async () => Response.json({ version: await latestSysbox() }),
+    };
+  });
+
+  // When bug-fix releases may stop the machine's partitions (PLAN §37.4).
+  router.patch("/:id/sysboxWindow", function setSysboxWindow() {
+    const $body = z.object({
+      day: z.number().int().min(0).max(6).describe("0 is Sunday"),
+      minute: z.number().int().min(0).max(1_439).describe("From midnight"),
+      timezone: z.string().max(64).refine(
+        (tz) => {
+          try {
+            new Intl.DateTimeFormat("en", { timeZone: tz });
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        "Unknown time zone",
+      ),
+    });
+    return {
+      shape: () => ({ params: $params, body: $body }),
+      handler: async (req) => {
+        const { id } = $params.parse(paramsAsJson(req));
+        const window = $body.parse(await bodyAsJson(req));
+        const { tenant } = await tenantOwner(req, "change update windows");
+        const { matchedCount } = await serverModel.updateOne(
+          { _id: id, tenant: tenant._id, "provider.kind": "machine" },
+          { $set: { "pool.sysbox.window": window } },
+        );
+        if (!matchedCount) throw Response.notFound("Machine not found");
+        return Response.json({ ok: true });
+      },
     };
   });
 

@@ -98,6 +98,17 @@ export async function deploy(opts: {
       "Some of these servers are beyond your plan's server limit. Upgrade, or remove servers, to deploy to them.",
     );
   }
+  // A server that can't start containers fails every build at its first step
+  // (PLAN §36.3): say which, now. Older agents don't report, so never block them.
+  const broken = await serverModel.findOne(
+    { _id: { $in: project.servers }, "health.containers.ok": false },
+    { projection: { name: 1 } },
+  );
+  if (broken) {
+    throw Response.badRequest(
+      `${broken.name} can't start containers right now (Docker can't mount its layers). Restart it from its page, then deploy.`,
+    );
+  }
 
   const { limits } = await entitlements.resolve(opts.tenant);
   if (

@@ -12,6 +12,7 @@ export const METRICS: Record<
   disk: { label: "Disk", unit: "%", kinds: ["server"] },
   room: { label: "Memory room", unit: "MiB", kinds: ["server"] },
   agentOffline: { label: "Server offline", kinds: ["server"] },
+  containersBroken: { label: "Can't start containers", kinds: ["server"] },
   deployFailed: { label: "Deploy failed", kinds: ["project"] },
   // Control plane rules live on Admin > Control plane; never offered here.
   cpCpu: { label: "Control plane CPU", unit: "%", kinds: ["controlPlane"] },

@@ -219,6 +219,9 @@ export default new Router("/api", function projects(router) {
       expectedOff: z.enum(["stopped", "schedule"]).optional().describe(
         "A cloud machine off on purpose (PLAN §33.6)",
       ),
+      cantStartContainers: z.boolean().optional().describe(
+        "Its container check failed (PLAN §36.3)",
+      ),
       cpuCores: z.number(),
       memoryMb: z.number(),
       cpuReserved: z.number(),

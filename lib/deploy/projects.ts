@@ -810,7 +810,13 @@ export async function placement(tenant: ObjectId) {
       status: "active",
       "provider.kind": { $ne: "machine" },
     }, {
-      projection: { name: 1, inventory: 1, labels: 1, provider: 1 },
+      projection: {
+        name: 1,
+        inventory: 1,
+        labels: 1,
+        provider: 1,
+        "health.containers.ok": 1,
+      },
       limit: 200,
     }).toArray(),
     projectModel.find({ tenant }, {
@@ -851,6 +857,10 @@ export async function placement(tenant: ObjectId) {
       // A cloud machine off on purpose (PLAN §33.6) isn't an outage.
       ...(off.has(String(server._id))
         ? { expectedOff: off.get(String(server._id)) }
+        : {}),
+      // Its container check failed (PLAN §36.3): nothing new starts there.
+      ...(server.health?.containers?.ok === false
+        ? { cantStartContainers: true }
         : {}),
       cpuCores: server.inventory.cpuCores,
       memoryMb: Math.floor(server.inventory.memory / MiB),

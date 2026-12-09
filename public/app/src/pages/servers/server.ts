@@ -94,7 +94,22 @@ export const serverSchema = z.object({
               rolledBack: z.boolean().nullish(),
             })
             .nullish(),
+          window: z
+            .object({
+              day: z.number(),
+              minute: z.number(),
+              timezone: z.string(),
+            })
+            .nullish(),
         })
+        .nullish(),
+    })
+    .nullish(),
+  /** The agent's container check (PLAN §36.3). */
+  health: z
+    .object({
+      containers: z
+        .object({ ok: z.boolean(), error: z.string().nullish() })
         .nullish(),
     })
     .nullish(),
