@@ -133,6 +133,8 @@ type PollRequest struct {
 
 	// Open terminals: session -> highest input seq applied. Only sent while one is open
 	Streams map[string]int64 `json:"streams,omitempty"`
+
+	Health *PollRequestHealth `json:"health,omitempty"`
 }
 
 type ResourceSummary struct {
@@ -229,6 +231,22 @@ type ResourceSummaryBenchmark struct {
 	Rotational *bool `json:"rotational,omitempty"`
 }
 
+type PollRequestHealth struct {
+	// Can this server start a container (PLAN §36.2)? Sent when it changes
+	Containers *PollRequestHealthContainers `json:"containers,omitempty"`
+}
+
+type PollRequestHealthContainers struct {
+	// A container started
+	Ok bool `json:"ok"`
+
+	// Docker's error when not
+	Error string `json:"error,omitempty"`
+
+	// When it was checked (RFC 3339)
+	At string `json:"at"`
+}
+
 type PollResponse struct {
 	NextPollMs int64 `json:"nextPollMs"`
 
@@ -249,7 +267,7 @@ type PollResponse struct {
 type Command struct {
 	Seq int64 `json:"seq"`
 
-	// One of: ping, docker.ensure, stream.open, stream.close, build.run, build.cancel, cache.clear, agent.update, registry.delete, host.cleanup, host.reboot, pool.ensure, partition.create, partition.resize, partition.stop, partition.start, partition.restart, partition.remove, partition.send, partition.receive
+	// One of: ping, docker.ensure, stream.open, stream.close, build.run, build.cancel, cache.clear, agent.update, registry.delete, host.cleanup, host.reboot, pool.ensure, partition.create, partition.resize, partition.stop, partition.start, partition.restart, partition.remove, partition.send, partition.receive, sysbox.update
 	Type string `json:"type"`
 
 	Payload map[string]any `json:"payload"`
@@ -1086,4 +1104,12 @@ type MoveRelay struct {
 
 	// The other machine: the source lets it in, the target reaches its tunnel
 	Peer string `json:"peer"`
+}
+
+type SysboxUpdatePayload struct {
+	// A release tag: v0.7.2
+	Version string `json:"version"`
+
+	// Rented partitions may stop too: their renters were told (PLAN §30). Without it, a machine with running rentals refuses
+	Rentals bool `json:"rentals"`
 }

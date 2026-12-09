@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/cgroup"
+	"github.com/Huruf-Tech/huruf-deploy/agent/internal/health"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/protocol"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/reconcile"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/sh"
@@ -183,6 +184,7 @@ func (d *Docker) Start(ctx context.Context, spec reconcile.ContainerSpec) (recon
 	args = append(args, rel.Command...)
 	id, err := run(ctx, env, "docker", args...)
 	if err != nil {
+		health.Default.Observe(err) // a server that can't start containers is checked at once
 		return reconcile.Container{}, err
 	}
 	list, err := d.inspect(ctx, strings.TrimSpace(id))

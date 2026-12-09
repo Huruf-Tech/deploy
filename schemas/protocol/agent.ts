@@ -190,7 +190,22 @@ export const $commandType = z.enum([
   "partition.remove",
   "partition.send",
   "partition.receive",
+  "sysbox.update",
 ]);
+
+/**
+ * `sysbox.update` (PLAN §37.2): a machine installs this Sysbox release,
+ * stopping its partitions meanwhile, and puts the old one back if they don't
+ * come back able to start containers.
+ */
+export const $sysboxUpdatePayload = z.object({
+  version: z.string().regex(/^v\d+\.\d+\.\d+$/).describe(
+    "A release tag: v0.7.2",
+  ),
+  rentals: z.boolean().default(false).describe(
+    "Rented partitions may stop too: their renters were told (PLAN §30). Without it, a machine with running rentals refuses",
+  ),
+});
 
 /**
  * `build.cancel`: stop this deployment's build (its deployment was cancelled
@@ -678,6 +693,15 @@ export const $pollRequest = z.object({
   streams: z.record(z.string(), z.number().int().min(0)).optional().describe(
     "Open terminals: session -> highest input seq applied. Only sent while one is open",
   ),
+  health: z.object({
+    containers: z.object({
+      ok: z.boolean().describe("A container started"),
+      error: z.string().max(500).optional().describe("Docker's error when not"),
+      at: z.string().max(40).describe("When it was checked (RFC 3339)"),
+    }).optional().describe(
+      "Can this server start a container (PLAN §36.2)? Sent when it changes",
+    ),
+  }).optional(),
 });
 
 export const $pollResponse = z.object({

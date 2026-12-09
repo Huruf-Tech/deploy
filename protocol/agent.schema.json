@@ -632,6 +632,35 @@
             "minimum": 0,
             "maximum": 9007199254740991
           }
+        },
+        "health": {
+          "type": "object",
+          "properties": {
+            "containers": {
+              "description": "Can this server start a container (PLAN §36.2)? Sent when it changes",
+              "type": "object",
+              "properties": {
+                "ok": {
+                  "type": "boolean",
+                  "description": "A container started"
+                },
+                "error": {
+                  "description": "Docker's error when not",
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "at": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "description": "When it was checked (RFC 3339)"
+                }
+              },
+              "required": [
+                "ok",
+                "at"
+              ]
+            }
+          }
         }
       },
       "required": [
@@ -682,7 +711,8 @@
                   "partition.restart",
                   "partition.remove",
                   "partition.send",
-                  "partition.receive"
+                  "partition.receive",
+                  "sysbox.update"
                 ]
               },
               "payload": {
@@ -3201,6 +3231,27 @@
         "image",
         "proxy",
         "peer"
+      ],
+      "additionalProperties": false
+    },
+    "SysboxUpdatePayload": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^v\\d+\\.\\d+\\.\\d+$",
+          "description": "A release tag: v0.7.2"
+        },
+        "rentals": {
+          "default": false,
+          "description": "Rented partitions may stop too: their renters were told (PLAN §30). Without it, a machine with running rentals refuses",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "version",
+        "rentals"
       ],
       "additionalProperties": false
     }

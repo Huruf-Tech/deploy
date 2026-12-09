@@ -57,6 +57,7 @@ const MESSAGES: Array<[string, z.ZodType, "input" | "output"]> = [
   ["PartitionSendPayload", protocol.$partitionSendPayload, "output"],
   ["PartitionReceivePayload", protocol.$partitionReceivePayload, "output"],
   ["MoveRelay", protocol.$moveRelay, "output"],
+  ["SysboxUpdatePayload", protocol.$sysboxUpdatePayload, "output"],
 ];
 
 const schemas = Object.fromEntries(

@@ -20,6 +20,7 @@ import (
 
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/cgroup"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/daemonjson"
+	"github.com/Huruf-Tech/huruf-deploy/agent/internal/health"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/host"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/sh"
 )
@@ -140,6 +141,10 @@ func Ensure(ctx context.Context, p Payload) (map[string]any, error) {
 	}
 	if err := waitForDocker(ctx); err != nil {
 		return result(), err
+	}
+	// The container check's image (PLAN §36.2): checks never pull.
+	if note := health.Pull(ctx); note != "" {
+		notes = append(notes, note)
 	}
 
 	// The built-in registry is plain HTTP over the (encrypted) mesh: Docker

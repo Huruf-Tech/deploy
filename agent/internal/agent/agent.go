@@ -72,7 +72,12 @@ type Agent struct {
 	Forwards func(ctx context.Context, forwards []protocol.PortForward) error
 	// Sets the timer's jobs from the spec (PLAN §10.1); may be nil.
 	Schedules func(spec protocol.DesiredSpec)
-	Log       *slog.Logger
+	// Whether this server can start containers (PLAN §36.2); may be nil.
+	Health interface {
+		Pending() (*protocol.PollRequestHealth, int)
+		Delivered(generation int)
+	}
+	Log *slog.Logger
 
 	config        *protocol.AgentConfig
 	configVersion string
@@ -255,6 +260,11 @@ func (a *Agent) step(ctx context.Context) (wait time.Duration, stop bool, err er
 		}
 		request.Summary = &summary
 	}
+	// Only a change is sent, until a poll has carried it.
+	var healthGen int
+	if a.Health != nil {
+		request.Health, healthGen = a.Health.Pending()
+	}
 
 	var raw json.RawMessage
 	sentAt := time.Now()
@@ -289,6 +299,9 @@ func (a *Agent) step(ctx context.Context) (wait time.Duration, stop bool, err er
 	case http.StatusOK:
 		if summaryDue {
 			a.lastSummary = time.Now()
+		}
+		if a.Health != nil {
+			a.Health.Delivered(healthGen)
 		}
 		a.setStatus("active", "online")
 		if response.ResetCommands != nil && *response.ResetCommands {

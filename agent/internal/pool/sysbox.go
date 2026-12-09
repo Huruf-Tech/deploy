@@ -165,12 +165,8 @@ func (d *Sysbox) Setup(ctx context.Context, p protocol.PoolEnsurePayload) (proto
 	if allocatable.Cpus <= 0 || allocatable.MemMb < 256 || allocatable.DiskGb < 5 {
 		return none, result, fmt.Errorf("nothing left for partitions after the reserve: %+v", allocatable)
 	}
-	if out, err := sh.Run(ctx, "sysbox-runc", "--version"); err == nil {
-		for _, line := range strings.Split(out, "\n") {
-			if v, ok := strings.CutPrefix(strings.TrimSpace(line), "version:"); ok {
-				result["sysbox"] = strings.TrimSpace(v)
-			}
-		}
+	if v := installedSysbox(ctx); v != "" {
+		result["sysbox"] = v
 	}
 	return allocatable, result, nil
 }
@@ -186,34 +182,98 @@ func memTotalMb() int64 {
 	return 0
 }
 
-// sysboxVersion is the release partitions are tested with (spikes 16a, 17a).
-// Pinned: asking GitHub for the latest fails under its rate limit, and an
-// upgrade is a decision, not a side effect of setting up a machine.
-const sysboxVersion = "v0.7.1"
+// sysboxVersion is what a new machine installs. Machines already set up keep
+// theirs until `sysbox.update` (PLAN §37): an update stops every partition,
+// so it's never a side effect of setting up a machine. 0.7.2 fixes partitions
+// that stop starting containers (Sysbox #1046, PLAN §37.1).
+const sysboxVersion = "v0.7.2"
 
-// ensureSysbox installs Sysbox CE once and starts it,
-// without restarting Docker: other tools' containers may run there.
+// sysboxDebs keeps the packages installed, so an update can put the last one back.
+const sysboxDebs = "/var/cache/huruf-deploy/sysbox"
+
+// fetchSysbox downloads a release's package (or reuses it) and checks it
+// unpacks. Releases are on GitHub (`sysbox-ce_0.7.2.linux_amd64.deb`);
+// Nestybox's own host, with a `-0` in the name, answers 404 since late 2026
+// and is only tried second.
+func fetchSysbox(ctx context.Context, version string) (string, error) {
+	arch := strings.TrimSpace(sh.Output(ctx, "dpkg", "--print-architecture"))
+	v := strings.TrimPrefix(version, "v")
+	file := filepath.Join(sysboxDebs, fmt.Sprintf("sysbox-ce_%s.linux_%s.deb", v, arch))
+	if _, err := sh.Run(ctx, "dpkg-deb", "--info", file); err == nil {
+		return file, nil
+	}
+	if err := os.MkdirAll(sysboxDebs, 0o755); err != nil {
+		return "", err
+	}
+	var err error
+	for _, url := range []string{
+		"https://github.com/nestybox/sysbox/releases/download/" + version + "/" + filepath.Base(file),
+		fmt.Sprintf("https://downloads.nestybox.com/sysbox/releases/%s/sysbox-ce_%s-0.linux_%s.deb", version, v, arch),
+	} {
+		if _, err = sh.Run(ctx, "curl", "-fsSL", "--retry", "3", "-o", file+".part", url); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return "", fmt.Errorf("downloading Sysbox %s: %w", version, err)
+	}
+	if _, err := sh.Run(ctx, "dpkg-deb", "--info", file+".part"); err != nil {
+		_ = os.Remove(file + ".part")
+		return "", fmt.Errorf("Sysbox %s's package is damaged: %w", version, err)
+	}
+	return file, os.Rename(file+".part", file)
+}
+
+// installSysbox installs a package, older or newer, and brings Sysbox up.
 // Sysbox's installer restarts Docker for `bip` and `default-address-pools`
 // unless daemon.json has them, so they're written first with the values
 // Docker uses already, which changes nothing. Then it only reloads Docker.
+func installSysbox(ctx context.Context, deb string) error {
+	if err := pinNetworkDefaults(ctx); err != nil {
+		return err
+	}
+	if _, err := sh.RunWith(ctx, nil, []string{"DEBIAN_FRONTEND=noninteractive"},
+		"apt-get", "install", "-y", "-qq", "--allow-downgrades", deb); err != nil {
+		return fmt.Errorf("installing Sysbox: %w", err)
+	}
+	return sysboxUp(ctx)
+}
+
+// installedSysbox is the running release, "0.7.1"; "" when none.
+func installedSysbox(ctx context.Context) string {
+	out, err := sh.Run(ctx, "sysbox-runc", "--version")
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "version:"); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// ensureSysbox installs Sysbox CE once and starts it,
+// without restarting Docker: other tools' containers may run there.
 func ensureSysbox(ctx context.Context, notes *[]string) error {
 	allowSysboxFuse(ctx, notes)
 	keepSysboxRunning(notes)
 	if _, err := exec.LookPath("sysbox-runc"); err != nil {
-		if err := pinNetworkDefaults(ctx); err != nil {
+		deb, err := fetchSysbox(ctx, sysboxVersion)
+		if err != nil {
 			return err
 		}
-		script := `set -e
-V=` + sysboxVersion + `
-A=$(dpkg --print-architecture)
-curl -fsSL -o /tmp/sysbox.deb "https://downloads.nestybox.com/sysbox/releases/$V/sysbox-ce_${V#v}-0.linux_$A.deb"
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/sysbox.deb
-rm -f /tmp/sysbox.deb`
-		if _, err := sh.Run(ctx, "sh", "-c", script); err != nil {
-			return fmt.Errorf("installing Sysbox: %w", err)
+		if err := installSysbox(ctx, deb); err != nil {
+			return err
 		}
 		*notes = append(*notes, "Sysbox installed")
+		return nil
 	}
+	return sysboxUp(ctx)
+}
+
+// sysboxUp makes sure Docker knows the runtime and Sysbox's services run.
+func sysboxUp(ctx context.Context) error {
 	// Its installer registers the runtime and reloads Docker; make sure.
 	if out, _ := sh.Run(ctx, "docker", "info", "--format", "{{json .Runtimes}}"); !strings.Contains(out, "sysbox-runc") {
 		if err := addRuntime(); err != nil {

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/docker"
+	"github.com/Huruf-Tech/huruf-deploy/agent/internal/health"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/protocol"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/sh"
 )
@@ -35,6 +36,11 @@ type Builder struct {
 	running   sync.Map     // deployment → its context.CancelFunc
 	cancelled sync.Map     // deployments cancelled before their build arrived
 	cleanedAt time.Time    // the last disk cleanup; under mu
+}
+
+// cantStart is a build's error when the container check failed.
+func cantStart(err error) error {
+	return fmt.Errorf("this server can't start containers, so nothing can build or run here (restart it from its page): %w", err)
 }
 
 // hold names what just took mu; held says it (best effort: it's only for the log).
@@ -115,12 +121,21 @@ func (b *Builder) Run(ctx context.Context, p protocol.BuildRunPayload) (map[stri
 		logf("Failed: %v", err)
 		return nil, err
 	}
+	// A server that can't start containers fails every build at its first
+	// step: say so plainly, not "clone: exit status 125" (PLAN §36.2).
+	if err := health.Default.Check(ctx); err != nil {
+		err = cantStart(err)
+		logf("Failed: %v", err)
+		return nil, err
+	}
 	result, err := b.run(ctx, p, logFile, logf)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			err = fmt.Errorf("build timed out after %ds", p.TimeoutSec)
 		} else if errors.Is(ctx.Err(), context.Canceled) {
 			err = errCancelled
+		} else if broken := health.Default.Check(ctx); broken != nil {
+			err = cantStart(broken) // it broke during the build
 		}
 		logf("Failed: %v", err)
 		return nil, err

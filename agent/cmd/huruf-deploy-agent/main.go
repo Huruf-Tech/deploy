@@ -29,6 +29,7 @@ import (
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/dns"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/docker"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/edge"
+	"github.com/Huruf-Tech/huruf-deploy/agent/internal/health"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/host"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/identity"
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/mesh"
@@ -105,6 +106,9 @@ func main() {
 	go history.Run(ctx)
 	builder := &build.Builder{Dir: filepath.Join(*stateDir, "builds"), Log: log}
 	go builder.WatchDisk(ctx)
+	// Can this server start containers (PLAN §36.2)? Polls carry changes.
+	health.Default.Log = log
+	go health.Default.Run(ctx)
 	streamManager := &streams.Manager{History: history, Builds: builder}
 
 	network := &mesh.Mesh{Dir: *stateDir, Log: log}
@@ -140,6 +144,7 @@ func main() {
 		Streams:    streamManager,
 		Reconciler: reconciler,
 		Network:    network,
+		Health:     health.Default,
 		Log:        log,
 	}
 	var hostSampler metrics.Sampler
@@ -184,6 +189,7 @@ func main() {
 	a.Commands["partition.remove"] = commands.Handle(pools.Remove)
 	a.Commands["partition.send"] = commands.Sealed(id.Open, pools.Send)
 	a.Commands["partition.receive"] = commands.Sealed(id.Open, pools.Receive)
+	a.Commands["sysbox.update"] = commands.Handle(pools.UpdateSysbox)
 	// The built-in registry lives with the mesh: it deletes images of releases that are gone.
 	a.Commands["registry.delete"] = commands.Handle(func(ctx context.Context, p protocol.RegistryDeletePayload) (map[string]any, error) {
 		return network.DeleteTags(ctx, p.Tags)
