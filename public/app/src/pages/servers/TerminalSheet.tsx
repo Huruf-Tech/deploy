@@ -18,6 +18,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
+import { CopyText } from "@/components/console/copy-text"
 import { useStream, type TStreamChunk } from "@/hooks/use-stream"
 import { withStepUp } from "@/lib/step-up"
 
@@ -26,6 +27,24 @@ const SEND_EVERY_MS = 50
 const READ_EVERY_MS = 120
 
 type TInput = { seq: number; data?: string; cols?: number; rows?: number }
+
+/**
+ * What "Copy output" takes: the selection when there is one, else the whole
+ * scrollback as plain text (wrapped lines joined, trailing blank lines cut).
+ */
+function terminalText(terminal: Terminal) {
+  if (terminal.hasSelection()) return terminal.getSelection()
+  const buffer = terminal.buffer.active
+  const lines: string[] = []
+  for (let i = 0; i < buffer.length; i++) {
+    const line = buffer.getLine(i)
+    if (!line) continue
+    const text = line.translateToString(true)
+    if (line.isWrapped && lines.length) lines[lines.length - 1] += text
+    else lines.push(text)
+  }
+  return lines.join("\n").trimEnd()
+}
 
 /** The API accepts 10-1000 columns and 5-500 rows. */
 const usableSize = (terminal: Terminal) => ({
@@ -98,6 +117,20 @@ function TerminalSession({
     term.current = terminal
 
     const typing = terminal.onData((data) => queue({ data }))
+    // Ctrl+Shift+C copies the selection, as in desktop terminals (Ctrl+C
+    // stays the shell's interrupt); Cmd+C works on a Mac as usual.
+    terminal.attachCustomKeyEventHandler((e) => {
+      const copy =
+        e.type === "keydown" &&
+        e.ctrlKey &&
+        e.shiftKey &&
+        e.key.toLowerCase() === "c"
+      if (copy && terminal.hasSelection()) {
+        navigator.clipboard.writeText(terminal.getSelection()).catch(() => {})
+        return false
+      }
+      return true
+    })
     const observer = new ResizeObserver(() => {
       fit.fit()
       // While the sheet animates in, the measured size can be tiny: skip those.
@@ -194,7 +227,7 @@ function TerminalSession({
       </div>
 
       <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Switch
             id="line-mode"
             checked={lineMode}
@@ -205,6 +238,11 @@ function TerminalSession({
               "Line mode: type here, send with Enter (instant, screen-reader friendly)"
             )}
           </Label>
+          <CopyText
+            className="ms-auto"
+            label={t("Copy output")}
+            text={() => (term.current ? terminalText(term.current) : "")}
+          />
         </div>
         {lineMode && (
           <form onSubmit={submitLine}>

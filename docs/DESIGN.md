@@ -135,6 +135,7 @@ Flat by default: canvas → card (hairline border) → popover (border + soft sh
 | `Toolbar` | Search, filters, view toggle and primary action above lists, one line. |
 | `EmptyState` | Icon, one sentence, one action. |
 | `CodeBlock` | Mono, copy button, wraps or scrolls. For DNS records, commands and logs. The code is a focusable, labelled region (its `label`, else "Code") so it scrolls from the keyboard. |
+| `CopyText` (`components/console/copy-text.tsx`) | A labelled outline "Copy" for live text: build logs, container logs, terminal output. Reads the text when clicked (`text: () => string`), so a long or streaming log is never held twice. Every log or terminal view has one beside its status line. |
 | `Timeline` | Deployment and event history: dot, label, time, details on expand. |
 | `ConfirmDialog` (`components/confirm-dialog.tsx`) | Asks before a destructive action: title, what happens, the destructive button (disabled while it runs) and, with `reasonLabel`, an optional reason passed to `onConfirm`. Every destructive confirmation on our pages uses it. |
 
@@ -322,6 +323,8 @@ Each of these shipped, was caught after the redesign, and was fixed. Check new U
 - **Menus must offer a way forward.** "Move to folder" with no folders showed a dead end; it now has "New folder…", which creates the folder and moves the projects into it. Hide actions that do nothing in the current state ("Take out of the folder" only inside a folder).
 - **One page frame for core and custom screens.** Our pages were 1600 px with 24 px sides while core's were 1152 px centred, so Servers looked indented next to Private network. Width comes from core's container token, gutters from the shell; pages set neither.
 - **Size overrides must match the primitive's selector.** `SelectTrigger` sets its height with `data-[size=sm]:h-8`, which beats a plain `h-7`; override with `data-[size=sm]:h-7` (same for radius and padding). In a 32–36 px bar, controls are 28 px (`h-7`) with `rounded-md`, never the default pill.
+- **Every page must scroll** (2026-12-09: Servers, Wallet and core's other lists didn't). The shell is one screen tall and clips; our `Page` scrolls itself, and `#main` scrolls whatever doesn't. `Refresher` (core's pull-to-refresh) renders no wrapper in the browser: its wrappers are `height: 100%; overflow: hidden` and clipped everything below the fold. Check a long list on every new page.
+- **Terminals copy with Ctrl+Shift+C** (Ctrl+C is the shell's interrupt), and "Copy output" takes the selection, else the whole scrollback.
 - **Rounded containers clip their children** (`overflow-hidden`), or a sticky/colored header paints square corners over the border (it happened on every `DataTable`).
 - **Don't duplicate a control core already renders.** Core's list toolbar has its own cards/table toggle; a second toggle in our card override confused the page. Check what the core screen already shows before adding to it.
 - **Never format vendored code.** Running prettier on `src/components` reformatted all of bklit's files; format only the files you changed, and keep vendored edits small and marked.

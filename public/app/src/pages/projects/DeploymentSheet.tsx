@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Timeline, type TTimelineItem } from "@/components/console/timeline"
+import { CopyText } from "@/components/console/copy-text"
 import { usePolling } from "@/hooks/use-polling"
 import { useStream, type TStreamChunk } from "@/hooks/use-stream"
 import { errorMessage } from "@/lib/utils"
@@ -84,17 +85,20 @@ function BuildLog({
       >
         {text || (status === "error" ? "" : t("Waiting for the build log…"))}
       </pre>
-      <p className="text-xs text-muted-foreground" aria-live="polite">
-        {status === "error" ? (
-          error
-        ) : status === "done" ? (
-          t("End of the log.")
-        ) : (
-          <>
-            <Spinner className="inline size-3" /> {t("Live")}
-          </>
-        )}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          {status === "error" ? (
+            error
+          ) : status === "done" ? (
+            t("End of the log.")
+          ) : (
+            <>
+              <Spinner className="inline size-3" /> {t("Live")}
+            </>
+          )}
+        </p>
+        <CopyText text={() => text} label={t("Copy log")} />
+      </div>
     </div>
   )
 }

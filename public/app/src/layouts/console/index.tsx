@@ -189,8 +189,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {/* SidebarInset is the page's <main>. */}
         <div
           id="main"
-          // One side gutter for every page, core's and ours (DESIGN §3).
-          className="page-transition relative flex min-h-0 w-full flex-1 flex-col md:px-4"
+          // One side gutter for every page, core's and ours (DESIGN §3). Our
+          // `Page` scrolls itself; anything that doesn't (core's pages) scrolls here.
+          className="page-transition relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto md:px-4"
         >
           <WorkingHours>{children}</WorkingHours>
         </div>

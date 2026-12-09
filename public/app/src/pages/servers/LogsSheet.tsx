@@ -13,6 +13,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
+import { CopyText } from "@/components/console/copy-text"
 import { useStream, type TStreamChunk } from "@/hooks/use-stream"
 import { cn } from "@/lib/utils"
 import { parseLogLine, type TLogLevel } from "./log-line"
@@ -150,13 +151,19 @@ function LogLines({
           </Button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground" aria-live="polite">
-        {status === "done"
-          ? t("The container stopped.")
-          : status === "error"
-            ? error
-            : t("Live, refreshed every second.")}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          {status === "done"
+            ? t("The container stopped.")
+            : status === "error"
+              ? error
+              : t("Live, refreshed every second.")}
+        </p>
+        <CopyText
+          text={() => [...lines, partial.current].join("\n").trimEnd()}
+          label={t("Copy logs")}
+        />
+      </div>
     </div>
   )
 }
