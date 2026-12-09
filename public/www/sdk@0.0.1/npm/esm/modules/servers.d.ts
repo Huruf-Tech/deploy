@@ -180,6 +180,20 @@ export type get$return = {
             } | undefined;
             accepting?: boolean | undefined;
             monthlyCost?: number | undefined;
+            sysbox?: {
+                /** 0.7.2 */
+                version?: string | undefined;
+                update?: {
+                    to: string;
+                    status: "queued" | "updating" | "done" | "failed" | "stopped";
+                    queuedAt: Date;
+                    startedAt?: Date | undefined;
+                    finishedAt?: Date | undefined;
+                    error?: string | undefined;
+                    rolledBack?: boolean | undefined;
+                    by?: string | undefined;
+                } | undefined;
+            } | undefined;
         } | undefined;
         region?: {
             country?: string | undefined;
@@ -330,6 +344,12 @@ export type agentRelease$return = {
 export type updateAgent$params = {
     id?: string;
 };
+export type sysboxRelease$return = {
+    version: string;
+};
+export type updateSysbox$params = {
+    id?: string;
+};
 export type reboot$params = {
     id?: string;
 };
@@ -446,6 +466,8 @@ export declare const serversModule: (sdk: typeof BaseSDK) => {
         removePartition$return: removePartition$return;
         agentRelease$return: agentRelease$return;
         updateAgent$params: updateAgent$params;
+        sysboxRelease$return: sysboxRelease$return;
+        updateSysbox$params: updateSysbox$params;
         reboot$params: reboot$params;
         reboot$return: reboot$return;
         accept$params: accept$params;
@@ -612,6 +634,28 @@ export declare const serversModule: (sdk: typeof BaseSDK) => {
     };
     readonly updateAgent: (data: {
         params: updateAgent$params;
+        query?: undefined;
+        body?: undefined;
+    } & TRequestOptions<unknown>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
+        readonly data: Promise<unknown>;
+        then: <TResult1 = unknown, TResult2 = never>(onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
+    };
+    readonly sysboxRelease: (data?: {
+        params?: undefined;
+        query?: undefined;
+        body?: undefined;
+    } & TRequestOptions<sysboxRelease$return>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<sysboxRelease$return, any, {}, any>>;
+        readonly data: Promise<sysboxRelease$return>;
+        then: <TResult1 = sysboxRelease$return, TResult2 = never>(onfulfilled?: ((value: sysboxRelease$return) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<sysboxRelease$return | TResult>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<sysboxRelease$return>;
+    };
+    readonly updateSysbox: (data: {
+        params: updateSysbox$params;
         query?: undefined;
         body?: undefined;
     } & TRequestOptions<unknown>) => {

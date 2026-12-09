@@ -139,13 +139,24 @@ export type poll$body = {
     streams?: {
         [K in string]: number;
     } | undefined;
+    health?: {
+        /** Can this server start a container (PLAN §36.2)? Sent when it changes */
+        containers?: {
+            /** A container started */
+            ok: boolean;
+            /** Docker's error when not */
+            error?: string | undefined;
+            /** When it was checked (RFC 3339) */
+            at: string;
+        } | undefined;
+    } | undefined;
 };
 export type poll$return = {
     nextPollMs: number;
     configVersion: string;
     commands: {
         seq: number;
-        type: "ping" | "docker.ensure" | "stream.open" | "stream.close" | "build.run" | "build.cancel" | "cache.clear" | "agent.update" | "registry.delete" | "host.cleanup" | "host.reboot" | "pool.ensure" | "partition.create" | "partition.resize" | "partition.stop" | "partition.start" | "partition.restart" | "partition.remove" | "partition.send" | "partition.receive";
+        type: "ping" | "docker.ensure" | "stream.open" | "stream.close" | "build.run" | "build.cancel" | "cache.clear" | "agent.update" | "registry.delete" | "host.cleanup" | "host.reboot" | "pool.ensure" | "partition.create" | "partition.resize" | "partition.stop" | "partition.start" | "partition.restart" | "partition.remove" | "partition.send" | "partition.receive" | "sysbox.update";
         payload: {
             [K in string]: unknown;
         };
