@@ -28,6 +28,7 @@ import {
   IconScale,
   IconFlag,
   IconUsers,
+  IconWorldShare,
 } from "@tabler/icons-react"
 import { ThunderSDK } from "thunder-sdk"
 
@@ -35,6 +36,7 @@ import type { TRoutesOverride } from "@/core/types"
 import { regroup } from "@/lib/regroup"
 import Overview from "@/pages/overview"
 import Variables from "@/pages/variables"
+import Tunnels from "@/pages/tunnels"
 import GitHub from "@/pages/github"
 import Templates from "@/pages/templates"
 import TemplateDetail from "@/pages/templates/Detail"
@@ -261,6 +263,16 @@ export const routes: TRoutesOverride = {
       { path: "new", display: false, Component: NewProject },
       { path: ":id", display: false, Component: ProjectDetail },
     ],
+  },
+  // A public address for a port on your own computer (PLAN §38).
+  tunnels: {
+    name: "Tunnels",
+    path: "tunnels",
+    group: "Applications",
+    icon: IconWorldShare,
+    priority: 2,
+    display: () => ThunderSDK.isPermitted("tunnels", "list"),
+    Component: Tunnels,
   },
   // Groups are folders on the Projects page, not a page of their own.
   projectGroups: {

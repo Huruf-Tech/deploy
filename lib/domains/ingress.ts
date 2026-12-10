@@ -10,7 +10,8 @@ import {
   appCertificateModel,
   domainModel,
 } from "@/schemas/applications/domain.ts";
-import { appDomain } from "@/lib/domains/appDomain.ts";
+import { appDomain, tunnelDomain } from "@/lib/domains/appDomain.ts";
+import { tunnelRoutes } from "@/lib/tunnels/tunnels.ts";
 import { isWildcard, probeName } from "@/lib/domains/dns.ts";
 import { PLATFORM_OWNER } from "@/schemas/monitoring/alert.ts";
 import { projectModel } from "@/schemas/applications/project.ts";
@@ -278,6 +279,9 @@ async function buildConfig() {
     };
   }
 
+  // Members' tunnels (PLAN §38): straight to the gateway's port for each.
+  await tunnelRoutes({ routers, services, middlewares });
+
   return { http: { routers, services, middlewares } };
 }
 
@@ -332,16 +336,18 @@ async function sync() {
     },
     { projection: { "certificate.issuedAt": 1 }, sort: { _id: 1 } },
   ).toArray();
-  const app = await appDomain();
-  const wildcard = app
-    ? await appCertificateModel.findOne({
-      _id: app,
+  // The platform's wildcards: test domains, and tunnels (PLAN §38).
+  const names = (await Promise.all([appDomain(), tunnelDomain()]))
+    .filter(Boolean);
+  const wildcards = names.length
+    ? await appCertificateModel.find({
+      _id: { $in: names },
       notAfter: { $gt: new Date() },
-    })
-    : null;
+    }, { sort: { _id: 1 } }).toArray()
+    : [];
   const version = [
     ...domains.map((d) => `${d._id}-${d.certificate!.issuedAt.getTime()}`),
-    ...(wildcard ? [`*.${app}-${wildcard.issuedAt!.getTime()}`] : []),
+    ...wildcards.map((w) => `*.${w._id}-${w.issuedAt!.getTime()}`),
   ].join(",");
   if (version === written) return;
 
@@ -360,13 +366,14 @@ async function sync() {
       `certificate:${d.hostname}`,
     ),
   })));
-  if (wildcard?.pem && wildcard.keyEnc) {
+  for (const wildcard of wildcards) {
+    if (!wildcard.pem || !wildcard.keyEnc) continue;
     certificates.push({
       certFile: wildcard.pem,
       keyFile: await keyring.decrypt(
         { kind: "tenant", ref: PLATFORM_OWNER },
         wildcard.keyEnc,
-        `certificate:*.${app}`,
+        `certificate:*.${wildcard._id}`,
       ),
     });
   }

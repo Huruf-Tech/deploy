@@ -122,6 +122,7 @@ const KIND: Record<string, string> = {
   alertRules: "alertRule",
   templates: "template",
   templatesAdmin: "template",
+  tunnels: "tunnel",
   registries: "registry",
   storages: "storage",
   gitIntegrations: "gitIntegration",

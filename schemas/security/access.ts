@@ -141,6 +141,8 @@ export type TMemberAccess = {
   overrideUntil?: Date;
   /** Shared workspace variables: read the non-secret ones, or also change them. */
   sharedVariables?: "view" | "edit";
+  /** May open tunnels (PLAN §38.4), as the owner always may. */
+  tunnels?: boolean;
   updatedAt: Date;
 };
 

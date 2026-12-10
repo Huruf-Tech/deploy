@@ -506,9 +506,19 @@ export function cloudflareDnsChallenge(token: string): TDnsChallenge {
 }
 
 /** `*.<domain>` points at the ingress, DNS only: created when it's missing. */
-export async function ensureWildcardRecord(token: string, domain: string) {
-  const zone = await zoneOf(token, domain);
-  const name = `*.${domain}`;
+export const ensureWildcardRecord = (token: string, domain: string) =>
+  ensureIngressRecord(token, `*.${domain}`, "Huruf Deploy: free test domains");
+
+/**
+ * A name in the platform's zone points at the ingress, DNS only: created
+ * when it's missing, never changed (an admin's own record wins).
+ */
+export async function ensureIngressRecord(
+  token: string,
+  name: string,
+  comment: string,
+) {
+  const zone = await zoneOf(token, name.replace(/^\*\./, ""));
   const existing = await cf<TRecord[]>(
     token,
     `/zones/${zone.id}/dns_records?name=${encodeURIComponent(name)}`,
@@ -526,7 +536,7 @@ export async function ensureWildcardRecord(token: string, domain: string) {
         name,
         ttl: 1,
         proxied: false,
-        comment: "Huruf Deploy: free test domains",
+        comment,
       },
     });
   }

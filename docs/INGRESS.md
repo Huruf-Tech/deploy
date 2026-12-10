@@ -79,6 +79,15 @@ server {
 
 Then `sudo nginx -t && sudo systemctl reload nginx`, and redeploy with the `ingress` profile.
 
+## Members' tunnels (PLAN §38)
+
+The `tunnels` service (same image, profile `ingress`) is the SSH gateway members connect to with `ssh -p 2200 -R 80:localhost:<port> <code>@tunnel.<APP_DOMAIN>`.
+
+- **Open TCP 2200** in the security group, from anywhere (or set `TUNNEL_SSH_PORT` and open that).
+- **Domain and certificate:** `*.tunnel.<APP_DOMAIN>` (or `TUNNEL_DOMAIN` in Admin → Envs). With `APP_DOMAIN_CLOUDFLARE_TOKEN` set, the control plane creates both DNS records (`*.tunnel…` for visitors, `tunnel…` itself for SSH) and orders the certificate itself, like the app domain's. An existing record of yours for either name is left alone.
+- It needs `INGRESS_CONFIG_TOKEN` in `.env` (Compose passes it on). Its host key is made on the first start and kept on the `tunnels-data` volume; never delete it, or members' `known_hosts` warn.
+- `docker logs <tunnels container>` prints its host key fingerprint at start; the Tunnels page shows the same.
+
 ## Checking it
 
 - `curl -I http://<a custom domain>/` should answer `301` to `https://` from Traefik.

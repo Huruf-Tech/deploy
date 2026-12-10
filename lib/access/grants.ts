@@ -318,6 +318,22 @@ export const setSharedVariables = (
     `Shared variables: ${mode}`,
   );
 
+/** May open tunnels (PLAN §38.4); taking it away closes theirs at the gateway's next report. */
+export const setTunnels = (
+  req: Request,
+  access: TManager,
+  member: ObjectId,
+  allowed: boolean,
+) =>
+  settings(
+    req,
+    access,
+    member,
+    allowed ? { tunnels: true } : {},
+    allowed ? {} : { tunnels: "" },
+    allowed ? "May open tunnels" : "May not open tunnels",
+  );
+
 /**
  * A member made a project: they get Deploy on it, and their lead (who bounds
  * them) gets it too, shareable, or the member couldn't see their own project.

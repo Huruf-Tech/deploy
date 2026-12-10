@@ -1,6 +1,7 @@
 import z from "zod";
 import { ObjectId } from "mongodb";
 import { Router } from "@/core/http/router.ts";
+import { mayOpenTunnels } from "@/lib/tunnels/tunnels.ts";
 import { bodyAsJson, paramsAsJson } from "@/core/http/utils.ts";
 import { Response } from "@/core/http/response.ts";
 import { $objectId } from "@/core/utils/createCRUD.ts";
@@ -23,6 +24,7 @@ import {
   revoke,
   setSchedule,
   setSharedVariables,
+  setTunnels,
 } from "@/lib/access/grants.ts";
 import {
   $accessSchedule,
@@ -74,6 +76,7 @@ export default new Router("/api", function access(router) {
     schedule: $schedule.optional(),
     overrideUntil: z.string().optional(),
     sharedVariables: z.enum(["view", "edit"]),
+    tunnels: z.boolean().describe("May open tunnels (PLAN §38)"),
     grants: z.number(),
   });
 
@@ -196,6 +199,7 @@ export default new Router("/api", function access(router) {
           ? { overrideUntil: s.overrideUntil }
           : {}),
         sharedVariables: s?.sharedVariables ?? "view",
+        tunnels: !!s?.tunnels,
         grants: counts.find((c) => c._id.equals(m._id))?.n ?? 0,
       };
     });
@@ -368,4 +372,27 @@ export default new Router("/api", function access(router) {
       };
     },
   );
+
+  // May open tunnels (PLAN §38.4): the owner, or a lead for the members they
+  // invited, if the lead may open tunnels themselves.
+  router.put("/members/:id/tunnels", function setTunnelAccess() {
+    const $body = z.object({ allowed: z.boolean() });
+    return {
+      shape: () => ({ params: $params, body: $body }),
+      handler: async (req) => {
+        const { id } = $params.parse(paramsAsJson(req));
+        const { allowed } = $body.parse(await bodyAsJson(req));
+        const access = await manager(req);
+        if (
+          !access.owner && !await mayOpenTunnels(access.tenant, access.user)
+        ) {
+          throw Response.forbidden(
+            "You may not open tunnels yourself, so you can't allow others",
+          );
+        }
+        await setTunnels(req, access, id, allowed);
+        return Response.json({ ok: true });
+      },
+    };
+  });
 });

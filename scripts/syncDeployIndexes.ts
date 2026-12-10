@@ -65,6 +65,11 @@ import {
   stepUpModel,
 } from "@/schemas/security/security.ts";
 import { auditEventModel } from "@/schemas/security/audit.ts";
+import {
+  sshKeyModel,
+  tunnelCodeModel,
+  tunnelModel,
+} from "@/schemas/tunnels/tunnel.ts";
 import { bootstrapSessionModel } from "@/schemas/infrastructure/bootstrapSession.ts";
 import {
   streamChunkModel,
@@ -203,6 +208,32 @@ export const syncDeployIndexes = async () => {
       name: "ttl",
       expireAfterSeconds: 0,
     }),
+    // Tunnels (PLAN §38): one open tunnel per name.
+    tunnelModel.createIndex({ name: 1 }, {
+      name: "open_name",
+      unique: true,
+      partialFilterExpression: { status: "open" },
+    }),
+    tunnelModel.createIndex({ name: 1, closedAt: -1 }, { name: "name_closed" }),
+    tunnelModel.createIndex({ tenant: 1, user: 1, status: 1 }, {
+      name: "tenant_user_status",
+    }),
+    tunnelModel.createIndex({ status: 1, lastSeenAt: 1 }, {
+      name: "status_seen",
+    }),
+    tunnelModel.createIndex({ tenant: 1, status: 1, closedAt: -1 }, {
+      name: "tenant_status_closed",
+    }),
+    // Used codes go after a day; unused ones are refused once expired.
+    tunnelCodeModel.createIndex({ expiresAt: 1 }, {
+      name: "ttl",
+      expireAfterSeconds: 86_400,
+    }),
+    sshKeyModel.createIndex({ fingerprint: 1 }, {
+      name: "fingerprint",
+      unique: true,
+    }),
+    sshKeyModel.createIndex({ tenant: 1, user: 1 }, { name: "tenant_user" }),
     controlPlaneSampleModel.createIndex({ at: 1 }, { name: "at" }),
     controlPlaneSampleModel.createIndex({ instance: 1, at: 1 }, {
       name: "instance_at",

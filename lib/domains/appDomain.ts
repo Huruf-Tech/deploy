@@ -9,6 +9,7 @@ import { refreshSpecs } from "@/lib/deploy/specs.ts";
 import { orderCertificate } from "@/lib/domains/acme.ts";
 import {
   cloudflareDnsChallenge,
+  ensureIngressRecord,
   ensureWildcardRecord,
 } from "@/lib/domains/cloudflare.ts";
 import { PLATFORM_OWNER } from "@/schemas/monitoring/alert.ts";
@@ -129,15 +130,44 @@ const RENEW_BEFORE_MS = 30 * 24 * HOUR;
  * jobs, one instance at a time.
  */
 export async function ensureAppCertificate(now = new Date()) {
-  const [domain, token] = await Promise.all([
+  const [domain, tunnels, token] = await Promise.all([
     appDomain(),
+    tunnelDomain(),
     readTextSetting("APP_DOMAIN_CLOUDFLARE_TOKEN", ""),
   ]);
-  if (!domain || !token) return;
+  if (!token) return;
+  if (domain) await ensureWildcard(domain, token, now);
+  // Tunnels (PLAN §38): a wildcard of their own, one level down, and the
+  // name members SSH to (`tunnel.<APP_DOMAIN>` itself, outside the wildcard).
+  if (tunnels) await ensureWildcard(tunnels, token, now, true);
+}
+
+/**
+ * Tunnels' domain (PLAN §38): `TUNNEL_DOMAIN`, else `tunnel.<APP_DOMAIN>`;
+ * empty (tunnels off) without either.
+ */
+export async function tunnelDomain() {
+  const set = (await readTextSetting("TUNNEL_DOMAIN", "")).toLowerCase()
+    .replace(/^\*\./, "");
+  if (set) return set;
+  const app = await appDomain();
+  return app ? `tunnel.${app}` : "";
+}
+
+async function ensureWildcard(
+  domain: string,
+  token: string,
+  now: Date,
+  /** The name itself points at the ingress too (tunnels' SSH address). */
+  exact = false,
+) {
   const doc = await appCertificateModel.findOne({ _id: domain });
   if (doc && doc.renewAt > now) return;
   try {
     await ensureWildcardRecord(token, domain);
+    if (exact) {
+      await ensureIngressRecord(token, domain, "Huruf Deploy: tunnels' SSH");
+    }
     const certificate = await orderCertificate(
       `*.${domain}`,
       PLATFORM_OWNER,

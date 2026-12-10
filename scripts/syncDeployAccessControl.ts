@@ -70,6 +70,8 @@ export const syncDeployAccessControl = async () => {
     // The MCP server (PLAN §34): what a tool may call is narrowed further by
     // the token's `mcp.*` scopes below.
     "mcp",
+    // Tunnels (PLAN §38): the handlers check "may open tunnels".
+    "tunnels",
   ]);
   // MCP scopes (PLAN §34.3). A scope is a policy name, and a token's scopes
   // pick which of its role's policies apply: a token granted `mcp.read`

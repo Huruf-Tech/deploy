@@ -81,7 +81,30 @@ services:
         max-size: "10m"
         max-file: "5"
 
+  # Members' tunnels (PLAN §38): SSH on TUNNEL_SSH_PORT (2200 by default),
+  # open in the security group. Each tunnel's port stays on this network,
+  # for Traefik. The host key lives on its volume, so members' known_hosts
+  # keep trusting it.
+  tunnels:
+    image: __image__
+    profiles: ["ingress"]
+    restart: unless-stopped
+    command: ["/usr/local/bin/huruf-tunnels"]
+    ports:
+      - "${TUNNEL_SSH_PORT:-2200}:2200"
+    environment:
+      CONTROL_PLANE_URL: http://web:8000
+      INGRESS_CONFIG_TOKEN: ${INGRESS_CONFIG_TOKEN}
+    volumes:
+      - tunnels-data:/data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
 volumes:
   ingress-certs:
   ingress-frps:
   ingress-acme:
+  tunnels-data:

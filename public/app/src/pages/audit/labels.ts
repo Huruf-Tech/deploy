@@ -37,6 +37,14 @@ export const ACTIONS: Record<string, string> = {
   "servers.reboot": "Rebooted a server",
   "servers.updateAgent": "Updated a server's agent",
   "servers.updateSysbox": "Updated a machine's Sysbox",
+  "tunnels.open": "Opened a tunnel",
+  "tunnels.close": "Closed a tunnel",
+  "tunnels.createTunnelCode": "Made a tunnel code",
+  "tunnels.closeTunnelHandler": "Closed a tunnel",
+  "tunnels.setTunnelPasswordHandler": "Changed a tunnel's password",
+  "tunnels.addKey": "Added an SSH key",
+  "tunnels.removeKey": "Removed an SSH key",
+  "access.setTunnelAccess": "Changed who may open tunnels",
   "servers.setDnsName": "Changed a server's DNS name",
   "servers.moveToFolder": "Moved servers to a folder",
   "servers.clearCaches": "Cleared build caches",
@@ -218,6 +226,7 @@ export const AREAS: Record<string, string> = {
   oauthClients: "OAuth apps",
   tenants: "Workspace",
   mcp: "AI assistants",
+  tunnels: "Tunnels",
 }
 
 export const actionLabel = (t: TT, action: string) =>
@@ -234,6 +243,7 @@ export function viaLabel(t: TT, via: TAuditEntry["via"]) {
     return via.name ? t("API key {{name}}", { name: via.name }) : t("API key")
   if (via.kind === "oauth")
     return via.name ? t("{{name}} (OAuth)", { name: via.name }) : t("OAuth app")
+  if (via.kind === "ssh") return t("SSH tunnel")
   const app = via.name ?? t("AI assistant")
   return via.tool ? `${app} · ${via.tool}` : app
 }
@@ -243,6 +253,7 @@ export const VIAS = [
   ["apiKey", "API key"],
   ["oauth", "OAuth app"],
   ["mcp", "AI assistant"],
+  ["ssh", "SSH tunnel"],
 ] as const
 
 /** Done, Refused or Failed, from the HTTP status. */

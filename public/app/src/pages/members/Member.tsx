@@ -65,6 +65,16 @@ export default function MemberPage() {
   const navigate = useNavigate()
   const { owner } = useAccess()
   const { data, reload } = useCached(queries.accessMember(id))
+  // The owner, or a lead who may open tunnels themselves (PLAN §38.4).
+  const [leadMayTunnel, setLeadMayTunnel] = React.useState(false)
+  React.useEffect(() => {
+    if (owner) return
+    ThunderSDK.tunnels
+      .info()
+      .then((i) => setLeadMayTunnel(i.may))
+      .catch(() => {})
+  }, [owner])
+  const canAllowTunnels = owner || leadMayTunnel
   const [giving, setGiving] = React.useState<"give" | "deny" | null>(null)
   // A new key each time the dialog opens: it starts empty.
   const [round, setRound] = React.useState(0)
@@ -298,6 +308,32 @@ export default function MemberPage() {
                   await ThunderSDK.access.setSharedVariableAccess({
                     params: { id },
                     body: { mode: on ? "edit" : "view" },
+                  })
+                  changed()
+                } catch (e) {
+                  toast.error(errorMessage(e) ?? t("Could not save"))
+                }
+              }}
+            />
+          </label>
+        </Panel>
+      )}
+
+      {canAllowTunnels && (
+        <Panel title={t("Tunnels")}>
+          <label className="flex items-center justify-between gap-3 text-[13px]">
+            <span>
+              {t(
+                "May open tunnels: a public address for a port on their own computer. Turning it off closes theirs."
+              )}
+            </span>
+            <Switch
+              checked={!!data.tunnels}
+              onCheckedChange={async (allowed) => {
+                try {
+                  await ThunderSDK.access.setTunnelAccess({
+                    params: { id },
+                    body: { allowed },
                   })
                   changed()
                 } catch (e) {

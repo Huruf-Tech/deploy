@@ -371,6 +371,8 @@ const RULES: Record<string, Record<string, TRule> | "owner"> = {
     setWorkingHours: "filtered",
     allowOutsideHours: "filtered",
     setSharedVariableAccess: "owner",
+    // The handler checks who manages whom, and that a lead may open tunnels.
+    setTunnelAccess: "filtered",
   },
 };
 

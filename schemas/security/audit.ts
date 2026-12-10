@@ -4,7 +4,8 @@ import { $objectId } from "@/core/utils/createCRUD.ts";
 
 /** How a request came in (PLAN §35.3). */
 export const $auditVia = z.object({
-  kind: z.enum(["dashboard", "apiKey", "oauth", "mcp"]),
+  /** `ssh`: a tunnel opened or closed through the SSH gateway (PLAN §38). */
+  kind: z.enum(["dashboard", "apiKey", "oauth", "mcp", "ssh"]),
   /** The API key or OAuth client, when thunder-core says which (§35.10). */
   id: $objectId.optional(),
   /** The MCP tool (§35.8). */
