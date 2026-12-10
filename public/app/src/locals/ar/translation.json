@@ -2892,5 +2892,14 @@
   "Add a password": "إضافة كلمة مرور",
   "Password (optional)": "كلمة المرور (اختيارية)",
   "Leave empty to get one": "اتركها فارغة لنولّد واحدة",
-  "At least 8 characters, no spaces or colons. Visitors sign in with the username visitor.": "8 أحرف على الأقل، دون مسافات أو نقطتين. يسجّل الزوار الدخول باسم المستخدم visitor."
+  "At least 8 characters, no spaces or colons. Visitors sign in with the username visitor.": "8 أحرف على الأقل، دون مسافات أو نقطتين. يسجّل الزوار الدخول باسم المستخدم visitor.",
+  "Tunnels open per member": "الأنفاق المفتوحة لكل عضو",
+  "Your plan doesn't include tunnels": "خطتك لا تتضمن الأنفاق",
+  "Tunnels give your team a public address for an app on their own computer. Upgrade the workspace's plan on the Billing page to use them.": "تمنح الأنفاق فريقك عنوانًا عامًا لتطبيق على أجهزتهم. رقِّ خطة مساحة العمل من صفحة الفوترة لاستخدامها.",
+  "The workspace's plan no longer includes tunnels": "لم تعد خطة مساحة العمل تتضمن الأنفاق",
+  "Closed by their team lead": "أغلقه قائد فريقه",
+  "AI access (MCP)": "الوصول بالذكاء الاصطناعي (MCP)",
+  "Shells and terminals": "الأصداف والطرفيات",
+  "Alerts": "التنبيهات",
+  "Scheduled restarts": "إعادة التشغيل المجدولة"
 }

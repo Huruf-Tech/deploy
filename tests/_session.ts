@@ -3,6 +3,48 @@ import { ObjectId } from "mongodb";
 import handler from "@/serve.base.ts";
 import { Env } from "@/core/utils/env.ts";
 import { mongodb } from "@/database.ts";
+import { entitlements } from "@/lib/services.ts";
+import { $planFeatures, $planLimits } from "@/schemas/billing/plan.ts";
+
+/** What a test workspace's plan includes unless a test says otherwise. */
+const TEST_FEATURES = {
+  mcp: true,
+  shell: true,
+  auditLog: true,
+  alerts: true,
+  schedules: true,
+};
+
+/**
+ * A plan for the workspace, as a paid period would give it (PLAN §22): the
+ * test features plus `features` and `limits`. Replaces the one set before.
+ */
+export async function planWith(
+  tenant: ObjectId,
+  features: Record<string, unknown> = {},
+  limits: Record<string, unknown> = {},
+) {
+  await mongodb.db().collection("subscriptionPeriods").updateOne(
+    { tenant, test: "plan" },
+    {
+      $set: {
+        tenant,
+        test: "plan",
+        plan: new ObjectId(),
+        periodStart: new Date(Date.now() - 60_000),
+        periodEnd: new Date(Date.now() + 86_400_000),
+        limitsSnapshot: { ...$planLimits.parse({}), ...limits },
+        featuresSnapshot: {
+          ...$planFeatures.parse({}),
+          ...TEST_FEATURES,
+          ...features,
+        },
+      },
+    },
+    { upsert: true },
+  );
+  entitlements.invalidate(tenant);
+}
 
 export type TCall = (
   method: string,
@@ -20,6 +62,8 @@ export type TCall = (
  * A signed-up user with their own tenant, calling the real handler in process.
  * The tenant has a saved card (a stand-in record, no gateway) so the card gate
  * (PLAN §25.10) lets it add servers and projects; `{ card: false }` leaves it out.
+ * It is on a plan with the gated features (see `planWith`); `{ plan: false }`
+ * leaves it on Free.
  *
  * `call` sends the session cookie and tenant header; `headers` override them
  * (`{ cookie: "" }` calls without a session, `"x-tenant-id"` switches tenant). `cleanup` removes the user, the
@@ -27,7 +71,7 @@ export type TCall = (
  */
 export async function testSession(
   name: string,
-  opts: { card?: boolean } = {},
+  opts: { card?: boolean; plan?: boolean } = {},
 ) {
   const origin = Env.getSync("BASE_URL");
   let cookie = "";
@@ -90,6 +134,7 @@ export async function testSession(
       createdAt: new Date(),
     });
   }
+  if (opts.plan !== false) await planWith(tenantId);
 
   /**
    * Stands in for a 2FA code on this user's sessions (PLAN §31.3), so shells
@@ -117,6 +162,10 @@ export async function testSession(
       }),
       db.collection("tenantUsage").deleteMany({ tenant: tenantId }),
       db.collection("paymentCards").deleteMany({ tenant: tenantId }),
+      db.collection("subscriptionPeriods").deleteMany({
+        tenant: tenantId,
+        test: "plan",
+      }),
       db.collection("billingAccounts").deleteMany({ tenant: tenantId }),
       db.collection("tenantMembers").deleteMany({ tenant: tenantId }),
       db.collection("tenants").deleteMany({ _id: tenantId }),

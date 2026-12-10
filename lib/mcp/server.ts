@@ -15,6 +15,7 @@ import {
 } from "@/lib/mcp/tools.ts";
 import { MCP_TOOLS } from "@/lib/mcp/catalog.ts";
 import { onMcpUse } from "@/lib/mcp/connected.ts";
+import { featureRefusal, hasFeature } from "@/lib/billing/features.ts";
 import type { TAuditVia } from "@/schemas/security/audit.ts";
 
 /**
@@ -96,6 +97,7 @@ function register(server: McpServer, tool: TTool, caller: TMcpCaller) {
     }
 
     let workspace: string | undefined;
+    let allowed: string | undefined; // the workspace, once its plan allows MCP
     let called = false;
     let target: { kind: string; id: ObjectId } | undefined;
     const ctx: TToolContext = {
@@ -105,17 +107,26 @@ function register(server: McpServer, tool: TTool, caller: TMcpCaller) {
         if (ObjectId.isValid(id)) target = { kind, id: new ObjectId(id) };
       },
       workspace: async () => {
-        if (workspace) return workspace;
+        if (allowed) return allowed;
         const asked = args.workspace;
-        if (typeof asked === "string") return workspace = asked;
-        const mine = await workspacesOf(caller, tool.name);
-        if (mine.length === 1) return workspace = mine[0].id;
-        throw new McpToolError(
-          `Say which workspace (workspace: <id>). This user has ${mine.length}: ${
-            mine.map((w) => `${w.name} (${w.id})`).join(", ")
-          }.`,
-          400,
-        );
+        const mine = typeof asked === "string"
+          ? []
+          : await workspacesOf(caller, tool.name);
+        if (typeof asked !== "string" && mine.length !== 1) {
+          throw new McpToolError(
+            `Say which workspace (workspace: <id>). This user has ${mine.length}: ${
+              mine.map((w) => `${w.name} (${w.id})`).join(", ")
+            }.`,
+            400,
+          );
+        }
+        workspace = typeof asked === "string" ? asked : mine[0].id;
+        // AI access is a plan feature (PLAN §22); a bad id is refused by the API.
+        if (
+          ObjectId.isValid(workspace) &&
+          !await hasFeature(new ObjectId(workspace), "mcp")
+        ) throw new McpToolError(featureRefusal("mcp"), 403);
+        return (allowed = workspace);
       },
       api: async (method, path, opts) => {
         const ws = tool.noWorkspace ? undefined : await ctx.workspace();

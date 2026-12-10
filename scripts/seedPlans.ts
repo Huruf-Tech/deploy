@@ -42,6 +42,12 @@ export const seedPlans = async () => {
       privateNetwork: true,
       backups: true,
       aiAssistant: true,
+      tunnels: true,
+      mcp: true,
+      shell: true,
+      auditLog: true,
+      alerts: true,
+      schedules: true,
     },
     sortOrder: 1000,
   });

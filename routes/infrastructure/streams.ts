@@ -13,6 +13,7 @@ import {
 import { $terminalInput } from "@/schemas/protocol/agent.ts";
 import { HELD_HEADER } from "@/lib/agents/wakeups.ts";
 import { auditNote } from "@/lib/audit/audit.ts";
+import { assertFeature } from "@/lib/billing/features.ts";
 
 /**
  * Live views of data that stays on the agent (PLAN §3.6). Each kind has its own
@@ -33,6 +34,10 @@ export default new Router("/api", function streams(router) {
         & { server: ObjectId }
         & Record<string, unknown>;
       const { tenant, user } = await withTenant(req);
+      // Commands and shells are a plan feature; logs and metrics aren't.
+      if (kind === "exec" || kind === "terminal") {
+        await assertFeature(tenant._id, "shell");
+      }
       // The audit entry names the server and container (PLAN §35.5).
       auditNote(req, {
         target: { kind: "server", id: server },

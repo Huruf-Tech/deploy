@@ -11,6 +11,7 @@ import {
   updateRule,
 } from "@/lib/monitoring/rules.ts";
 import { $alertRule } from "@/schemas/monitoring/alert.ts";
+import { assertFeature } from "@/lib/billing/features.ts";
 
 /**
  * Alert rules (PLAN §13): metric rules are evaluated by the agents, offline
@@ -43,6 +44,7 @@ export default new Router("/api", function alertRules(router) {
       handler: async (req) => {
         const body = $alertRuleInput.parse(await bodyAsJson(req));
         const { tenant, user } = await withTenant(req);
+        await assertFeature(tenant._id, "alerts");
         return Response.json(await createRule(tenant._id, user._id, body));
       },
     };
@@ -55,6 +57,7 @@ export default new Router("/api", function alertRules(router) {
         const { id } = $params.parse(paramsAsJson(req));
         const body = $alertRuleInput.parse(await bodyAsJson(req));
         const { tenant } = await withTenant(req);
+        await assertFeature(tenant._id, "alerts");
         await updateRule(tenant._id, id, body);
         return Response.json({ ok: true });
       },

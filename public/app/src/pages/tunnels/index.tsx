@@ -200,6 +200,7 @@ export default function Tunnels() {
         )}
         actions={
           info?.may &&
+          info.plan &&
           info.domain && (
             <Button size="sm" onClick={() => setCreating(true)}>
               <IconPlus aria-hidden /> {t("New tunnel")}
@@ -214,6 +215,14 @@ export default function Tunnels() {
           title={t("Tunnels aren't set up yet")}
           description={t(
             "The platform admin turns them on with a domain for tunnels (APP_DOMAIN or TUNNEL_DOMAIN)."
+          )}
+        />
+      ) : info && !info.plan ? (
+        <EmptyState
+          icon={IconWorldShare}
+          title={t("Your plan doesn't include tunnels")}
+          description={t(
+            "Tunnels give your team a public address for an app on their own computer. Upgrade the workspace's plan on the Billing page to use them."
           )}
         />
       ) : (

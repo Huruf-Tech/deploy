@@ -11,6 +11,7 @@ import {
   subnetOf,
 } from "@/schemas/infrastructure/network.ts";
 import type { TDesiredSpec } from "@/schemas/protocol/agent.ts";
+import { hasFeature } from "@/lib/billing/features.ts";
 
 /**
  * Private network building blocks (PLAN §8.2–8.4) with no spec refreshes, so
@@ -118,6 +119,8 @@ export async function meshSpecFor(
 ): Promise<Pick<TDesiredSpec, "mesh" | "registry">> {
   // Host setup installs WireGuard's tools: join only once it's done.
   if (!inMesh(server) || server.setup?.status !== "ready") return {};
+  // A plan without the private network (PLAN §22): no mesh, so no peers.
+  if (!await hasFeature(server.tenant, "privateNetwork")) return {};
   const servers = await meshServers(server.tenant);
   const index = server.mesh!.index;
 

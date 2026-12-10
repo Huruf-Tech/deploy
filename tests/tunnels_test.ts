@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertMatch, assertRejects } from "@std/assert";
 // First: loads the server, whose bootstrap patches zod before schemas exist.
-import { testSession } from "./_session.ts";
+import { planWith, testSession } from "./_session.ts";
 import { ObjectId } from "mongodb";
 import { Env } from "@/core/utils/env.ts";
 import {
@@ -58,6 +58,17 @@ Deno.test({
     let memberId: ObjectId | undefined;
 
     try {
+      await t.step("only on a plan that includes tunnels", async () => {
+        const refused = await code(owner, { port: 3000 });
+        assertEquals(refused.status, 403);
+        assertMatch(String(refused.json), /plan doesn't include tunnels/);
+        const { json: info } = await owner.call("GET", "/tunnels/api/info");
+        assertEquals([info.plan, info.may], [false, false]);
+        await planWith(tenant, { tunnels: true }, { tunnelsPerMember: 3 });
+        const { json: after } = await owner.call("GET", "/tunnels/api/info");
+        assertEquals([after.plan, after.may, after.limit], [true, true, 3]);
+      });
+
       await t.step("New tunnel: a one-time code and the command", async () => {
         const made = await code(owner, { name: "shop-demo", password: true });
         assertEquals(made.status, 200, JSON.stringify(made.json));
@@ -255,6 +266,23 @@ Deno.test({
         );
       });
 
+      await t.step("a plan without tunnels closes the open ones", async () => {
+        const made = await code();
+        const opened = await openTunnel({ code: made.json.code, port: 40060 });
+        await planWith(tenant, { tunnels: false });
+        const { close } = await tunnelHeartbeat([
+          { id: opened.id, bytesIn: 0, bytesOut: 0 },
+        ]);
+        assertEquals(close, [opened.id]);
+        const doc =
+          (await tunnelModel.findOne({ _id: new ObjectId(opened.id) }))!;
+        assertEquals(
+          doc.reason,
+          "The workspace's plan no longer includes tunnels",
+        );
+        await planWith(tenant, { tunnels: true }, { tunnelsPerMember: 3 });
+      });
+
       await t.step(
         "a member sees their own; the owner everyone's",
         async () => {
@@ -311,6 +339,7 @@ Deno.test({
     const leadId = await join(lead.user, "lead", owner.user);
     const mateId = await join(mate.user, "member", lead.user);
     const otherId = await join(other.user, "member", owner.user);
+    await planWith(tenant, { tunnels: true });
     const allow = (session: typeof owner, member: ObjectId, allowed = true) =>
       session.call(
         "PUT",

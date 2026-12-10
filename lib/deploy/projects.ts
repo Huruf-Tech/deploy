@@ -3,6 +3,7 @@ import { tenantCreator } from "@/lib/core/tenants.ts";
 import { asBadRequest } from "@/lib/core/errors.ts";
 import { ObjectId, type WithId } from "mongodb";
 import { Response } from "@/core/http/response.ts";
+import { assertFeature } from "@/lib/billing/features.ts";
 import { isDuplicateKeyError } from "@/database.ts";
 import { entitlements, keyring, quotaGuard } from "@/lib/services.ts";
 import { removeProjectDomains } from "@/lib/domains/domains.ts";
@@ -390,6 +391,7 @@ export async function createProject(opts: {
     port: input.publicPort,
   });
   assertAutoscale(input.autoscale, hasVolumes);
+  if (input.autoscale) await assertFeature(tenant, "autoscale");
   await assertFits({
     tenant,
     servers: input.servers,
@@ -567,6 +569,12 @@ export async function updateProject(opts: {
   });
   await assertPortFree({ tenant, servers, port: publicPort, except: id });
   assertAutoscale(autoscale, hasVolumes);
+  // Plan features (PLAN §22): turning one on needs it; turning it off never does.
+  if (patch.autoscale) await assertFeature(tenant, "autoscale");
+  if (patch.restartSchedule) await assertFeature(tenant, "schedules");
+  // Plan features (PLAN §22): turning one on needs it; turning it off never does.
+  if (patch.autoscale) await assertFeature(tenant, "autoscale");
+  if (patch.restartSchedule) await assertFeature(tenant, "schedules");
   const reserved = reservedReplicas({ replicasPerServer: replicas, autoscale });
   await assertFits({
     tenant,

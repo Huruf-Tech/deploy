@@ -32,6 +32,8 @@ export const $planLimits = z.object({
   cloudMachines: z.number().int().min(0).default(10),
   /** How long the workspace's audit log is kept (PLAN §35.6). */
   auditLogDays: z.number().int().min(7).max(400).default(90),
+  /** Tunnels open at once per member (PLAN §38.4), with `tunnels`. */
+  tunnelsPerMember: z.number().int().min(0).default(3),
 });
 
 export const $planFeatures = z.object({
@@ -43,6 +45,19 @@ export const $planFeatures = z.object({
   aiAssistant: z.boolean().default(false),
   /** Cloud machines (Phase 20, PLAN §33.9): off unless a plan turns it on. */
   cloudMachines: z.boolean().default(false),
+  /** Tunnels (Phase 27, PLAN §38): off unless a plan turns it on. */
+  tunnels: z.boolean().default(false),
+  // Gated 2026-12-10 (owner: off everywhere until a plan turns them on).
+  /** AI assistants over MCP (PLAN §34), shell tools included. */
+  mcp: z.boolean().default(false),
+  /** Shells and terminals: the browser terminal, container shells, exec. */
+  shell: z.boolean().default(false),
+  /** Reading and exporting the audit log; entries are recorded regardless. */
+  auditLog: z.boolean().default(false),
+  /** Alert rules and their notices (email, Slack, webhooks). */
+  alerts: z.boolean().default(false),
+  /** Scheduled restarts and jobs (PLAN §10.1). */
+  schedules: z.boolean().default(false),
 });
 
 /** What a rentable server size gives (PLAN §26.6 A); `kind: "server"` plans only. */

@@ -15,6 +15,7 @@ import {
 import { serverModel } from "@/schemas/infrastructure/server.ts";
 import { offOnPurpose } from "@/lib/cloud/power.ts";
 import { notifyOwner } from "@/lib/billing/notify.ts";
+import { hasFeature } from "@/lib/billing/features.ts";
 import { projectModel } from "@/schemas/applications/project.ts";
 import type {
   $alertEvent as $agentAlertEvent,
@@ -50,6 +51,12 @@ export async function openEvent(
   opts: { firedAt?: Date; value?: number; detail?: string },
 ) {
   const firedAt = opts.firedAt ?? new Date();
+  // A workspace's rules alert only while its plan includes alerts (PLAN
+  // §22); the control plane's own rules always do.
+  if (
+    !rule.tenant.equals(PLATFORM_OWNER) &&
+    !await hasFeature(rule.tenant, "alerts")
+  ) return;
   try {
     await alertEventModel.insertOne({
       tenant: rule.tenant,

@@ -2892,5 +2892,14 @@
   "Add a password": "Add a password",
   "Password (optional)": "Password (optional)",
   "Leave empty to get one": "Leave empty to get one",
-  "At least 8 characters, no spaces or colons. Visitors sign in with the username visitor.": "At least 8 characters, no spaces or colons. Visitors sign in with the username visitor."
+  "At least 8 characters, no spaces or colons. Visitors sign in with the username visitor.": "At least 8 characters, no spaces or colons. Visitors sign in with the username visitor.",
+  "Tunnels open per member": "Tunnels open per member",
+  "Your plan doesn't include tunnels": "Your plan doesn't include tunnels",
+  "Tunnels give your team a public address for an app on their own computer. Upgrade the workspace's plan on the Billing page to use them.": "Tunnels give your team a public address for an app on their own computer. Upgrade the workspace's plan on the Billing page to use them.",
+  "The workspace's plan no longer includes tunnels": "The workspace's plan no longer includes tunnels",
+  "Closed by their team lead": "Closed by their team lead",
+  "AI access (MCP)": "AI access (MCP)",
+  "Shells and terminals": "Shells and terminals",
+  "Alerts": "Alerts",
+  "Scheduled restarts": "Scheduled restarts"
 }

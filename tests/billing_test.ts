@@ -44,7 +44,7 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async (t) => {
-    const session = await testSession("billing");
+    const session = await testSession("billing", { plan: false });
     const platform = await testSession("platform");
     const other = await testSession("billing-other");
     const { call, tenantId } = session;

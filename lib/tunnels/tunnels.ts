@@ -7,7 +7,7 @@ import { readTextSetting } from "@/lib/core/settings.ts";
 import { tunnelDomain } from "@/lib/domains/appDomain.ts";
 import { attackMode } from "@/lib/security/attackMode.ts";
 import { recordAudit } from "@/lib/audit/audit.ts";
-import { rateLimiter } from "@/lib/services.ts";
+import { entitlements, rateLimiter } from "@/lib/services.ts";
 import { tenantModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/tenant.ts";
 import { tenantMemberModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/tenantMember.ts";
 import { memberAccessModel } from "@/schemas/security/access.ts";
@@ -27,8 +27,6 @@ import {
  * closes what this says to; Traefik routes each open one to its port.
  */
 
-/** Open at once per member (§38.4). */
-export const TUNNEL_LIMIT = 3;
 /** A code unused this long is gone (§38.2). */
 const CODE_TTL_MS = 10 * 60_000;
 /** Not reported by the gateway this long: it's gone (the gateway restarted). */
@@ -96,8 +94,19 @@ function checkName(name: string) {
   return name;
 }
 
-/** Whether this person may open tunnels here: the owner, or a member allowed to. */
+/** The workspace's plan includes tunnels (§38.4), and how many each may open. */
+export async function tunnelPlan(tenant: ObjectId) {
+  const { features, limits } = await entitlements.resolve(tenant);
+  return { included: !!features.tunnels, perMember: limits.tunnelsPerMember };
+}
+
+/**
+ * Whether this person may open tunnels here: the plan includes them, and
+ * they're the owner or a member allowed to. Losing either closes theirs at
+ * the gateway's next report.
+ */
 export async function mayOpenTunnels(tenant: ObjectId, user: ObjectId) {
+  if (!(await tunnelPlan(tenant)).included) return false;
   const doc = await tenantModel.findOne({ _id: tenant }, {
     projection: { createdBy: 1 },
   });
@@ -119,6 +128,11 @@ async function assertMay(tenant: ObjectId, user: ObjectId) {
   if (!await tunnelDomain()) {
     throw Response.badRequest(
       "Tunnels aren't set up yet: the platform admin sets APP_DOMAIN or TUNNEL_DOMAIN",
+    );
+  }
+  if (!(await tunnelPlan(tenant)).included) {
+    throw Response.forbidden(
+      "This workspace's plan doesn't include tunnels: upgrade it on the Billing page",
     );
   }
   if (!await mayOpenTunnels(tenant, user)) {
@@ -282,14 +296,17 @@ export async function openTunnel(opts: {
   } else throw Response.badRequest("A code or a key is needed");
 
   await assertMay(tenant, user);
+  const { perMember } = await tunnelPlan(tenant);
   const open = await tunnelModel.countDocuments({
     tenant,
     user,
     status: "open",
   });
-  if (open >= TUNNEL_LIMIT) {
+  if (open >= perMember) {
     throw Response.forbidden(
-      `You have ${TUNNEL_LIMIT} tunnels open: close one first`,
+      perMember
+        ? `You have ${perMember} tunnels open, as many as the plan allows: close one first`
+        : "This workspace's plan allows no tunnels",
     );
   }
   if (name) await assertNameFree(name, user);
@@ -362,7 +379,17 @@ export async function tunnelHeartbeat(
     projection: { tenant: 1, user: 1, status: 1, name: 1 },
   }).toArray();
   const attack = (await attackMode()).on;
-  const allowed = new Map<string, boolean>();
+  // Why someone's tunnels must close now; "" when they may stay.
+  const verdicts = new Map<string, string>();
+  const verdict = async (tenant: ObjectId, user: ObjectId) => {
+    if (attack) return "Attack mode is on";
+    if (!(await tunnelPlan(tenant)).included) {
+      return "The workspace's plan no longer includes tunnels";
+    }
+    return await mayOpenTunnels(tenant, user)
+      ? ""
+      : "No longer allowed to open tunnels";
+  };
   const close: string[] = [];
   for (const id of ids) {
     const doc = docs.find((d) => d._id.equals(id));
@@ -371,15 +398,13 @@ export async function tunnelHeartbeat(
       continue;
     }
     const who = `${doc.tenant}:${doc.user}`;
-    if (!allowed.has(who)) {
-      allowed.set(who, await mayOpenTunnels(doc.tenant, doc.user));
+    if (!verdicts.has(who)) {
+      verdicts.set(who, await verdict(doc.tenant, doc.user));
     }
-    if (attack || !allowed.get(who)) {
+    const why = verdicts.get(who);
+    if (why) {
       close.push(String(id));
-      await closeTunnelDoc(
-        id,
-        attack ? "Attack mode is on" : "No longer allowed to open tunnels",
-      );
+      await closeTunnelDoc(id, why);
     }
   }
   if (reports.length) {

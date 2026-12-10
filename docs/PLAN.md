@@ -1903,7 +1903,7 @@ There are three kinds of limit. All are enforced **server-side in the domain ser
 | `concurrentStreams` | 3 | Fast-poll cost (logs/metrics views) |
 | `variableApiReadsPerMinute` | 60 | External `variables.resolve` load |
 | `templates`, `alertRules`, `gitIntegrations`, `registries` | 10 each | DB size |
-| `features.*` | e.g. `blueGreen`, `autoscale`, `privateNetwork`, `backups` | Gating paid features (all **on** for Free in MVP unless we decide otherwise) |
+| `features.*` | `autoscale`, `privateNetwork` (on by default); `tunnels`, `mcp`, `shell`, `auditLog`, `alerts`, `schedules`, `aiAssistant`, `cloudMachines` (off by default) | Gating paid features. The owner decided (2026-12-10) that the gated ones are **off everywhere** until a plan turns them on, Free and the owner's own workspace included. Enforced by `lib/billing/features.ts` (`assertFeature` on routes → 403 `PLAN_FEATURE`), and in what servers are told to run: no scheduled restarts, autoscale or mesh without the feature. `blueGreen` and `backups` exist in the schema but nothing uses them yet, so the plan editor hides them. |
 
 **B. Safety limits** — platform-wide, **not raised by plans** (admin only). Stored in thunder-core's database-backed env (`envs`), so the admin can change them without a redeploy.
 - `Env.get` falls back to an **uncached** `envs.findOne` on every call for keys missing from the process env. So these settings are read only through one cached `Settings` building block (core `cache`, 60 s), never with a raw `Env.*` call on a request path.

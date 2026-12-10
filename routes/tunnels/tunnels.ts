@@ -17,7 +17,7 @@ import {
   removeSshKey,
   setTunnelPassword,
   sshPort,
-  TUNNEL_LIMIT,
+  tunnelPlan,
 } from "@/lib/tunnels/tunnels.ts";
 import { $tunnelName, sshKeyModel } from "@/schemas/tunnels/tunnel.ts";
 
@@ -48,6 +48,7 @@ export default new Router("/api", function tunnels(router) {
       domain: z.string(),
       sshPort: z.number(),
       may: z.boolean(),
+      plan: z.boolean().describe("The workspace's plan includes tunnels"),
       limit: z.number(),
       gateway: z.object({
         up: z.boolean(),
@@ -62,16 +63,18 @@ export default new Router("/api", function tunnels(router) {
       handler: async (req) => {
         const { tenant, user } = await who(req);
         const domain = await tunnelDomain();
-        const [may, gateway, hasKey] = await Promise.all([
+        const [may, gateway, hasKey, plan] = await Promise.all([
           mayOpenTunnels(tenant, user),
           gatewayInfo(),
           sshKeyModel.countDocuments({ tenant, user }, { limit: 1 }),
+          tunnelPlan(tenant),
         ]);
         return Response.json({
           domain,
           sshPort: await sshPort(),
           may,
-          limit: TUNNEL_LIMIT,
+          plan: plan.included,
+          limit: plan.perMember,
           gateway,
           ...(domain && hasKey
             ? { keyCommand: await commandFor("<name>", 3000, domain) }

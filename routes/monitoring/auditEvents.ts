@@ -6,6 +6,7 @@ import { withAuthSession } from "@/plugins/Huruf-Tech/thunder-core/utils/withAut
 import { accessIn } from "@/lib/access/access.ts";
 import { auditFilter, listAudit } from "@/lib/audit/read.ts";
 import { exportRange, exportResponse } from "@/lib/audit/export.ts";
+import { assertFeature } from "@/lib/billing/features.ts";
 import {
   $auditQuery,
   $auditView,
@@ -40,6 +41,8 @@ export default new Router("/api", function auditEvents(router) {
       };
     }
     const access = await accessIn(req);
+    // A workspace's log is a plan feature; entries are recorded regardless.
+    await assertFeature(access.tenant, "auditLog");
     return {
       tenant: access.tenant,
       base: access.owner

@@ -4,6 +4,7 @@ import { bodyAsJson, paramsAsJson } from "@/core/http/utils.ts";
 import { $objectId } from "@/core/utils/createCRUD.ts";
 import { Response } from "@/core/http/response.ts";
 import { withTenant } from "@/plugins/Huruf-Tech/thunder-core/utils/withTenant.ts";
+import { assertFeature } from "@/lib/billing/features.ts";
 import {
   networkOverview,
   setPrimaryServer,
@@ -66,7 +67,9 @@ export default new Router("/api", function networks(router) {
       handler: async (req) => {
         const { id } = $params.parse(paramsAsJson(req));
         const body = $body.parse(await bodyAsJson(req));
-        await updateMeshMember((await withTenant(req)).tenant._id, id, body);
+        const tenant = (await withTenant(req)).tenant._id;
+        await assertFeature(tenant, "privateNetwork");
+        await updateMeshMember(tenant, id, body);
         return Response.json({ ok: true });
       },
     };
@@ -79,7 +82,9 @@ export default new Router("/api", function networks(router) {
       shape: () => ({ body: $body }),
       handler: async (req) => {
         const { server } = $body.parse(await bodyAsJson(req));
-        await setPrimaryServer((await withTenant(req)).tenant._id, server);
+        const tenant = (await withTenant(req)).tenant._id;
+        await assertFeature(tenant, "privateNetwork");
+        await setPrimaryServer(tenant, server);
         return Response.json({ ok: true });
       },
     };

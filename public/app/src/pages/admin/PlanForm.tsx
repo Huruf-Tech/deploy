@@ -46,15 +46,21 @@ const LIMITS = [
   ["cloudConnections", "Cloud connections (per owner)", 3],
   ["cloudMachines", "Cloud machines", 10],
   ["auditLogDays", "Audit log kept (days)", 90],
+  ["tunnelsPerMember", "Tunnels open per member", 3],
 ] as const
 
+// blueGreen and backups aren't listed: nothing uses them yet. A saved plan keeps them.
 const FEATURES = [
-  ["blueGreen", "Blue/green deploys", true],
   ["autoscale", "Autoscale", true],
   ["privateNetwork", "Private network", true],
-  ["backups", "Backups", true],
   ["aiAssistant", "AI assistant", false],
   ["cloudMachines", "Cloud machines (AWS)", false],
+  ["tunnels", "Tunnels", false],
+  ["mcp", "AI access (MCP)", false],
+  ["shell", "Shells and terminals", false],
+  ["auditLog", "Audit log", false],
+  ["alerts", "Alerts", false],
+  ["schedules", "Scheduled restarts", false],
 ] as const
 
 type TLimitKey = (typeof LIMITS)[number][0]

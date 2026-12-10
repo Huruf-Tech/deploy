@@ -1,7 +1,7 @@
 import { ObjectId, type WithId } from "mongodb";
 import { createHashSync, SupportedHashAlg } from "@/core/utils/hash.ts";
 import { isDuplicateKeyError } from "@/database.ts";
-import { keyring } from "@/lib/services.ts";
+import { entitlements, keyring } from "@/lib/services.ts";
 import { readNumberSetting } from "@/lib/core/settings.ts";
 import { sealTo } from "@/lib/agents/sealing.ts";
 import { PROJECT_NETWORK } from "@/lib/agents/commands.ts";
@@ -230,8 +230,10 @@ export async function computeSpec(
 
     const services = specs.get(entries.at(-1)!.release._id.toHexString())!;
     const primary = services.find((s) => s.port) ?? services[0];
+    // The plan's features (PLAN §22): what it doesn't include, servers don't run.
+    const { features } = await entitlements.resolve(project.tenant);
     // Scheduled restarts (PLAN §10.1) on the servers it runs on, or the chosen ones.
-    const restart = project.restartSchedule;
+    const restart = features.schedules ? project.restartSchedule : undefined;
     const restarts = !!active && !!restart && !project.stopped &&
       (!restart.servers.length || has(restart.servers, server));
     for (const service of services) {
@@ -275,7 +277,7 @@ export async function computeSpec(
           memMb: project.runtime.memLimitMb || project.runtime.memReserveMb ||
             512,
         },
-        ...(project.autoscale && !project.stopped
+        ...(project.autoscale && features.autoscale && !project.stopped
           ? {
             autoscale: {
               min: project.autoscale.min,
