@@ -13,6 +13,7 @@ import {
   createCode,
   gatewayInfo,
   listTunnels,
+  mayAllowTeamTunnels,
   mayOpenTunnels,
   removeSshKey,
   setTunnelPassword,
@@ -48,6 +49,9 @@ export default new Router("/api", function tunnels(router) {
       domain: z.string(),
       sshPort: z.number(),
       may: z.boolean(),
+      allowTeam: z.boolean().describe(
+        "A lead who may allow the members they invited to open tunnels",
+      ),
       plan: z.boolean().describe("The workspace's plan includes tunnels"),
       limit: z.number(),
       gateway: z.object({
@@ -63,8 +67,9 @@ export default new Router("/api", function tunnels(router) {
       handler: async (req) => {
         const { tenant, user } = await who(req);
         const domain = await tunnelDomain();
-        const [may, gateway, hasKey, plan] = await Promise.all([
+        const [may, allowTeam, gateway, hasKey, plan] = await Promise.all([
           mayOpenTunnels(tenant, user),
+          mayAllowTeamTunnels(tenant, user),
           gatewayInfo(),
           sshKeyModel.countDocuments({ tenant, user }, { limit: 1 }),
           tunnelPlan(tenant),
@@ -73,6 +78,7 @@ export default new Router("/api", function tunnels(router) {
           domain,
           sshPort: await sshPort(),
           may,
+          allowTeam,
           plan: plan.included,
           limit: plan.perMember,
           gateway,

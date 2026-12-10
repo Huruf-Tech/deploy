@@ -11,6 +11,7 @@ import { entitlements, rateLimiter } from "@/lib/services.ts";
 import { tenantModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/tenant.ts";
 import { tenantMemberModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/tenantMember.ts";
 import { memberAccessModel } from "@/schemas/security/access.ts";
+import { memberGrants, openNow } from "@/lib/access/access.ts";
 import {
   $tunnelName,
   sshKeyModel,
@@ -101,24 +102,51 @@ export async function tunnelPlan(tenant: ObjectId) {
 }
 
 /**
- * Whether this person may open tunnels here: the plan includes them, and
- * they're the owner or a member allowed to. Losing either closes theirs at
- * the gateway's next report.
+ * Why this person may not open tunnels here now; "" when they may. The owner
+ * may; a member when allowed to and within working hours (theirs and their
+ * lead's, §32.5). Losing it closes theirs at the gateway's next report.
  */
-export async function mayOpenTunnels(tenant: ObjectId, user: ObjectId) {
-  if (!(await tunnelPlan(tenant)).included) return false;
+export async function tunnelRefusal(
+  tenant: ObjectId,
+  user: ObjectId,
+): Promise<string> {
+  if (!(await tunnelPlan(tenant)).included) {
+    return "The workspace's plan doesn't include tunnels";
+  }
   const doc = await tenantModel.findOne({ _id: tenant }, {
     projection: { createdBy: 1 },
   });
-  if (!doc) return false;
-  if (doc.createdBy.equals(user)) return true;
+  if (!doc) return NOT_ALLOWED;
+  if (doc.createdBy.equals(user)) return "";
   const member = await tenantMemberModel.findOne({ tenant, user }, {
+    projection: { user: 1, role: 1, createdBy: 1 },
+  });
+  if (!member) return NOT_ALLOWED;
+  const [allowed, grants] = await Promise.all([
+    memberAccessModel.countDocuments({ _id: member._id, tunnels: true }, {
+      limit: 1,
+    }),
+    memberGrants(tenant, member),
+  ]);
+  if (!allowed || !grants) return NOT_ALLOWED;
+  return openNow(grants.schedules) ? "" : "Outside working hours";
+}
+const NOT_ALLOWED = "Not allowed to open tunnels";
+
+export const mayOpenTunnels = async (tenant: ObjectId, user: ObjectId) =>
+  !await tunnelRefusal(tenant, user);
+
+/** A lead the owner lets allow their team to open tunnels, and who may themselves. */
+export async function mayAllowTeamTunnels(tenant: ObjectId, user: ObjectId) {
+  const lead = await tenantMemberModel.findOne({ tenant, user, role: "lead" }, {
     projection: { _id: 1 },
   });
-  return !!member && !!await memberAccessModel.countDocuments({
-    _id: member._id,
-    tunnels: true,
-  }, { limit: 1 });
+  return !!lead &&
+    !!await memberAccessModel.countDocuments({
+      _id: lead._id,
+      teamTunnels: true,
+    }, { limit: 1 }) &&
+    await mayOpenTunnels(tenant, user);
 }
 
 async function assertMay(tenant: ObjectId, user: ObjectId) {
@@ -135,7 +163,11 @@ async function assertMay(tenant: ObjectId, user: ObjectId) {
       "This workspace's plan doesn't include tunnels: upgrade it on the Billing page",
     );
   }
-  if (!await mayOpenTunnels(tenant, user)) {
+  const refusal = await tunnelRefusal(tenant, user);
+  if (refusal === "Outside working hours") {
+    throw Response.forbidden("Tunnels open within your working hours only");
+  }
+  if (refusal) {
     throw Response.forbidden(
       "You may not open tunnels here: ask the workspace owner",
     );
@@ -386,9 +418,10 @@ export async function tunnelHeartbeat(
     if (!(await tunnelPlan(tenant)).included) {
       return "The workspace's plan no longer includes tunnels";
     }
-    return await mayOpenTunnels(tenant, user)
-      ? ""
-      : "No longer allowed to open tunnels";
+    const refusal = await tunnelRefusal(tenant, user);
+    return refusal === NOT_ALLOWED
+      ? "No longer allowed to open tunnels"
+      : refusal;
   };
   const close: string[] = [];
   for (const id of ids) {

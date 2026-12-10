@@ -143,6 +143,8 @@ export type TMemberAccess = {
   sharedVariables?: "view" | "edit";
   /** May open tunnels (PLAN §38.4), as the owner always may. */
   tunnels?: boolean;
+  /** A lead may let the members they invited open tunnels (the owner decides). */
+  teamTunnels?: boolean;
   updatedAt: Date;
 };
 

@@ -360,6 +360,25 @@ Deno.test({
         "allowed, a lead allows their own members only",
         async () => {
           assertEquals((await allow(owner, leadId)).status, 200);
+          // Tunnels of their own don't let a lead allow their team: the owner does.
+          assertEquals((await allow(lead, mateId)).status, 403);
+          const team = (session: typeof owner, member: ObjectId) =>
+            session.call(
+              "PUT",
+              `/access/api/members/${member}/teamTunnels`,
+              { allowed: true },
+              as,
+            );
+          assertEquals((await team(lead, leadId)).status, 403, "owner only");
+          assertEquals((await team(owner, otherId)).status, 400, "no team");
+          assertEquals((await team(owner, leadId)).status, 200);
+          const { json: info } = await lead.call(
+            "GET",
+            "/tunnels/api/info",
+            undefined,
+            as,
+          );
+          assertEquals(info.allowTeam, true);
           assertEquals((await allow(lead, mateId)).status, 200);
           assertEquals(
             (await allow(lead, otherId)).status,
@@ -409,6 +428,66 @@ Deno.test({
             as,
           );
           assertEquals(mine.length, 0);
+        },
+      );
+
+      await t.step(
+        "outside working hours: no new tunnels, open ones close",
+        async () => {
+          const made = await mate.call("POST", "/tunnels/api/code", {
+            port: 5173,
+          }, as);
+          assertEquals(made.status, 200, JSON.stringify(made.json));
+          const opened = await openTunnel({
+            code: made.json.code,
+            port: 40051,
+          });
+          // Hours that start two hours from now (UTC).
+          const h = (new Date().getUTCHours() + 2) % 24;
+          const hh = (n: number) => String(n % 24).padStart(2, "0") + ":00";
+          const hours = await owner.call(
+            "PUT",
+            `/access/api/members/${mateId}/schedule`,
+            {
+              schedule: {
+                timezone: "UTC",
+                windows: [{
+                  days: [0, 1, 2, 3, 4, 5, 6],
+                  from: hh(h),
+                  to: hh(h + 1),
+                }],
+              },
+            },
+            as,
+          );
+          assertEquals(hours.status, 200, JSON.stringify(hours.json));
+
+          const refused = await mate.call("POST", "/tunnels/api/code", {
+            port: 5173,
+          }, as);
+          assertEquals(refused.status, 403);
+          assertMatch(JSON.stringify(refused.json), /working hours/);
+          const { close } = await tunnelHeartbeat([
+            { id: opened.id, bytesIn: 0, bytesOut: 0 },
+          ]);
+          assertEquals(close, [opened.id]);
+          const doc =
+            (await tunnelModel.findOne({ _id: new ObjectId(opened.id) }))!;
+          assertEquals(doc.reason, "Outside working hours");
+
+          // "Allow now" opens them again.
+          const now = await owner.call(
+            "PUT",
+            `/access/api/members/${mateId}/allowNow`,
+            { hours: 1 },
+            as,
+          );
+          assertEquals(now.status, 200, JSON.stringify(now.json));
+          assertEquals(
+            (await mate.call("POST", "/tunnels/api/code", { port: 5173 }, as))
+              .status,
+            200,
+          );
         },
       );
     } finally {

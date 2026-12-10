@@ -1,7 +1,7 @@
 import z from "zod";
 import { ObjectId } from "mongodb";
 import { Router } from "@/core/http/router.ts";
-import { mayOpenTunnels } from "@/lib/tunnels/tunnels.ts";
+import { mayAllowTeamTunnels } from "@/lib/tunnels/tunnels.ts";
 import { bodyAsJson, paramsAsJson } from "@/core/http/utils.ts";
 import { Response } from "@/core/http/response.ts";
 import { $objectId } from "@/core/utils/createCRUD.ts";
@@ -24,6 +24,7 @@ import {
   revoke,
   setSchedule,
   setSharedVariables,
+  setTeamTunnels,
   setTunnels,
 } from "@/lib/access/grants.ts";
 import {
@@ -77,6 +78,9 @@ export default new Router("/api", function access(router) {
     overrideUntil: z.string().optional(),
     sharedVariables: z.enum(["view", "edit"]),
     tunnels: z.boolean().describe("May open tunnels (PLAN §38)"),
+    teamTunnels: z.boolean().describe(
+      "A lead may let the members they invited open tunnels",
+    ),
     grants: z.number(),
   });
 
@@ -200,6 +204,7 @@ export default new Router("/api", function access(router) {
           : {}),
         sharedVariables: s?.sharedVariables ?? "view",
         tunnels: !!s?.tunnels,
+        teamTunnels: !!s?.teamTunnels,
         grants: counts.find((c) => c._id.equals(m._id))?.n ?? 0,
       };
     });
@@ -374,7 +379,7 @@ export default new Router("/api", function access(router) {
   );
 
   // May open tunnels (PLAN §38.4): the owner, or a lead for the members they
-  // invited, if the lead may open tunnels themselves.
+  // invited, if the owner lets them and the lead may open tunnels themselves.
   router.put("/members/:id/tunnels", function setTunnelAccess() {
     const $body = z.object({ allowed: z.boolean() });
     return {
@@ -384,13 +389,36 @@ export default new Router("/api", function access(router) {
         const { allowed } = $body.parse(await bodyAsJson(req));
         const access = await manager(req);
         if (
-          !access.owner && !await mayOpenTunnels(access.tenant, access.user)
+          !access.owner &&
+          !await mayAllowTeamTunnels(access.tenant, access.user)
         ) {
           throw Response.forbidden(
-            "You may not open tunnels yourself, so you can't allow others",
+            "The workspace owner hasn't let you allow tunnels for your team",
           );
         }
         await setTunnels(req, access, id, allowed);
+        return Response.json({ ok: true });
+      },
+    };
+  });
+
+  // Whether a lead may allow their team tunnels: the owner's call.
+  router.put("/members/:id/teamTunnels", function setTeamTunnelAccess() {
+    const $body = z.object({ allowed: z.boolean() });
+    return {
+      shape: () => ({ params: $params, body: $body }),
+      handler: async (req) => {
+        const { id } = $params.parse(paramsAsJson(req));
+        const { allowed } = $body.parse(await bodyAsJson(req));
+        const access = await need(req);
+        if (!access.owner) {
+          throw Response.forbidden("Only the owner can do that");
+        }
+        const lead = await managedMember(access, id);
+        if (lead.role !== "lead") {
+          throw Response.badRequest("Only a team lead has a team");
+        }
+        await setTeamTunnels(req, access, id, allowed);
         return Response.json({ ok: true });
       },
     };

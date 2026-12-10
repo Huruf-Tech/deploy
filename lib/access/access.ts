@@ -323,7 +323,7 @@ export const accessOf = (req: Request) =>
       };
     }
     const now = new Date();
-    const open = grants.schedules.every((s) => isOpenFor(s, now));
+    const open = openNow(grants.schedules, now);
     return {
       owner: false,
       tenant,
@@ -341,6 +341,10 @@ const isOpenFor = (s: TMemberAccess, at: Date) =>
   !s.schedule ||
   (!!s.overrideUntil && s.overrideUntil > at) ||
   inSchedule(s.schedule, at);
+
+/** Every schedule (the member's and their lead's) is open, or allowed now. */
+export const openNow = (schedules: TMemberAccess[], at = new Date()) =>
+  schedules.every((s) => isOpenFor(s, at));
 
 /** The next time every schedule is open, looking a week ahead in 15-minute steps. */
 export function nextOpening(schedules: TMemberAccess[], from: Date) {

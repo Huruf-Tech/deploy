@@ -2903,5 +2903,7 @@
   "Alerts": "Alerts",
   "Scheduled restarts": "Scheduled restarts",
   "Deletion requests": "Deletion requests",
-  "Platform settings": "Platform settings"
+  "Platform settings": "Platform settings",
+  "May allow the members they invited to open tunnels. Members they already allowed keep it until it's turned off for them.": "May allow the members they invited to open tunnels. Members they already allowed keep it until it's turned off for them.",
+  "May open tunnels: a public address for a port on their own computer, within their working hours. Turning it off closes theirs.": "May open tunnels: a public address for a port on their own computer, within their working hours. Turning it off closes theirs."
 }

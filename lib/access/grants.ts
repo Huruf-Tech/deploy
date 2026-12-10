@@ -334,6 +334,24 @@ export const setTunnels = (
     allowed ? "May open tunnels" : "May not open tunnels",
   );
 
+/** A lead may allow their team to open tunnels (the owner decides, §38.4). */
+export const setTeamTunnels = (
+  req: Request,
+  access: TManager,
+  member: ObjectId,
+  allowed: boolean,
+) =>
+  settings(
+    req,
+    access,
+    member,
+    allowed ? { teamTunnels: true } : {},
+    allowed ? {} : { teamTunnels: "" },
+    allowed
+      ? "May allow their team to open tunnels"
+      : "May not allow their team to open tunnels",
+  );
+
 /**
  * A member made a project: they get Deploy on it, and their lead (who bounds
  * them) gets it too, shareable, or the member couldn't see their own project.

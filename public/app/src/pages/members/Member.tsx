@@ -65,13 +65,13 @@ export default function MemberPage() {
   const navigate = useNavigate()
   const { owner } = useAccess()
   const { data, reload } = useCached(queries.accessMember(id))
-  // The owner, or a lead who may open tunnels themselves (PLAN §38.4).
+  // The owner, or a lead the owner lets allow their team (PLAN §38.4).
   const [leadMayTunnel, setLeadMayTunnel] = React.useState(false)
   React.useEffect(() => {
     if (owner) return
     ThunderSDK.tunnels
       .info()
-      .then((i) => setLeadMayTunnel(i.may))
+      .then((i) => setLeadMayTunnel(i.allowTeam))
       .catch(() => {})
   }, [owner])
   const canAllowTunnels = owner || leadMayTunnel
@@ -324,7 +324,7 @@ export default function MemberPage() {
           <label className="flex items-center justify-between gap-3 text-[13px]">
             <span>
               {t(
-                "May open tunnels: a public address for a port on their own computer. Turning it off closes theirs."
+                "May open tunnels: a public address for a port on their own computer, within their working hours. Turning it off closes theirs."
               )}
             </span>
             <Switch
@@ -342,6 +342,29 @@ export default function MemberPage() {
               }}
             />
           </label>
+          {owner && data.role === "lead" && (
+            <label className="mt-3 flex items-center justify-between gap-3 border-t pt-3 text-[13px]">
+              <span>
+                {t(
+                  "May allow the members they invited to open tunnels. Members they already allowed keep it until it's turned off for them."
+                )}
+              </span>
+              <Switch
+                checked={!!data.teamTunnels}
+                onCheckedChange={async (allowed) => {
+                  try {
+                    await ThunderSDK.access.setTeamTunnelAccess({
+                      params: { id },
+                      body: { allowed },
+                    })
+                    changed()
+                  } catch (e) {
+                    toast.error(errorMessage(e) ?? t("Could not save"))
+                  }
+                }}
+              />
+            </label>
+          )}
         </Panel>
       )}
 

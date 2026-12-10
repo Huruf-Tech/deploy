@@ -2903,5 +2903,7 @@
   "Alerts": "التنبيهات",
   "Scheduled restarts": "إعادة التشغيل المجدولة",
   "Deletion requests": "طلبات الحذف",
-  "Platform settings": "إعدادات المنصة"
+  "Platform settings": "إعدادات المنصة",
+  "May allow the members they invited to open tunnels. Members they already allowed keep it until it's turned off for them.": "يمكنه السماح للأعضاء الذين دعاهم بفتح الأنفاق. يحتفظ الأعضاء الذين سمح لهم بالفعل بذلك حتى يتم إيقافه لهم.",
+  "May open tunnels: a public address for a port on their own computer, within their working hours. Turning it off closes theirs.": "يمكنه فتح الأنفاق: عنوان عام لمنفذ على جهازه، ضمن ساعات عمله. إيقافه يغلق أنفاقه."
 }
