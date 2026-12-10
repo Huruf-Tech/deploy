@@ -37,6 +37,7 @@ export type createTunnelCode$body = {
     name?: string | undefined;
     port?: number;
     password?: boolean;
+    visitorPassword?: string | undefined;
 };
 export type createTunnelCode$return = {
     code: string;
@@ -56,6 +57,8 @@ export type setTunnelPasswordHandler$params = {
 };
 export type setTunnelPasswordHandler$body = {
     on: boolean;
+    /** Their own; without it one is generated */
+    password?: string | undefined;
 };
 export type setTunnelPasswordHandler$return = {
     login?: {
