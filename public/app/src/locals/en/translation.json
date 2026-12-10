@@ -2901,5 +2901,7 @@
   "AI access (MCP)": "AI access (MCP)",
   "Shells and terminals": "Shells and terminals",
   "Alerts": "Alerts",
-  "Scheduled restarts": "Scheduled restarts"
+  "Scheduled restarts": "Scheduled restarts",
+  "Deletion requests": "Deletion requests",
+  "Platform settings": "Platform settings"
 }

@@ -2901,5 +2901,7 @@
   "AI access (MCP)": "الوصول بالذكاء الاصطناعي (MCP)",
   "Shells and terminals": "الأصداف والطرفيات",
   "Alerts": "التنبيهات",
-  "Scheduled restarts": "إعادة التشغيل المجدولة"
+  "Scheduled restarts": "إعادة التشغيل المجدولة",
+  "Deletion requests": "طلبات الحذف",
+  "Platform settings": "إعدادات المنصة"
 }

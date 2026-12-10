@@ -29,6 +29,8 @@ import {
   IconFlag,
   IconUsers,
   IconWorldShare,
+  IconTrash,
+  IconSettingsCode,
 } from "@tabler/icons-react"
 import { ThunderSDK } from "thunder-sdk"
 
@@ -84,6 +86,17 @@ export const routes: TRoutesOverride = {
   accessControl: regroup("accessControl", "Admin", {
     name: "Roles",
     icon: IconShieldCheck,
+  }),
+  // Accounts and workspaces their owners deleted (thunder-core): cancellable
+  // during the grace period, then kept for retention and purged.
+  deletionRequests: regroup("deletionRequests", "Admin", {
+    name: "Deletion requests",
+    icon: IconTrash,
+  }),
+  // Platform settings stored in the database (Stripe keys and the like).
+  envs: regroup("envs", "Admin", {
+    name: "Platform settings",
+    icon: IconSettingsCode,
   }),
   // Members get policies.get for utility reads; only admins manage them.
   accessControlPolicies: regroup("accessControlPolicies", "Admin", {
