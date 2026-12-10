@@ -9,6 +9,8 @@ export type info$return = {
     domain: string;
     sshPort: number;
     may: boolean;
+    /** A lead who may allow the members they invited to open tunnels */
+    allowTeam: boolean;
     /** The workspace's plan includes tunnels */
     plan: boolean;
     limit: number;
