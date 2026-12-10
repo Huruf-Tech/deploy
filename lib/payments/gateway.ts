@@ -67,6 +67,13 @@ export interface PaymentGateway {
   isConfigured(): Promise<boolean>;
   /** What the browser needs to show the gateway's own card form. */
   publicConfig(): Promise<{ publishableKey: string }>;
+  /**
+   * The keys' mode (Stripe: "test" or "live"). Customers and cards of one mode
+   * don't exist in the other.
+   */
+  mode?(): Promise<string>;
+  /** The customer exists for the current keys. */
+  hasCustomer?(customerRef: string): Promise<boolean>;
   /** Creates the customer once per tenant (idempotent under concurrency). */
   createCustomer(opts: {
     tenant: ObjectId;

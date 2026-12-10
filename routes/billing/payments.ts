@@ -214,10 +214,9 @@ export default new Router("/api", function payments(router) {
       shape: () => ({ return: $return }),
       handler: async (req) => {
         const { tenant } = await owner(req);
-        const [account, cards] = await Promise.all([
-          paymentService.account(tenant._id),
-          paymentService.cards(tenant._id),
-        ]);
+        // In turn: reading the account may drop cards from the other mode.
+        const account = await paymentService.account(tenant._id);
+        const cards = await paymentService.cards(tenant._id);
         return Response.json({
           autoPay: account?.autoPay ?? true,
           actionRequired: account?.actionRequired

@@ -57,6 +57,25 @@ export class StripeGateway implements PaymentGateway {
     };
   }
 
+  async mode() {
+    const key = await readTextSetting("STRIPE_SECRET_KEY", "");
+    return /^(sk|rk)_live_/.test(key) ? "live" : "test";
+  }
+
+  async hasCustomer(customerRef: string) {
+    try {
+      const customer = await (await this.client()).customers.retrieve(
+        customerRef,
+      );
+      return !customer.deleted;
+    } catch (error) {
+      if ((error as { code?: string }).code === "resource_missing") {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   async createCustomer(opts: {
     tenant: ObjectId;
     email?: string;

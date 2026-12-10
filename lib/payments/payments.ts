@@ -116,8 +116,31 @@ export class PaymentService {
     return gateway;
   }
 
-  account(tenant: ObjectId) {
-    return billingAccountModel.findOne({ tenant });
+  /**
+   * The tenant's gateway account. One made with the other mode's keys (test
+   * before live) is dropped with its cards: they can't be used, and the next
+   * card the owner adds gets a customer in the current mode.
+   */
+  async account(tenant: ObjectId) {
+    const account = await billingAccountModel.findOne({ tenant });
+    const gateway = account &&
+      this.gateways.find((g) => g.id === account.gateway);
+    if (!account || !gateway?.mode || !gateway.hasCustomer) return account;
+    const mode = await gateway.mode();
+    if (account.mode === mode) return account;
+    // Accounts from before modes were recorded: ask the gateway once.
+    if (await gateway.hasCustomer(account.customerRef)) {
+      await billingAccountModel.updateOne({ _id: account._id }, {
+        $set: { mode },
+      });
+      return { ...account, mode };
+    }
+    Logger.warn(
+      `[payments] ${tenant}: its ${account.gateway} customer isn't in ${mode} mode; starting over`,
+    );
+    await paymentCardModel.deleteMany({ tenant });
+    await billingAccountModel.deleteOne({ _id: account._id });
+    return null;
   }
 
   /** The tenant's gateway customer, created on first use. */
@@ -130,6 +153,7 @@ export class PaymentService {
 
     const gateway = this.primary;
     const customerRef = await gateway.createCustomer({ tenant, ...contact });
+    const mode = await gateway.mode?.();
     const now = new Date();
     // Upsert: a concurrent first visit got the same customer (gateway
     // idempotency) and lands on the same document.
@@ -140,6 +164,7 @@ export class PaymentService {
           tenant,
           gateway: gateway.id,
           customerRef,
+          ...(mode ? { mode } : {}),
           autoPay: true,
           createdAt: now,
         },
@@ -156,6 +181,7 @@ export class PaymentService {
   }
 
   async hasValidCard(tenant: ObjectId) {
+    await this.account(tenant); // drops cards from the other mode's keys
     const cards = await paymentCardModel.find(
       { tenant },
       { projection: { expMonth: 1, expYear: 1 } },

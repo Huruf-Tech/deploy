@@ -15,6 +15,8 @@ export const $billingAccount = z.object({
   gateway: $gatewayId,
   /** The gateway's customer id (a Stripe `cus_…`). */
   customerRef: z.string(),
+  /** The gateway's mode the customer belongs to (Stripe: "test" or "live"). */
+  mode: z.string().optional(),
   /** Charge the default card when a renewal or payment is short. */
   autoPay: z.boolean(),
   /** An off-session charge the bank wants the owner to confirm. */

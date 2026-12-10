@@ -43,6 +43,14 @@ class FakeGateway implements PaymentGateway {
   defaults = new Map<string, string>();
   removed: string[] = [];
 
+  /** The keys' mode; customers exist only in the one they were made in. */
+  modeNow = "test";
+  mode() {
+    return Promise.resolve(this.modeNow);
+  }
+  hasCustomer() {
+    return Promise.resolve(this.modeNow === "test");
+  }
   isConfigured() {
     return Promise.resolve(true);
   }
@@ -782,6 +790,35 @@ Deno.test({
             { cookie: "", "x-tenant-id": "" },
           );
           assertEquals(forged.status, 400, JSON.stringify(forged.json));
+        },
+      );
+
+      await t.step(
+        "live keys: a test-mode customer and its cards start over",
+        async () => {
+          await payments.ensureAccount(tenant, {});
+          await paymentCardModel.insertOne({
+            tenant,
+            gateway: "stripe",
+            providerRef: "pm_test_old",
+            brand: "visa",
+            last4: "4242",
+            expMonth: 12,
+            expYear: new Date().getUTCFullYear() + 5,
+            isDefault: true,
+            createdAt: new Date(),
+            // deno-lint-ignore no-explicit-any
+          } as any);
+          assertEquals(await payments.hasValidCard(tenant), true);
+          gateway.modeNow = "live";
+          assertEquals(await payments.hasValidCard(tenant), false);
+          assertEquals(await billingAccountModel.countDocuments({ tenant }), 0);
+          assertEquals(
+            (await payments.ensureAccount(tenant, {})).mode,
+            "live",
+          );
+          // Same mode: no gateway question, nothing dropped.
+          assertEquals((await payments.account(tenant))?.mode, "live");
         },
       );
     } finally {
