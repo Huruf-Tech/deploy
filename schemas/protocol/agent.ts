@@ -762,7 +762,9 @@ export const $workloadStatusEvent = z.object({
     workload: z.string(),
     release: z.number().int(),
     state: z.enum(["starting", "healthy", "failed"]),
-    error: z.string().max(500).optional(),
+    error: z.string().max(4_000).optional().describe(
+      "Why it failed, with the container's last output",
+    ),
   }),
 });
 

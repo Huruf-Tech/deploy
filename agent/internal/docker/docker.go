@@ -350,9 +350,10 @@ func probe(ctx context.Context, i inspected, ip string, rel protocol.WorkloadRel
 	}
 }
 
-// tail is the container's last log lines, so a failed deploy says why.
+// tail is the container's last log lines, so a failed deploy says why: enough
+// for a whole stack trace, even with a restart's start-up lines after it.
 func (d *Docker) tail(ctx context.Context, id string) string {
-	out, _ := run(context.WithoutCancel(ctx), nil, "docker", "logs", "--tail", "15", id)
+	out, _ := run(context.WithoutCancel(ctx), nil, "docker", "logs", "--tail", "60", id)
 	var lines []string
 	for _, line := range strings.Split(ansi.ReplaceAllString(out, ""), "\n") {
 		// tini's notice when an image brings its own init under our --init.
@@ -362,7 +363,7 @@ func (d *Docker) tail(ctx context.Context, id string) string {
 		}
 		lines = append(lines, line)
 	}
-	out = sh.Tail(strings.TrimSpace(strings.Join(lines, "\n")), 400)
+	out = sh.Tail(strings.TrimSpace(strings.Join(lines, "\n")), 3_800)
 	if out == "" {
 		return "no output"
 	}

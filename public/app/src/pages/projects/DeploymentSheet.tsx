@@ -246,7 +246,7 @@ export function DeploymentSheet({
               {data.errorSummary && data.status !== "cancelled" && (
                 <p
                   dir="ltr"
-                  className="rounded-lg bg-destructive-soft p-3 font-mono text-xs whitespace-pre-wrap text-destructive-foreground"
+                  className="max-h-80 overflow-auto rounded-lg bg-destructive-soft p-3 font-mono text-xs whitespace-pre-wrap wrap-break-word text-destructive-foreground"
                 >
                   {data.errorSummary}
                 </p>

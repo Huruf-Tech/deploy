@@ -777,6 +777,7 @@ type WorkloadStatusEventData struct {
 	// One of: starting, healthy, failed
 	State string `json:"state"`
 
+	// Why it failed, with the container's last output
 	Error string `json:"error,omitempty"`
 }
 

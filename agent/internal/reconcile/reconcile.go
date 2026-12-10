@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -795,8 +796,8 @@ func (r *Reconciler) report(spec protocol.DesiredSpec, w protocol.Workload, rel 
 	}
 	if err != nil {
 		msg := err.Error()
-		if len(msg) > 500 {
-			msg = msg[:497] + "…"
+		if len(msg) > 4_000 { // the protocol's cap
+			msg = strings.ToValidUTF8(msg[:3_996], "") + "…"
 		}
 		event.Data.Error = msg
 		r.Log.Warn("workload failed", "workload", w.Name, "release", rel.Release, "error", msg)

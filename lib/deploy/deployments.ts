@@ -741,7 +741,7 @@ export async function onWorkloadStatus(
     await deploymentModel.updateOne({ _id: deployment._id }, {
       $set: {
         "rollout.servers.$[s].state": "failed",
-        "rollout.servers.$[s].error": error.slice(0, 500),
+        "rollout.servers.$[s].error": error.slice(0, 4_000),
       },
     }, { arrayFilters: [{ "s.server": server }] });
     const name =
@@ -928,7 +928,7 @@ export async function fail(
       $set: {
         status,
         finishedAt: now(),
-        errorSummary: error.slice(0, 480),
+        errorSummary: error.slice(0, 4_000),
       },
       $unset: { active: "", deadlineAt: "" },
     },

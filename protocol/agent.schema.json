@@ -1243,8 +1243,9 @@
                         ]
                       },
                       "error": {
+                        "description": "Why it failed, with the container's last output",
                         "type": "string",
-                        "maxLength": 500
+                        "maxLength": 4000
                       }
                     },
                     "required": [
@@ -2302,8 +2303,9 @@
               ]
             },
             "error": {
+              "description": "Why it failed, with the container's last output",
               "type": "string",
-              "maxLength": 500
+              "maxLength": 4000
             }
           },
           "required": [

@@ -106,7 +106,7 @@ export const $deployment = z.object({
   durationMs: z.number().int().optional(),
   /** Builds and rollouts fail past this; checked whenever the deployment is read. */
   deadlineAt: z.date().optional(),
-  errorSummary: z.string().max(500).optional(),
+  errorSummary: z.string().max(4_000).optional(),
 });
 
 export type TRelease = z.output<typeof $release>;
