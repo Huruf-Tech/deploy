@@ -163,6 +163,26 @@ export const accessModule = (sdk) => {
                 return res;
             }, data);
         },
+        setTunnelAccess(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("access", "setTunnelAccess");
+                const method = "put";
+                const toPath = compile("access/api/members/:id/tunnels");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
     };
     methods.me.__scope = "access";
     methods.members.__scope = "access";
@@ -172,5 +192,6 @@ export const accessModule = (sdk) => {
     methods.setWorkingHours.__scope = "access";
     methods.allowOutsideHours.__scope = "access";
     methods.setSharedVariableAccess.__scope = "access";
+    methods.setTunnelAccess.__scope = "access";
     return methods;
 };

@@ -50,6 +50,8 @@ export type members$return = {
     } | undefined;
     overrideUntil?: string | undefined;
     sharedVariables: "view" | "edit";
+    /** May open tunnels (PLAN §38) */
+    tunnels: boolean;
     grants: number;
 }[];
 export type member$params = {
@@ -75,6 +77,8 @@ export type member$return = {
     } | undefined;
     overrideUntil?: string | undefined;
     sharedVariables: "view" | "edit";
+    /** May open tunnels (PLAN §38) */
+    tunnels: boolean;
     grants: number;
     access: {
         _id: string;
@@ -139,6 +143,12 @@ export type setSharedVariableAccess$params = {
 export type setSharedVariableAccess$body = {
     mode: "view" | "edit";
 };
+export type setTunnelAccess$params = {
+    id?: string;
+};
+export type setTunnelAccess$body = {
+    allowed: boolean;
+};
 
 export const accessModule = (sdk: typeof BaseSDK) => {
     const type = {} as unknown as {
@@ -155,6 +165,8 @@ export const accessModule = (sdk: typeof BaseSDK) => {
         allowOutsideHours$body: allowOutsideHours$body,
         setSharedVariableAccess$params: setSharedVariableAccess$params,
         setSharedVariableAccess$body: setSharedVariableAccess$body,
+        setTunnelAccess$params: setTunnelAccess$params,
+        setTunnelAccess$body: setTunnelAccess$body,
     };
 
     const methods = {
@@ -383,6 +395,34 @@ export const accessModule = (sdk: typeof BaseSDK) => {
             return res;
         }, data);
     },
+        setTunnelAccess(data: {
+        params: setTunnelAccess$params,
+        query?: undefined,
+        body: setTunnelAccess$body,
+    } & TRequestOptions<unknown>) {
+        return sdk.resolveAxiosResponse(async () => {
+            sdk.checkPermission("access", "setTunnelAccess");
+
+            const method = "put";
+            const toPath = compile("access/api/members/:id/tunnels");
+            const requestPayload = {
+                method,
+                url: toPath(sdk.resolvePathParams(data?.params)),
+                params: data?.query,
+                data: data?.body,
+                signal: data?.signal,
+                ...(data?.axiosConfig
+                ? sdk.resolveAxiosConfig(data.axiosConfig)
+                : undefined),
+            };
+
+            sdk.log("Sending Request:", requestPayload);
+
+            const res = await sdk._axios!.request(requestPayload);
+
+            return res;
+        }, data);
+    },
     } as const;
 
     (methods.me as any).__scope = "access";
@@ -393,6 +433,7 @@ export const accessModule = (sdk: typeof BaseSDK) => {
     (methods.setWorkingHours as any).__scope = "access";
     (methods.allowOutsideHours as any).__scope = "access";
     (methods.setSharedVariableAccess as any).__scope = "access";
+    (methods.setTunnelAccess as any).__scope = "access";
 
 
 

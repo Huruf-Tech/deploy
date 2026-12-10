@@ -47,6 +47,7 @@ import { auditEventsModule } from "./modules/auditEvents.js";
 import { controlPlaneModule } from "./modules/controlPlane.js";
 import { accessModule } from "./modules/access.js";
 import { securityModule } from "./modules/security.js";
+import { tunnelsModule } from "./modules/tunnels.js";
 import { wellKnownModule } from "./modules/.well-known.js";
 import { accessControlModule } from "./modules/accessControl.js";
 import { accessControlPoliciesModule } from "./modules/accessControlPolicies.js";
@@ -111,6 +112,7 @@ export class ThunderSDK extends BaseSDK {
         "controlPlane",
         "access",
         "security",
+        "tunnels",
         "wellKnown",
         "accessControl",
         "accessControlPolicies",
@@ -171,6 +173,7 @@ export class ThunderSDK extends BaseSDK {
     static controlPlane: ReturnType<typeof controlPlaneModule> = controlPlaneModule(this);
     static access: ReturnType<typeof accessModule> = accessModule(this);
     static security: ReturnType<typeof securityModule> = securityModule(this);
+    static tunnels: ReturnType<typeof tunnelsModule> = tunnelsModule(this);
     static wellKnown: ReturnType<typeof wellKnownModule> = wellKnownModule(this);
     static accessControl: ReturnType<typeof accessControlModule> = accessControlModule(this);
     static accessControlPolicies: ReturnType<typeof accessControlPoliciesModule> = accessControlPoliciesModule(this);

@@ -43,6 +43,66 @@ export const ingressModule = (sdk) => {
                 return res;
             }, data);
         },
+        openTunnelGateway(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("ingress", "openTunnelGateway");
+                const method = "post";
+                const toPath = compile("ingress/api/tunnels/open");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
+        tunnelGatewayHeartbeat(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("ingress", "tunnelGatewayHeartbeat");
+                const method = "post";
+                const toPath = compile("ingress/api/tunnels/heartbeat");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
+        tunnelGatewayEnded(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("ingress", "tunnelGatewayEnded");
+                const method = "post";
+                const toPath = compile("ingress/api/tunnels/ended");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
         frp(data) {
             return sdk.resolveAxiosResponse(async () => {
                 sdk.checkPermission("ingress", "frp");
@@ -66,6 +126,9 @@ export const ingressModule = (sdk) => {
     };
     methods.acmeChallenge.__scope = "ingress";
     methods.traefik.__scope = "ingress";
+    methods.openTunnelGateway.__scope = "ingress";
+    methods.tunnelGatewayHeartbeat.__scope = "ingress";
+    methods.tunnelGatewayEnded.__scope = "ingress";
     methods.frp.__scope = "ingress";
     sdk["_moduleGroup"].set(methods, "Ingress");
     return methods;

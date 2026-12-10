@@ -8,7 +8,7 @@ export type list$query = {
     /** Every action of a router, e.g. projects */
     area?: string | undefined;
     action?: string | undefined;
-    via?: ("dashboard" | "apiKey" | "oauth" | "mcp") | undefined;
+    via?: ("dashboard" | "apiKey" | "oauth" | "mcp" | "ssh") | undefined;
     outcome?: ("done" | "refused" | "failed") | undefined;
     /** The last day, week or month (instead of since) */
     within?: ("24h" | "7d" | "30d") | undefined;
@@ -41,7 +41,7 @@ export type list$return = {
         userEmail?: string | undefined;
         userDeleted?: boolean | undefined;
         via: {
-            kind: "dashboard" | "apiKey" | "oauth" | "mcp";
+            kind: "dashboard" | "apiKey" | "oauth" | "mcp" | "ssh";
             tool?: string | undefined;
             id?: string | undefined;
             name?: string | undefined;
@@ -63,7 +63,7 @@ export type exportCsv$query = {
     /** Every action of a router, e.g. projects */
     area?: string | undefined;
     action?: string | undefined;
-    via?: ("dashboard" | "apiKey" | "oauth" | "mcp") | undefined;
+    via?: ("dashboard" | "apiKey" | "oauth" | "mcp" | "ssh") | undefined;
     outcome?: ("done" | "refused" | "failed") | undefined;
     /** The last day, week or month (instead of since) */
     within?: ("24h" | "7d" | "30d") | undefined;

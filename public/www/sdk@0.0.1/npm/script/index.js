@@ -48,6 +48,7 @@ const auditEvents_js_1 = require("./modules/auditEvents.js");
 const controlPlane_js_1 = require("./modules/controlPlane.js");
 const access_js_1 = require("./modules/access.js");
 const security_js_1 = require("./modules/security.js");
+const tunnels_js_1 = require("./modules/tunnels.js");
 const _well_known_js_1 = require("./modules/.well-known.js");
 const accessControl_js_1 = require("./modules/accessControl.js");
 const accessControlPolicies_js_1 = require("./modules/accessControlPolicies.js");
@@ -183,6 +184,7 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "controlPlane",
         "access",
         "security",
+        "tunnels",
         "wellKnown",
         "accessControl",
         "accessControlPolicies",
@@ -437,6 +439,12 @@ Object.defineProperty(ThunderSDK, "security", {
     configurable: true,
     writable: true,
     value: (0, security_js_1.securityModule)(_a)
+});
+Object.defineProperty(ThunderSDK, "tunnels", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: (0, tunnels_js_1.tunnelsModule)(_a)
 });
 Object.defineProperty(ThunderSDK, "wellKnown", {
     enumerable: true,

@@ -45,6 +45,8 @@ export type members$return = {
     } | undefined;
     overrideUntil?: string | undefined;
     sharedVariables: "view" | "edit";
+    /** May open tunnels (PLAN §38) */
+    tunnels: boolean;
     grants: number;
 }[];
 export type member$params = {
@@ -70,6 +72,8 @@ export type member$return = {
     } | undefined;
     overrideUntil?: string | undefined;
     sharedVariables: "view" | "edit";
+    /** May open tunnels (PLAN §38) */
+    tunnels: boolean;
     grants: number;
     access: {
         _id: string;
@@ -134,6 +138,12 @@ export type setSharedVariableAccess$params = {
 export type setSharedVariableAccess$body = {
     mode: "view" | "edit";
 };
+export type setTunnelAccess$params = {
+    id?: string;
+};
+export type setTunnelAccess$body = {
+    allowed: boolean;
+};
 export declare const accessModule: (sdk: typeof BaseSDK) => {
     readonly type: {
         me$return: me$return;
@@ -149,6 +159,8 @@ export declare const accessModule: (sdk: typeof BaseSDK) => {
         allowOutsideHours$body: allowOutsideHours$body;
         setSharedVariableAccess$params: setSharedVariableAccess$params;
         setSharedVariableAccess$body: setSharedVariableAccess$body;
+        setTunnelAccess$params: setTunnelAccess$params;
+        setTunnelAccess$body: setTunnelAccess$body;
     };
     readonly me: (data?: {
         params?: undefined;
@@ -231,6 +243,17 @@ export declare const accessModule: (sdk: typeof BaseSDK) => {
         params: setSharedVariableAccess$params;
         query?: undefined;
         body: setSharedVariableAccess$body;
+    } & TRequestOptions<unknown>) => {
+        readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
+        readonly data: Promise<unknown>;
+        then: <TResult1 = unknown, TResult2 = never>(onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>;
+        catch: <TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | null | undefined) => Promise<unknown>;
+        finally: (onfinally?: (() => void) | null | undefined) => Promise<unknown>;
+    };
+    readonly setTunnelAccess: (data: {
+        params: setTunnelAccess$params;
+        query?: undefined;
+        body: setTunnelAccess$body;
     } & TRequestOptions<unknown>) => {
         readonly raw: Promise<import("axios").AxiosResponse<unknown, any, {}, any>>;
         readonly data: Promise<unknown>;
