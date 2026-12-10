@@ -25,6 +25,7 @@ export type get$return = {
         cloudConnections: number;
         cloudMachines: number;
         auditLogDays: number;
+        tunnelsPerMember: number;
     };
     features: {
         blueGreen: boolean;
@@ -33,6 +34,12 @@ export type get$return = {
         backups: boolean;
         aiAssistant: boolean;
         cloudMachines: boolean;
+        tunnels: boolean;
+        mcp: boolean;
+        shell: boolean;
+        auditLog: boolean;
+        alerts: boolean;
+        schedules: boolean;
     };
     period?: {
         periodStart: Date;
@@ -97,6 +104,7 @@ export type plans$return = {
         cloudConnections: number;
         cloudMachines: number;
         auditLogDays: number;
+        tunnelsPerMember: number;
     };
     features: {
         blueGreen: boolean;
@@ -105,6 +113,12 @@ export type plans$return = {
         backups: boolean;
         aiAssistant: boolean;
         cloudMachines: boolean;
+        tunnels: boolean;
+        mcp: boolean;
+        shell: boolean;
+        auditLog: boolean;
+        alerts: boolean;
+        schedules: boolean;
     };
     commission: number;
     isFree: boolean;

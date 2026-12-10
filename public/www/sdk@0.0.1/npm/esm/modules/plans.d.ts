@@ -38,6 +38,7 @@ export type create$body = {
         cloudConnections?: number;
         cloudMachines?: number;
         auditLogDays?: number;
+        tunnelsPerMember?: number;
     };
     features?: {
         blueGreen?: boolean;
@@ -46,6 +47,12 @@ export type create$body = {
         backups?: boolean;
         aiAssistant?: boolean;
         cloudMachines?: boolean;
+        tunnels?: boolean;
+        mcp?: boolean;
+        shell?: boolean;
+        auditLog?: boolean;
+        alerts?: boolean;
+        schedules?: boolean;
     };
     commission?: number;
     isFree?: boolean;
@@ -107,6 +114,7 @@ export type get$return = {
             cloudConnections: number;
             cloudMachines: number;
             auditLogDays: number;
+            tunnelsPerMember: number;
         };
         features: {
             blueGreen: boolean;
@@ -115,6 +123,12 @@ export type get$return = {
             backups: boolean;
             aiAssistant: boolean;
             cloudMachines: boolean;
+            tunnels: boolean;
+            mcp: boolean;
+            shell: boolean;
+            auditLog: boolean;
+            alerts: boolean;
+            schedules: boolean;
         };
         commission: number;
         isFree: boolean;
@@ -166,6 +180,7 @@ export type update$body = {
         cloudConnections?: number;
         cloudMachines?: number;
         auditLogDays?: number;
+        tunnelsPerMember?: number;
     } | undefined) | undefined;
     features?: ({
         blueGreen?: boolean;
@@ -174,6 +189,12 @@ export type update$body = {
         backups?: boolean;
         aiAssistant?: boolean;
         cloudMachines?: boolean;
+        tunnels?: boolean;
+        mcp?: boolean;
+        shell?: boolean;
+        auditLog?: boolean;
+        alerts?: boolean;
+        schedules?: boolean;
     } | undefined) | undefined;
     commission?: (number | undefined) | undefined;
     isFree?: (boolean | undefined) | undefined;

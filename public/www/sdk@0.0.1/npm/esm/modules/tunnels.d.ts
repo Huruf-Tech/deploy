@@ -4,6 +4,8 @@ export type info$return = {
     domain: string;
     sshPort: number;
     may: boolean;
+    /** The workspace's plan includes tunnels */
+    plan: boolean;
     limit: number;
     gateway: {
         up: boolean;
