@@ -166,6 +166,7 @@ export async function createCode(opts: {
     tenant: opts.tenant,
     user: opts.user,
     ...(opts.name ? { name: opts.name } : {}),
+    port: opts.port,
     ...(secret ? { basicAuth: secret.basicAuth } : {}),
     expiresAt,
   });
@@ -232,6 +233,7 @@ export async function openTunnel(opts: {
   const now = new Date();
   let tenant: ObjectId, user: ObjectId, name: string | undefined;
   let basicAuth: TTunnel["basicAuth"];
+  let localPort: number | undefined;
   if (opts.code) {
     const code = await tunnelCodeModel.findOneAndUpdate(
       {
@@ -247,6 +249,7 @@ export async function openTunnel(opts: {
       );
     }
     ({ tenant, user, name, basicAuth } = code);
+    localPort = code.port;
   } else if (opts.key) {
     const key = await sshKeyModel.findOne({ fingerprint: opts.key });
     if (!key) {
@@ -290,6 +293,7 @@ export async function openTunnel(opts: {
     name,
     hostname: `${name}.${domain}`,
     port: opts.port,
+    ...(localPort ? { localPort } : {}),
     status: "open",
     via: opts.code ? "code" : "key",
     ...(opts.key ? { keyFingerprint: opts.key } : {}),
@@ -314,6 +318,7 @@ export async function openTunnel(opts: {
     id: String(insertedId),
     url: `https://${doc.hostname}`,
     ...(basicAuth ? { protected: true } : {}),
+    ...(localPort ? { localPort } : {}),
   };
 }
 

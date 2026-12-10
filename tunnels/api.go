@@ -34,6 +34,8 @@ type OpenResult struct {
 	ID        string `json:"id"`
 	URL       string `json:"url"`
 	Protected bool   `json:"protected,omitempty"`
+	// The app's port on the member's computer, when their code said it.
+	LocalPort int `json:"localPort,omitempty"`
 }
 
 type Traffic struct {

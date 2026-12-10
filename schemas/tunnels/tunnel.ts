@@ -24,6 +24,8 @@ export const $tunnel = z.object({
   hostname: z.string(),
   /** The gateway's port for it, on the ingress network. */
   port: z.number().int(),
+  /** The member's app port on their computer, when a code said it. */
+  localPort: z.number().int().optional(),
   /** Closed: by Ctrl+C or a disconnect, from the dashboard, or by a rule. */
   status: z.enum(["open", "closed"]),
   via: z.enum(["code", "key"]),
@@ -50,6 +52,8 @@ export type TTunnelCode = {
   tenant: ObjectId;
   user: ObjectId;
   name?: string;
+  /** The app's port on the member's computer, as the command forwards it. */
+  port?: number;
   basicAuth?: z.output<typeof $basicAuth>;
   expiresAt: Date;
   usedAt?: Date;

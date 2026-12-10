@@ -35,7 +35,7 @@ func (f *fakeAPI) Open(_ context.Context, r OpenRequest) (OpenResult, error) {
 		return OpenResult{}, Refused{"This code was used or expired"}
 	}
 	f.opened = append(f.opened, r)
-	return OpenResult{ID: "t" + strconv.Itoa(len(f.opened)), URL: "https://calm-river.tunnel.test"}, nil
+	return OpenResult{ID: "t" + strconv.Itoa(len(f.opened)), URL: "https://calm-river.tunnel.test", LocalPort: 3700}, nil
 }
 
 func (f *fakeAPI) Heartbeat(_ context.Context, _ []Traffic, _ string) ([]string, error) {
@@ -234,5 +234,56 @@ func TestRefusalsAndClosingFromTheDashboard(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("closing from the dashboard didn't drop the connection")
+	}
+}
+
+func TestARefusedAppIsExplainedInTheTerminal(t *testing.T) {
+	fake, addr := start(t)
+	client, err := dial(t, addr, goodCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	s, _ := client.NewSession()
+	stdout, _ := s.StdoutPipe()
+	_ = s.Shell()
+	// The forward without a listener behind it: the member's side refuses
+	// each visitor, as a laptop with nothing on that port does.
+	ok, _, err := client.SendRequest("tcpip-forward", true,
+		ssh.Marshal(struct {
+			Addr string
+			Port uint32
+		}{"0.0.0.0", 80}))
+	if err != nil || !ok {
+		t.Fatalf("forward refused: %v", err)
+	}
+	r := bufio.NewReader(stdout)
+	opened, _ := r.ReadString('\n')
+	for !strings.Contains(opened, "https://") {
+		opened, _ = r.ReadString('\n')
+	}
+	if !strings.Contains(opened, "this computer's port 3700") {
+		t.Fatalf("the open line says the local port: %q", opened)
+	}
+
+	fake.mu.Lock()
+	port := fake.opened[0].Port
+	fake.mu.Unlock()
+	visitor, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	visitor.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	var printed string
+	for time.Now().Before(deadline) && !strings.Contains(printed, "127.0.0.1 instead of localhost") {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			break
+		}
+		printed += line
+	}
+	if !strings.Contains(printed, "port 3700 on this computer refused") {
+		t.Fatalf("printed %q", printed)
 	}
 }

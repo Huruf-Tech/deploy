@@ -79,6 +79,9 @@ export default new Router("/api", function ingress(router) {
       id: z.string(),
       url: z.string(),
       protected: z.boolean().optional(),
+      localPort: z.number().optional().describe(
+        "The app's port on the member's computer, when known",
+      ),
     });
     return {
       shape: () => ({ body: $body, return: $return }),

@@ -50,6 +50,29 @@ type tunnel struct {
 	bindPort uint32
 	in, out  atomic.Int64
 	say      func(string)
+	// The app's port on the member's computer, when known; and the last
+	// time they were told it can't be reached (at most every 30 s).
+	localPort int
+	toldAt    atomic.Int64
+}
+
+// unreachable tells the member, in their terminal, why visitors get a Bad
+// Gateway: their computer refused the connection to their app.
+func (t *tunnel) unreachable() {
+	now := time.Now().Unix()
+	last := t.toldAt.Load()
+	if now-last < 30 || !t.toldAt.CompareAndSwap(last, now) {
+		return
+	}
+	port := "your app's port"
+	if t.localPort > 0 {
+		port = "port " + strconv.Itoa(t.localPort)
+	}
+	t.say("")
+	t.say("  A visitor got \"Bad Gateway\": " + port + " on this computer refused the connection.")
+	t.say("  Is your app running on that port? If it is, close this (Ctrl+C) and run")
+	t.say("  the command again with 127.0.0.1 instead of localhost.")
+	t.say("")
 }
 
 func (g *Gateway) config() *ssh.ServerConfig {
@@ -271,14 +294,18 @@ func (g *Gateway) open(ctx context.Context, conn *ssh.ServerConn, addr string, p
 	if port == 0 {
 		port = 80
 	}
-	t := &tunnel{id: res.ID, conn: conn, listener: l, bindAddr: addr, bindPort: port, say: out.say}
+	t := &tunnel{id: res.ID, conn: conn, listener: l, bindAddr: addr, bindPort: port, say: out.say, localPort: res.LocalPort}
 	g.mu.Lock()
 	g.tunnels[t.id] = t
 	g.mu.Unlock()
 	go g.serve(t)
 
 	out.say("")
-	out.say("  Your tunnel is open: " + res.URL)
+	if res.LocalPort > 0 {
+		out.say("  Your tunnel is open: " + res.URL + "  ->  this computer's port " + strconv.Itoa(res.LocalPort))
+	} else {
+		out.say("  Your tunnel is open: " + res.URL)
+	}
 	if res.Protected {
 		out.say("  Visitors need the password shown on the Tunnels page.")
 	}
@@ -319,6 +346,10 @@ func (g *Gateway) serve(t *tunnel) {
 			}{t.bindAddr, t.bindPort, host, uint32(originPort)})
 			ch, reqs, err := t.conn.OpenChannel("forwarded-tcpip", payload)
 			if err != nil {
+				var refused *ssh.OpenChannelError
+				if errors.As(err, &refused) {
+					t.unreachable()
+				}
 				return
 			}
 			go ssh.DiscardRequests(reqs)
