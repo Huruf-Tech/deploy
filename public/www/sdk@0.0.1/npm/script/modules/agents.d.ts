@@ -232,6 +232,7 @@ export type events$body = {
             workload: string;
             release: number;
             state: "starting" | "healthy" | "failed";
+            /** Why it failed, with the container's last output */
             error?: string | undefined;
         };
     } | {
