@@ -21,6 +21,7 @@ export type list$return = {
     userName: string;
     mine: boolean;
     via: "code" | "key";
+    localPort?: number | undefined;
     protected: boolean;
     bytesIn: number;
     bytesOut: number;

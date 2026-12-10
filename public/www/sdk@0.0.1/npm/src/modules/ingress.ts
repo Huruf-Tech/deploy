@@ -22,6 +22,8 @@ export type openTunnelGateway$return = {
     id: string;
     url: string;
     protected?: boolean | undefined;
+    /** The app's port on the member's computer, when known */
+    localPort?: number | undefined;
 };
 export type tunnelGatewayHeartbeat$body = {
     tunnels: {
