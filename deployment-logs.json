@@ -4,7 +4,7 @@
     "version": {
       "major": 0,
       "minor": 6,
-      "patch": 88
+      "patch": 89
     },
     "dockerOrganization": "oridune",
     "dockerImage": "huruf-deploy",
