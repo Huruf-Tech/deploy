@@ -420,14 +420,12 @@ func (g *Gateway) serve(t *tunnel) {
 			defer ch.Close()
 			done := make(chan struct{}, 2)
 			go func() {
-				n, _ := io.Copy(ch, visitor)
-				t.in.Add(n)
+				_, _ = io.Copy(counted{ch, &t.in}, visitor)
 				_ = ch.CloseWrite()
 				done <- struct{}{}
 			}()
 			go func() {
-				n, _ := io.Copy(visitor, ch)
-				t.out.Add(n)
+				_, _ = io.Copy(counted{visitor, &t.out}, ch)
 				if tc, ok := visitor.(*net.TCPConn); ok {
 					_ = tc.CloseWrite()
 				}
@@ -437,6 +435,20 @@ func (g *Gateway) serve(t *tunnel) {
 			<-done
 		}()
 	}
+}
+
+// counted adds each write to the tunnel's traffic as it happens: the proxy
+// keeps a visitor's connection open for reuse, so counting when it closes
+// showed nothing for as long as the tunnel was open.
+type counted struct {
+	w io.Writer
+	n *atomic.Int64
+}
+
+func (c counted) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n.Add(int64(n))
+	return n, err
 }
 
 func (g *Gateway) drop(t *tunnel) {

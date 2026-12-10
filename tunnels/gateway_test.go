@@ -26,6 +26,7 @@ type fakeAPI struct {
 	close  []string
 	ended  []Traffic
 	beats  int
+	last   []Traffic
 }
 
 func (f *fakeAPI) Open(_ context.Context, r OpenRequest) (OpenResult, error) {
@@ -38,10 +39,11 @@ func (f *fakeAPI) Open(_ context.Context, r OpenRequest) (OpenResult, error) {
 	return OpenResult{ID: "t" + strconv.Itoa(len(f.opened)), URL: "https://calm-river.tunnel.test", LocalPort: 3700}, nil
 }
 
-func (f *fakeAPI) Heartbeat(_ context.Context, _ []Traffic, _ string) ([]string, error) {
+func (f *fakeAPI) Heartbeat(_ context.Context, list []Traffic, _ string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.beats++
+	f.last = list
 	out := f.close
 	f.close = nil
 	return out, nil
@@ -123,6 +125,22 @@ func TestACodeOpensATunnelThatCarriesVisitors(t *testing.T) {
 	got, _ := bufio.NewReader(visitor).ReadString('\n')
 	if got != "app:GET /\n" {
 		t.Fatalf("visitor got %q", got)
+	}
+
+	// Traffic is reported while the visitor's connection is still open (the
+	// proxy keeps it for reuse), not only once it closes.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		api.mu.Lock()
+		last := api.last
+		api.mu.Unlock()
+		if len(last) == 1 && last[0].BytesIn == 6 && last[0].BytesOut == 10 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("heartbeat traffic %+v, want 6 in and 10 out", last)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 
 	// A second forward on the same connection: one tunnel each.

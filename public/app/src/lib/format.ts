@@ -10,8 +10,9 @@ type TDate = string | number | Date | null | undefined
 export const mb = (n: number) =>
   n >= 1024 ? `${(n / 1024).toFixed(1)} GB` : `${Math.round(n)} MB`
 
-/** Bytes, read like `mb`. */
-export const bytes = (n: number) => mb(n / 2 ** 20)
+/** Bytes, read like `mb`; under 1 MB in KB, so a little traffic isn't "0 MB". */
+export const bytes = (n: number) =>
+  n < 2 ** 20 ? `${Math.round(n / 1024)} KB` : mb(n / 2 ** 20)
 
 /** MB as GB to one decimal, rounded down so a limit never promises more than there is. */
 export const gbOfMb = (n: number) => Math.floor((n / 1024) * 10) / 10
