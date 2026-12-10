@@ -1,5 +1,6 @@
 import { ACManager } from "@/plugins/Huruf-Tech/thunder-core/lib/accessControlManager.ts";
 import { accessControlPolicyModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/accessControlPolicy.ts";
+import { accessControlModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/accessControl.ts";
 
 /**
  * Huruf Deploy permissions (PLAN §16 Phase 0). Idempotent: ACManager upserts
@@ -151,8 +152,12 @@ export const syncDeployAccessControl = async () => {
     ],
   ];
   const mcp = [];
+  let mcpShell;
   for (const [name, description, permissions] of mcpPolicies) {
-    mcp.push(await ACManager.resolvePolicy(name, permissions));
+    const policy = await ACManager.resolvePolicy(name, permissions);
+    // Shell commands only for the roles that hold `shell` (deployers don't).
+    if (name === "mcp.shell") mcpShell = policy;
+    else mcp.push(policy);
     // Shown on the consent screen instead of the scope's name.
     await accessControlPolicyModel.updateOne({ name }, {
       $set: { description },
@@ -188,6 +193,7 @@ export const syncDeployAccessControl = async () => {
     variableApi,
     domainApi,
     ...mcp,
+    mcpShell!,
   ]);
 
   // Roles a workspace owner can invite members with.
@@ -202,16 +208,20 @@ export const syncDeployAccessControl = async () => {
     ...mcp,
   ];
 
-  await ACManager.resolveRole("operator", [...member, shell]);
+  await ACManager.resolveRole("operator", [...member, shell, mcpShell!]);
   await ACManager.resolveRole("deployer", member);
+  // resolveRole only adds: earlier syncs gave deployers mcp.shell through `member`.
+  await accessControlModel.updateOne({ role: "deployer" }, {
+    $pull: { policies: mcpShell!._id },
+  });
   // Access per server and project (PLAN §32): the roles only decide who may
   // invite; what a member reaches comes from their grants (hooks/access.ts).
   // A lead invites members; members invite nobody (one level).
-  await ACManager.resolveRole("lead", [...member, shell]);
-  await ACManager.resolveRole("member", [...member, shell]);
+  await ACManager.resolveRole("lead", [...member, shell, mcpShell!]);
+  await ACManager.resolveRole("member", [...member, shell, mcpShell!]);
   // Cloud operators (PLAN §33.8): members who may also hold the cloud
   // connections the owner shares with them. Only the owner invites them.
-  await ACManager.resolveRole("cloudOperator", [...member, shell]);
+  await ACManager.resolveRole("cloudOperator", [...member, shell, mcpShell!]);
 
   await ACManager.setSubRole("user", [
     "lead",
