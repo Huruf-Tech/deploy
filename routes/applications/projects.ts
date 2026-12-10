@@ -471,7 +471,7 @@ export default new Router("/api", function projects(router) {
   router.patch("/:id", function update() {
     const $return = z.object({
       redeploy: z.boolean().describe(
-        "Servers or volumes changed: deploy to apply them",
+        "Servers, volumes or the template changed: deploy to apply them",
       ),
     });
 

@@ -246,6 +246,12 @@ export const $projectUpdate = z.object({
   registry: $objectId.nullable(),
   branch: z.string().min(1).max(255),
   templateVersion: z.number().int().min(1),
+  templateInputs: z.record(
+    z.string(),
+    z.union([z.string(), z.number(), z.boolean()]),
+  ).describe(
+    "Template inputs to change (not secret or file ones: those are project variables); an empty value clears an optional one. Apply with a deploy",
+  ),
   /** Another visible template of the same kind (e.g. a tenant copy with a fix). */
   template: $objectId,
   compose: z.string().min(1).max(100_000),

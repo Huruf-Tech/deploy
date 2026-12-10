@@ -24,6 +24,7 @@ import {
 import { useCached } from "@/hooks/use-cached"
 import { queries } from "@/lib/queries"
 import { errorMessage } from "@/lib/utils"
+import { InputField } from "@/pages/templates/Detail"
 
 import type { TProject } from "./shared"
 
@@ -45,6 +46,7 @@ export function TemplateVersion({
   const latest = useCached(queries.template(pinned.template)).data?.template
   const [busy, setBusy] = React.useState(false)
   const [changing, setChanging] = React.useState(false)
+  const [editing, setEditing] = React.useState(false)
   if (!latest) return null
   const behind = latest.latestVersion > pinned.version
   const canUpdate = ThunderSDK.isPermitted("projects", "update")
@@ -92,9 +94,21 @@ export function TemplateVersion({
         </Button>
       )}
       {canUpdate && (
+        <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+          {t("Edit inputs")}
+        </Button>
+      )}
+      {canUpdate && (
         <Button size="sm" variant="outline" onClick={() => setChanging(true)}>
           {t("Change template")}
         </Button>
+      )}
+      {editing && (
+        <EditInputsDialog
+          project={project}
+          onClose={() => setEditing(false)}
+          onSaved={onSaved}
+        />
       )}
       {changing && (
         <ChangeTemplateDialog
@@ -105,6 +119,103 @@ export function TemplateVersion({
         />
       )}
     </Panel>
+  )
+}
+
+/**
+ * The project's template inputs at its pinned version. Secret and file inputs
+ * are project variables, so they're edited there.
+ */
+function EditInputsDialog({
+  project,
+  onClose,
+  onSaved,
+}: {
+  project: TProject
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const { t } = useTranslation()
+  const pinned = project.template!
+  const content = useCached(queries.template(pinned.template, pinned.version))
+    .data?.content
+  const inputs = (content?.inputs ?? []).filter(
+    (i) => i.type !== "secret" && i.type !== "file" && !i.generate
+  )
+  const [values, setValues] = React.useState<Record<string, unknown>>(
+    project.templateInputs ?? {}
+  )
+  const [busy, setBusy] = React.useState(false)
+
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await ThunderSDK.projects.update({
+        params: { id: project._id },
+        body: {
+          templateInputs: Object.fromEntries(
+            inputs.map((i) => [
+              i.key,
+              // What the field shows: a value not saved yet is its default.
+              (values[i.key] ?? i.default ?? "") as string | number | boolean,
+            ])
+          ),
+        },
+      })
+      toast.success(t("Inputs saved. Deploy to apply them."))
+      onClose()
+      onSaved()
+    } catch (e) {
+      toast.error(errorMessage(e) ?? t("Could not save the inputs"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <form onSubmit={save} className="contents">
+          <DialogHeader>
+            <DialogTitle>{t("Edit inputs")}</DialogTitle>
+            <DialogDescription>
+              {t(
+                "They apply on the next deploy. Secret and file inputs are project variables: change them under Variables."
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          {!content ? (
+            <p className="text-sm text-muted-foreground">{t("Loading…")}</p>
+          ) : inputs.length ? (
+            <div className="grid gap-4">
+              {inputs.map((input) => (
+                <InputField
+                  key={input.key}
+                  input={input}
+                  value={values[input.key] ?? input.default ?? ""}
+                  onChange={(v) =>
+                    setValues((all) => ({ ...all, [input.key]: v }))
+                  }
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t("This template has no inputs to change here.")}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>
+              {t("Cancel")}
+            </Button>
+            <Button type="submit" disabled={!inputs.length || busy}>
+              {t("Save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

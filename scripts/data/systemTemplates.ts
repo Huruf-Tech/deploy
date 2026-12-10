@@ -512,6 +512,14 @@ volumes:
           required: true,
         },
         {
+          key: "maxSize",
+          label: "Largest size",
+          description:
+            "Deletes the oldest data once it takes more than this, so it never fills the disk. None: only “Keep data for” limits it.",
+          type: "select",
+          options: ["1GB", "2GB", "3GB", "5GB", "10GB", "20GB", "50GB"],
+        },
+        {
           key: "prometheusYml",
           label: "prometheus.yml",
           description:
@@ -544,6 +552,9 @@ scrape_configs:
       - "--config.file={{inputs.prometheusYml}}"
       - "--storage.tsdb.path=/prometheus"
       - "--storage.tsdb.retention.time={{inputs.retention}}"
+{{#if inputs.maxSize}}
+      - "--storage.tsdb.retention.size={{inputs.maxSize}}"
+{{/if}}
     volumes:
       - data:/prometheus
     healthcheck:

@@ -572,9 +572,6 @@ export async function updateProject(opts: {
   // Plan features (PLAN §22): turning one on needs it; turning it off never does.
   if (patch.autoscale) await assertFeature(tenant, "autoscale");
   if (patch.restartSchedule) await assertFeature(tenant, "schedules");
-  // Plan features (PLAN §22): turning one on needs it; turning it off never does.
-  if (patch.autoscale) await assertFeature(tenant, "autoscale");
-  if (patch.restartSchedule) await assertFeature(tenant, "schedules");
   const reserved = reservedReplicas({ replicasPerServer: replicas, autoscale });
   await assertFits({
     tenant,
@@ -629,18 +626,57 @@ export async function updateProject(opts: {
   ) {
     $set.source = { ...project.source, branch: patch.branch };
   }
-  if ((patch.template || patch.templateVersion) && project.template) {
+  let templateChanged = false;
+  if (patch.templateInputs && !project.template) {
+    throw Response.badRequest("This project isn't made from a template");
+  }
+  if (
+    (patch.template || patch.templateVersion || patch.templateInputs) &&
+    project.template
+  ) {
     const { template, content } = await getTemplate(
       patch.template ?? project.template.template,
       tenant,
-      patch.templateVersion,
+      // Inputs alone keep the version; another template without one is its latest.
+      patch.templateVersion ??
+        (patch.template ? undefined : project.template.version),
     );
-    const current = await getTemplate(project.template.template, tenant)
-      .catch(() => undefined);
-    if (current && current.template.kind !== template.kind) {
-      throw Response.badRequest("The template must be of the same kind");
+    if (patch.template || patch.templateVersion) {
+      const current = await getTemplate(project.template.template, tenant)
+        .catch(() => undefined);
+      if (current && current.template.kind !== template.kind) {
+        throw Response.badRequest("The template must be of the same kind");
+      }
     }
+    // Secret and file inputs are project variables, changed there.
+    const editable = content.inputs.filter((f) =>
+      !isSecretInput(f) && !isFileInput(f)
+    );
+    const unknown = Object.keys(patch.templateInputs ?? {}).filter((key) =>
+      !editable.some((f) => f.key === key)
+    );
+    if (unknown.length) {
+      throw Response.badRequest(
+        `Not an input you can change here: ${
+          unknown.join(", ")
+        }. Secret and file inputs are project variables`,
+      );
+    }
+    // Checked against this version: a new input takes its default.
+    const { values } = userInput(() =>
+      resolveInputs(editable, {
+        ...project.templateInputs,
+        ...patch.templateInputs,
+      })
+    );
+    const templateInputs = Object.fromEntries(
+      editable.map((f) => [f.key, values[f.key]]),
+    );
     $set.template = { template: template._id, version: content.version };
+    $set.templateInputs = templateInputs;
+    templateChanged = !template._id.equals(project.template.template) ||
+      content.version !== project.template.version ||
+      JSON.stringify(templateInputs) !== JSON.stringify(project.templateInputs);
   }
   if (patch.compose && project.source.type === "compose") {
     $set.composeEnc = await sealCompose(tenant, id, patch.compose);
@@ -653,9 +689,9 @@ export async function updateProject(opts: {
   // Replicas, limits and the public port apply now; code and servers on the next deploy.
   await refreshSpecs(project.placedOn);
   return {
-    // Servers and volumes are part of a release: they change on the next deploy.
+    // Servers, volumes and the template are part of a release: they change on the next deploy.
     redeploy: project.placedOn.length > 0 &&
-      (!sameServers(servers, project.placedOn) ||
+      (templateChanged || !sameServers(servers, project.placedOn) ||
         (!!patch.volumes &&
           JSON.stringify(patch.volumes) !== JSON.stringify(project.volumes))),
   };

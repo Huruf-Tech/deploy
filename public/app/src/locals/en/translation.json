@@ -2905,5 +2905,10 @@
   "Deletion requests": "Deletion requests",
   "Platform settings": "Platform settings",
   "May allow the members they invited to open tunnels. Members they already allowed keep it until it's turned off for them.": "May allow the members they invited to open tunnels. Members they already allowed keep it until it's turned off for them.",
-  "May open tunnels: a public address for a port on their own computer, within their working hours. Turning it off closes theirs.": "May open tunnels: a public address for a port on their own computer, within their working hours. Turning it off closes theirs."
+  "May open tunnels: a public address for a port on their own computer, within their working hours. Turning it off closes theirs.": "May open tunnels: a public address for a port on their own computer, within their working hours. Turning it off closes theirs.",
+  "Edit inputs": "Edit inputs",
+  "Inputs saved. Deploy to apply them.": "Inputs saved. Deploy to apply them.",
+  "Could not save the inputs": "Could not save the inputs",
+  "They apply on the next deploy. Secret and file inputs are project variables: change them under Variables.": "They apply on the next deploy. Secret and file inputs are project variables: change them under Variables.",
+  "This template has no inputs to change here.": "This template has no inputs to change here."
 }

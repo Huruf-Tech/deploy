@@ -243,7 +243,7 @@ export const MANAGE_TOOLS: TTool[] = [
     name: "update_project",
     title: "Change a project",
     description:
-      "Changes a project's settings (name, runtime, servers, replicas, autoscale, public port, deploy strategy, auto deploy…); only the fields given change. Says whether a redeploy is needed.",
+      "Changes a project's settings (name, runtime, servers, replicas, autoscale, public port, deploy strategy, auto deploy, template version and inputs…); only the fields given change. Says whether a redeploy is needed.",
     tier: "manage",
     input: {
       workspace: $workspace,

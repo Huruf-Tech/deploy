@@ -197,6 +197,11 @@ export function InputField({
 }) {
   const { t } = useTranslation()
   const id = `input-${input.key}`
+  // An optional select can be left empty again.
+  const selectItems = [
+    ...(input.required ? [] : [{ value: "", label: t("None") }]),
+    ...(input.options ?? []).map((o) => ({ value: o, label: o })),
+  ]
 
   if (input.type === "boolean") {
     return (
@@ -243,17 +248,17 @@ export function InputField({
       </FieldLabel>
       {input.type === "select" ? (
         <Select
-          items={(input.options ?? []).map((o) => ({ value: o, label: o }))}
+          items={selectItems}
           value={String(value ?? "")}
-          onValueChange={(v) => onChange(v)}
+          onValueChange={(v) => onChange(v ?? "")}
         >
           <SelectTrigger id={id} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {(input.options ?? []).map((option) => (
-              <SelectItem key={option} value={option}>
-                {option}
+            {selectItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
               </SelectItem>
             ))}
           </SelectContent>

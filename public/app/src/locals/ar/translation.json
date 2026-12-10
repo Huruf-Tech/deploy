@@ -2905,5 +2905,10 @@
   "Deletion requests": "طلبات الحذف",
   "Platform settings": "إعدادات المنصة",
   "May allow the members they invited to open tunnels. Members they already allowed keep it until it's turned off for them.": "يمكنه السماح للأعضاء الذين دعاهم بفتح الأنفاق. يحتفظ الأعضاء الذين سمح لهم بالفعل بذلك حتى يتم إيقافه لهم.",
-  "May open tunnels: a public address for a port on their own computer, within their working hours. Turning it off closes theirs.": "يمكنه فتح الأنفاق: عنوان عام لمنفذ على جهازه، ضمن ساعات عمله. إيقافه يغلق أنفاقه."
+  "May open tunnels: a public address for a port on their own computer, within their working hours. Turning it off closes theirs.": "يمكنه فتح الأنفاق: عنوان عام لمنفذ على جهازه، ضمن ساعات عمله. إيقافه يغلق أنفاقه.",
+  "Edit inputs": "تعديل المدخلات",
+  "Inputs saved. Deploy to apply them.": "حُفظت المدخلات. انشر لتطبيقها.",
+  "Could not save the inputs": "تعذّر حفظ المدخلات",
+  "They apply on the next deploy. Secret and file inputs are project variables: change them under Variables.": "تُطبَّق في النشر التالي. المدخلات السرية ومدخلات الملفات متغيرات للمشروع: غيّرها من المتغيرات.",
+  "This template has no inputs to change here.": "لا مدخلات في هذا القالب يمكن تغييرها هنا."
 }

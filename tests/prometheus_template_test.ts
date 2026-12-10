@@ -53,6 +53,7 @@ Deno.test({
       return await agent.poll();
     };
     let server = "";
+    let project = "";
 
     try {
       await t.step("created, deployed, configured from the file", async () => {
@@ -72,7 +73,7 @@ Deno.test({
           servers: [server],
         });
         assertEquals(created.status, 200, JSON.stringify(created.json));
-        const project = created.json._id;
+        project = created.json._id;
 
         const { json: vars } = await call(
           "GET",
@@ -98,6 +99,40 @@ Deno.test({
         assertEquals(release.files.PROMETHEUS_YML, config);
         assertEquals(release.port, 9090);
         assertEquals(workload.strategy, "stopFirst", "a local volume");
+      });
+
+      await t.step("its inputs change after it's made", async () => {
+        const command = async () => {
+          await call("POST", `/projects/api/${project}/deploy`, {});
+          for (let i = 0; i < 3; i++) await poll();
+          return agent.spec!.workloads.find((w) => w.name === "prometheus")!
+            .releases.at(-1)!.command;
+        };
+        const patch = (templateInputs: Record<string, string>) =>
+          call("PATCH", `/projects/api/${project}`, { templateInputs });
+
+        const capped = await patch({ maxSize: "3GB" });
+        assertEquals(capped.status, 200, JSON.stringify(capped.json));
+        assertEquals(capped.json.redeploy, true);
+        assertEquals(await command(), [
+          "--config.file=/run/secrets/PROMETHEUS_YML",
+          "--storage.tsdb.path=/prometheus",
+          "--storage.tsdb.retention.time=30d",
+          "--storage.tsdb.retention.size=3GB",
+        ]);
+
+        // Not a listed option; a file input is a variable; unknown keys.
+        assertEquals((await patch({ maxSize: "4GB" })).status, 400);
+        assertEquals((await patch({ prometheusYml: "x" })).status, 400);
+        assertEquals((await patch({ nope: "x" })).status, 400);
+
+        // Cleared: no cap; the other inputs stay as they were.
+        assertEquals((await patch({ maxSize: "" })).status, 200);
+        assertEquals(await command(), [
+          "--config.file=/run/secrets/PROMETHEUS_YML",
+          "--storage.tsdb.path=/prometheus",
+          "--storage.tsdb.retention.time=30d",
+        ]);
       });
     } finally {
       const serverIds = server ? [new ObjectId(server)] : [];
