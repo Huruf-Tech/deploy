@@ -7,6 +7,7 @@ import { readTextSetting } from "@/lib/core/settings.ts";
 import { tunnelDomain } from "@/lib/domains/appDomain.ts";
 import { attackMode } from "@/lib/security/attackMode.ts";
 import { recordAudit } from "@/lib/audit/audit.ts";
+import { rateLimiter } from "@/lib/services.ts";
 import { tenantModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/tenant.ts";
 import { tenantMemberModel } from "@/plugins/Huruf-Tech/thunder-core/schemas/tenantMember.ts";
 import { memberAccessModel } from "@/schemas/security/access.ts";
@@ -151,6 +152,13 @@ export async function createCode(opts: {
   visitorPassword?: string;
 }) {
   await assertMay(opts.tenant, opts.user);
+  // Codes are free to make, but not by the thousand (PLAN §38.3).
+  if (!await rateLimiter.hit(`tunnelCode:${opts.user}`, 60, 3_600)) {
+    throw Response.json(
+      { message: "At most 60 tunnel commands an hour: try again later" },
+      { status: 429 },
+    );
+  }
   const domain = await tunnelDomain();
   if (opts.name) {
     checkName(opts.name);
@@ -231,6 +239,16 @@ export async function openTunnel(opts: {
   remote?: string;
 }) {
   const now = new Date();
+  // Guessing codes is hopeless (130 bits), but each try costs a lookup:
+  // an address gets 30 tries every 10 minutes, as the gateway saw it.
+  if (
+    opts.remote &&
+    !await rateLimiter.hit(`tunnelOpen:${opts.remote}`, 30, 600)
+  ) {
+    throw Response.forbidden(
+      "Too many tunnel attempts from your address: wait 10 minutes",
+    );
+  }
   let tenant: ObjectId, user: ObjectId, name: string | undefined;
   let basicAuth: TTunnel["basicAuth"];
   let localPort: number | undefined;

@@ -395,3 +395,25 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name: "tunnels: an address gets 30 attempts every 10 minutes",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const remote = `203.0.113.${Math.floor(Math.random() * 250)}`;
+    const statuses: number[] = [];
+    for (let i = 0; i < 31; i++) {
+      const res = await openTunnel({
+        code: "caaaaaaaaaaaaaaaaaaaaaaaaaa",
+        port: 40100,
+        remote,
+      }).catch((e) => e as Response);
+      statuses.push((res as Response).status);
+      if (i === 30) {
+        assertMatch(await (res as Response).text(), /Too many tunnel attempts/);
+      }
+    }
+    assertEquals(statuses.slice(0, 30).every((s) => s === 403), true);
+  },
+});

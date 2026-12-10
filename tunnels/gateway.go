@@ -35,9 +35,44 @@ type Gateway struct {
 	// How often the open tunnels are reported (10 s), and clients pinged.
 	ReportEvery    time.Duration
 	KeepaliveEvery time.Duration
+	// Limits for a public port (PLAN §38.3): open connections per address
+	// and in all, and how long a connection may stay without a tunnel.
+	MaxPerIP   int
+	MaxConns   int
+	OpenWithin time.Duration
 
 	mu      sync.Mutex
 	tunnels map[string]*tunnel
+	conns   map[string]int // open connections per address
+	total   int
+}
+
+// admit counts a connection in, or refuses it past the limits.
+func (g *Gateway) admit(ip string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	perIP, total := g.MaxPerIP, g.MaxConns
+	if perIP <= 0 {
+		perIP = 10
+	}
+	if total <= 0 {
+		total = 2000
+	}
+	if g.conns[ip] >= perIP || g.total >= total {
+		return false
+	}
+	g.conns[ip]++
+	g.total++
+	return true
+}
+
+func (g *Gateway) release(ip string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.total--
+	if g.conns[ip]--; g.conns[ip] <= 0 {
+		delete(g.conns, ip)
+	}
 }
 
 // tunnel is one member connection's forward: its listener on the
@@ -104,6 +139,7 @@ func (g *Gateway) Serve(ctx context.Context, l net.Listener) error {
 	if g.tunnels == nil {
 		g.tunnels = map[string]*tunnel{}
 	}
+	g.conns = map[string]int{}
 	g.mu.Unlock()
 	cfg := g.config()
 	go func() { <-ctx.Done(); l.Close() }()
@@ -116,7 +152,15 @@ func (g *Gateway) Serve(ctx context.Context, l net.Listener) error {
 			}
 			return err
 		}
-		go g.handle(ctx, c, cfg)
+		ip, _, _ := net.SplitHostPort(c.RemoteAddr().String())
+		if !g.admit(ip) {
+			c.Close() // too many from this address, or in all
+			continue
+		}
+		go func() {
+			defer g.release(ip)
+			g.handle(ctx, c, cfg)
+		}()
 	}
 }
 
@@ -159,11 +203,30 @@ func (g *Gateway) handle(ctx context.Context, c net.Conn, cfg *ssh.ServerConfig)
 	defer conn.Close()
 	out := &session{}
 	var t *tunnel
+	// A connection is for one tunnel: without it soon, it's closed.
+	var tunnelOpened atomic.Bool
+	within := g.OpenWithin
+	if within <= 0 {
+		within = time.Minute
+	}
+	idle := time.AfterFunc(within, func() {
+		if !tunnelOpened.Load() {
+			out.say("No tunnel was asked for: closing. Use the command from the Tunnels page.")
+			time.AfterFunc(200*time.Millisecond, func() { conn.Close() })
+		}
+	})
+	defer idle.Stop()
 
 	go func() {
+		sessions := 0
 		for nc := range chans {
 			if nc.ChannelType() != "session" {
 				_ = nc.Reject(ssh.Prohibited, "only tunnels here: ssh -R 80:localhost:<port>")
+				continue
+			}
+			// One terminal per connection, to print to.
+			if sessions++; sessions > 1 {
+				_ = nc.Reject(ssh.Prohibited, "one session per connection")
 				continue
 			}
 			ch, chReqs, err := nc.Accept()
@@ -234,6 +297,7 @@ func (g *Gateway) handle(ctx context.Context, c net.Conn, cfg *ssh.ServerConfig)
 				continue
 			}
 			t = opened
+			tunnelOpened.Store(true)
 			var reply []byte
 			if p.Port == 0 {
 				reply = ssh.Marshal(struct{ Port uint32 }{t.bindPort})

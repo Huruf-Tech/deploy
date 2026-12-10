@@ -198,8 +198,16 @@ func TestOnlyTunnels(t *testing.T) {
 	if err := s.Run("id"); err == nil {
 		t.Error("a command ran")
 	}
-	// A subsystem (sftp).
-	s2, _ := client.NewSession()
+	// A subsystem (sftp), on a connection of its own: one session each.
+	other, err := dial(t, addr, goodCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	s2, err := other.NewSession()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := s2.RequestSubsystem("sftp"); err == nil {
 		t.Error("sftp was allowed")
 	}
@@ -285,5 +293,66 @@ func TestARefusedAppIsExplainedInTheTerminal(t *testing.T) {
 	}
 	if !strings.Contains(printed, "port 3700 on this computer refused") {
 		t.Fatalf("printed %q", printed)
+	}
+}
+
+func TestLimitsForAPublicPort(t *testing.T) {
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	signer, _ := ssh.NewSignerFromKey(key)
+	g := &Gateway{API: &fakeAPI{}, Signer: signer, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		PortMin: 46000, PortMax: 46999, MaxPerIP: 2, OpenWithin: 300 * time.Millisecond}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = g.Serve(ctx, l) }()
+	addr := l.Addr().String()
+
+	// Two from one address, then refused.
+	a, err := dial(t, addr, goodCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b, err := dial(t, addr, goodCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if c, err := dial(t, addr, goodCode); err == nil {
+		c.Close()
+		t.Fatal("a third connection from one address was let in")
+	}
+
+	// A connection that never asks for a tunnel is closed.
+	done := make(chan error, 1)
+	go func() { done <- a.Wait() }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("an idle connection without a tunnel stayed open")
+	}
+
+	// Its place is free again.
+	time.Sleep(100 * time.Millisecond)
+	c, err := dial(t, addr, goodCode)
+	if err != nil {
+		t.Fatalf("a freed place wasn't given back: %v", err)
+	}
+	c.Close()
+
+	// One session per connection.
+	d, err := dial(t, addr, goodCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.NewSession(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.NewSession(); err == nil {
+		t.Error("a second session was accepted")
 	}
 }
