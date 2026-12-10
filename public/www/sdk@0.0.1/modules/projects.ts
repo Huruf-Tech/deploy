@@ -338,6 +338,9 @@ export type update$body = {
     registry?: (string | null) | undefined;
     branch?: string | undefined;
     templateVersion?: number | undefined;
+    templateInputs?: {
+        [K in string]: string | number | boolean;
+    } | undefined;
     template?: string | undefined;
     compose?: string | undefined;
     volumes?: {
@@ -351,7 +354,7 @@ export type update$body = {
     acknowledgeVolumeRisk?: boolean | undefined;
 };
 export type update$return = {
-    /** Servers or volumes changed: deploy to apply them */
+    /** Servers, volumes or the template changed: deploy to apply them */
     redeploy: boolean;
 };
 export type del$params = {
