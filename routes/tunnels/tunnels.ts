@@ -28,6 +28,11 @@ import { $tunnelName, sshKeyModel } from "@/schemas/tunnels/tunnel.ts";
 export default new Router("/api", function tunnels(router) {
   const $params = z.object({ id: $objectId });
   const $login = z.object({ username: z.string(), password: z.string() });
+  // Visitors type it in the browser's login prompt: no colon (basic auth).
+  const $visitorPassword = z.string().min(8).max(100).regex(
+    /^[^:\s]+$/,
+    "At least 8 characters, no spaces or colons",
+  );
   const who = async (req: Request) => {
     const ctx = await withTenant(req);
     return {
@@ -131,6 +136,7 @@ export default new Router("/api", function tunnels(router) {
       name: $tunnelName.optional(),
       port: z.number().int().min(1).max(65_535).default(3000),
       password: z.boolean().default(false),
+      visitorPassword: $visitorPassword.optional(),
     });
     const $return = z.object({
       code: z.string(),
@@ -167,7 +173,12 @@ export default new Router("/api", function tunnels(router) {
 
   // A password for visitors, on or off; a new one is shown once.
   router.post("/:id/password", function setTunnelPasswordHandler() {
-    const $body = z.object({ on: z.boolean() });
+    const $body = z.object({
+      on: z.boolean(),
+      password: $visitorPassword.optional().describe(
+        "Their own; without it one is generated",
+      ),
+    });
     return {
       shape: () => ({
         params: $params,
@@ -176,9 +187,11 @@ export default new Router("/api", function tunnels(router) {
       }),
       handler: async (req) => {
         const { id } = $params.parse(paramsAsJson(req));
-        const { on } = $body.parse(await bodyAsJson(req));
+        const { on, password } = $body.parse(await bodyAsJson(req));
         const { tenant, user } = await who(req);
-        return Response.json(await setTunnelPassword(tenant, user, id, on));
+        return Response.json(
+          await setTunnelPassword(tenant, user, id, on, password),
+        );
       },
     };
   });

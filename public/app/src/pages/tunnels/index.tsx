@@ -4,6 +4,7 @@ import { ThunderSDK } from "thunder-sdk"
 import { toast } from "sonner"
 import {
   IconAlertTriangle,
+  IconInfoCircle,
   IconKey,
   IconLock,
   IconPlus,
@@ -56,6 +57,7 @@ export default function Tunnels() {
   const [creating, setCreating] = React.useState(false)
   const [closing, setClosing] = React.useState<TTunnel>()
   const [login, setLogin] = React.useState<{ url: string } & TLogin>()
+  const [protecting, setProtecting] = React.useState<TTunnel>()
 
   const load = React.useCallback(() => {
     ThunderSDK.tunnels.list().then(setRows).catch(() => setRows([]))
@@ -75,11 +77,11 @@ export default function Tunnels() {
       toast.error(errorMessage(e) ?? t("Could not close it"))
     }
   }
-  const password = async (tunnel: TTunnel, on: boolean) => {
+  const password = async (tunnel: TTunnel, on: boolean, chosen?: string) => {
     try {
       const res = await ThunderSDK.tunnels.setTunnelPasswordHandler({
         params: { id: tunnel._id },
-        body: { on },
+        body: { on, ...(chosen ? { password: chosen } : {}) },
       })
       if (res.login) setLogin({ url: tunnel.url, ...res.login })
       else toast.success(t("Anyone with the link can open it now"))
@@ -174,7 +176,9 @@ export default function Tunnels() {
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={() => password(r, !r.protected)}
+                onClick={() =>
+                  r.protected ? password(r, false) : setProtecting(r)
+                }
               >
                 {r.protected ? t("Remove password") : t("Add password")}
               </Button>
@@ -232,6 +236,13 @@ export default function Tunnels() {
               )}
             </p>
           )}
+          {info?.may && rows && (
+            <HowTo
+              domain={info.domain}
+              open={!rows.some((r) => r.mine)}
+              onNew={() => setCreating(true)}
+            />
+          )}
           <DataTable
             label={t("Tunnels")}
             columns={columns}
@@ -279,6 +290,16 @@ export default function Tunnels() {
         confirmLabel={t("Close tunnel")}
         onConfirm={() => closing && close(closing)}
       />
+      {protecting && (
+        <PasswordDialog
+          tunnel={protecting}
+          onSave={async (chosen) => {
+            await password(protecting, true, chosen)
+            setProtecting(undefined)
+          }}
+          onClose={() => setProtecting(undefined)}
+        />
+      )}
       {login && (
         <LoginDialog
           url={login.url}
@@ -290,12 +311,207 @@ export default function Tunnels() {
   )
 }
 
+/** How it works, step by step; open until you have a tunnel of your own. */
+function HowTo({
+  domain,
+  open,
+  onNew,
+}: {
+  domain: string
+  open: boolean
+  onNew: () => void
+}) {
+  const { t } = useTranslation()
+  const step = (n: number, title: React.ReactNode, body: React.ReactNode) => (
+    <li className="flex gap-3">
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <p className="font-medium">{title}</p>
+        {body}
+      </div>
+    </li>
+  )
+  return (
+    <details
+      open={open}
+      className="group rounded-xl border bg-card px-4 py-3 text-[13px] [&_summary::-webkit-details-marker]:hidden"
+    >
+      <summary className="flex cursor-pointer items-center gap-2 font-medium select-none">
+        <IconInfoCircle className="size-4 text-muted-foreground" aria-hidden />
+        {t("How to connect")}
+        <span className="ms-auto text-xs font-normal text-muted-foreground group-open:hidden">
+          {t("Show")}
+        </span>
+      </summary>
+      <ol className="mt-4 flex flex-col gap-4">
+        {step(
+          1,
+          t("Start your app on your computer"),
+          <p className="text-muted-foreground">
+            {t(
+              "Note the port it runs on, e.g. http://localhost:3000. Any app works: a website, an API, a webhook receiver."
+            )}
+          </p>
+        )}
+        {step(
+          2,
+          t("Make a tunnel"),
+          <p className="text-muted-foreground">
+            {t(
+              "Click New tunnel, enter that port, and optionally a name for the address and a password for visitors. You get one command."
+            )}{" "}
+            <button
+              type="button"
+              className="text-foreground underline underline-offset-2"
+              onClick={onNew}
+            >
+              {t("New tunnel")}
+            </button>
+          </p>
+        )}
+        {step(
+          3,
+          t("Paste the command in a terminal on the same computer"),
+          <ul className="list-disc ps-4 text-muted-foreground">
+            <li>
+              {t(
+                "Windows 10 or 11: PowerShell or Command Prompt (ssh is built in)."
+              )}
+            </li>
+            <li>{t("macOS: Terminal. Linux: any terminal.")}</li>
+            <li>
+              {t(
+                "The first time it may say \"Permanently added … to the list of known hosts\": that's expected."
+              )}
+            </li>
+          </ul>
+        )}
+        {step(
+          4,
+          t("Share the address it prints"),
+          <p className="text-muted-foreground">
+            {t(
+              "It prints https://<name>.{{domain}}. Keep the terminal open: the address works while it runs. Press Ctrl+C to close it, or close it here.",
+              { domain }
+            )}
+          </p>
+        )}
+      </ol>
+      <div className="mt-4 flex flex-col gap-2 border-t pt-3 text-muted-foreground">
+        <p>
+          <span className="font-medium text-foreground">
+            {t("A password for visitors")}:{" "}
+          </span>
+          {t(
+            "turn on \"Ask visitors for a password\" when you make the tunnel, or click Add password on an open one. Type your own or leave it empty to get one. Visitors sign in with the username visitor."
+          )}
+        </p>
+        <p>
+          <span className="font-medium text-foreground">
+            {t("Each command works once")}:{" "}
+          </span>
+          {t(
+            "its code expires 10 minutes after you make it. For a command you can reuse every day, add an SSH key below."
+          )}
+        </p>
+        <p>
+          <span className="font-medium text-foreground">
+            {t("\"Blocked request\" or \"Invalid host header\"")}:{" "}
+          </span>
+          {t(
+            "your dev server only accepts localhost. Allow the tunnel's domain, e.g. Vite: server.allowedHosts: [\".{{domain}}\"]; webpack: allowedHosts: \"all\".",
+            { domain }
+          )}
+        </p>
+      </div>
+    </details>
+  )
+}
+
+/** A password for an open tunnel: the member's own, or generated. */
+function PasswordDialog({
+  tunnel,
+  onSave,
+  onClose,
+}: {
+  tunnel: TTunnel
+  onSave: (chosen?: string) => Promise<void>
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const [value, setValue] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            setBusy(true)
+            await onSave(value.trim() || undefined)
+            setBusy(false)
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("Add a password")}</DialogTitle>
+            <DialogDescription dir="ltr">{tunnel.url}</DialogDescription>
+          </DialogHeader>
+          <VisitorPassword value={value} onChange={setValue} />
+          <DialogFooter>
+            <Button type="submit" disabled={busy}>
+              {t("Add password")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The visitor password field: optional, at least 8 characters. */
+function VisitorPassword({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <Field>
+      <FieldLabel htmlFor="visitor-password">
+        {t("Password (optional)")}
+      </FieldLabel>
+      <Input
+        id="visitor-password"
+        dir="ltr"
+        autoComplete="new-password"
+        minLength={8}
+        maxLength={100}
+        pattern="[^:\s]+"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={t("Leave empty to get one")}
+      />
+      <FieldDescription>
+        {t(
+          "At least 8 characters, no spaces or colons. Visitors sign in with the username visitor."
+        )}
+      </FieldDescription>
+    </Field>
+  )
+}
+
 /** "New tunnel": a port, an optional name and password, then the command. */
 function NewTunnel({ info, onClose }: { info: TInfo; onClose: () => void }) {
   const { t } = useTranslation()
   const [port, setPort] = React.useState("3000")
   const [name, setName] = React.useState("")
   const [protect, setProtect] = React.useState(false)
+  const [chosen, setChosen] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [made, setMade] = React.useState<TMade>()
 
@@ -308,6 +524,7 @@ function NewTunnel({ info, onClose }: { info: TInfo; onClose: () => void }) {
           body: {
             port: Number(port),
             password: protect,
+            ...(protect && chosen.trim() ? { visitorPassword: chosen.trim() } : {}),
             ...(name.trim() ? { name: name.trim().toLowerCase() } : {}),
           },
         })
@@ -405,6 +622,7 @@ function NewTunnel({ info, onClose }: { info: TInfo; onClose: () => void }) {
                 {t("Ask visitors for a password")}
               </FieldLabel>
             </Field>
+            {protect && <VisitorPassword value={chosen} onChange={setChosen} />}
             <DialogFooter>
               <Button type="submit" disabled={busy}>
                 {t("Get the command")}

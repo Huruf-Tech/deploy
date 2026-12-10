@@ -128,8 +128,9 @@ async function assertMay(tenant: ObjectId, user: ObjectId) {
 }
 
 /** Generates a visitor password; only its SHA-1 is kept (Traefik's format). */
-async function newPassword() {
-  const password = encodeBase64Url(crypto.getRandomValues(new Uint8Array(12)));
+async function newPassword(chosen?: string) {
+  const password = chosen ||
+    encodeBase64Url(crypto.getRandomValues(new Uint8Array(12)));
   const sha1 = encodeBase64(
     await crypto.subtle.digest("SHA-1", new TextEncoder().encode(password)),
   );
@@ -146,6 +147,8 @@ export async function createCode(opts: {
   name?: string;
   port: number;
   password: boolean;
+  /** The member's own visitor password; empty: one is generated. */
+  visitorPassword?: string;
 }) {
   await assertMay(opts.tenant, opts.user);
   const domain = await tunnelDomain();
@@ -154,7 +157,9 @@ export async function createCode(opts: {
     await assertNameFree(opts.name, opts.user);
   }
   const code = newCode();
-  const secret = opts.password ? await newPassword() : undefined;
+  const secret = opts.password || opts.visitorPassword
+    ? await newPassword(opts.visitorPassword)
+    : undefined;
   const expiresAt = new Date(Date.now() + CODE_TTL_MS);
   await tunnelCodeModel.insertOne({
     _id: await sha256(code),
@@ -530,6 +535,8 @@ export async function setTunnelPassword(
   user: ObjectId,
   id: ObjectId,
   on: boolean,
+  /** Their own; empty: one is generated. */
+  chosen?: string,
 ) {
   const filter = { _id: id, tenant, user, status: "open" as const };
   if (!on) {
@@ -539,7 +546,7 @@ export async function setTunnelPassword(
     if (!matchedCount) throw Response.notFound("Tunnel not found");
     return {};
   }
-  const secret = await newPassword();
+  const secret = await newPassword(chosen);
   const { matchedCount } = await tunnelModel.updateOne(filter, {
     $set: { basicAuth: secret.basicAuth },
   });

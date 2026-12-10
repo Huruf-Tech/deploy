@@ -97,6 +97,23 @@ Deno.test({
       });
 
       await t.step(
+        "a visitor password of their own, or a generated one",
+        async () => {
+          const own = await code(owner, {
+            password: true,
+            visitorPassword: "my-demo-pass",
+          });
+          assertEquals(own.status, 200, JSON.stringify(own.json));
+          assertEquals(own.json.login.password, "my-demo-pass");
+          const bad = await code(owner, { visitorPassword: "a:b c" });
+          assertEquals(bad.status, 400, "no colons or spaces, 8 or more");
+          // Kept only as Traefik's SHA-1, like custom domains' logins.
+          const stored = await tunnelCodeModel.find({ tenant }).toArray();
+          assert(!JSON.stringify(stored).includes("my-demo-pass"));
+        },
+      );
+
+      await t.step(
         "an open name is taken; reserved names are refused",
         async () => {
           assertEquals((await code(owner, { name: "shop-demo" })).status, 400);
@@ -295,45 +312,85 @@ Deno.test({
     const mateId = await join(mate.user, "member", lead.user);
     const otherId = await join(other.user, "member", owner.user);
     const allow = (session: typeof owner, member: ObjectId, allowed = true) =>
-      session.call("PUT", `/access/api/members/${member}/tunnels`, { allowed }, as);
+      session.call(
+        "PUT",
+        `/access/api/members/${member}/tunnels`,
+        { allowed },
+        as,
+      );
 
     try {
-      await t.step("a lead who may not open tunnels can't allow others", async () => {
-        assertEquals((await allow(lead, mateId)).status, 403);
-      });
+      await t.step(
+        "a lead who may not open tunnels can't allow others",
+        async () => {
+          assertEquals((await allow(lead, mateId)).status, 403);
+        },
+      );
 
-      await t.step("allowed, a lead allows their own members only", async () => {
-        assertEquals((await allow(owner, leadId)).status, 200);
-        assertEquals((await allow(lead, mateId)).status, 200);
-        assertEquals(
-          (await allow(lead, otherId)).status,
-          404,
-          "someone the lead didn't invite",
-        );
-      });
+      await t.step(
+        "allowed, a lead allows their own members only",
+        async () => {
+          assertEquals((await allow(owner, leadId)).status, 200);
+          assertEquals((await allow(lead, mateId)).status, 200);
+          assertEquals(
+            (await allow(lead, otherId)).status,
+            404,
+            "someone the lead didn't invite",
+          );
+        },
+      );
 
-      await t.step("the lead sees and closes their member's tunnel", async () => {
-        const made = await mate.call("POST", "/tunnels/api/code", { port: 5173 }, as);
-        assertEquals(made.status, 200, JSON.stringify(made.json));
-        const opened = await openTunnel({ code: made.json.code, port: 40050 });
-        const { json: list } = await lead.call("GET", "/tunnels/api", undefined, as);
-        const row = list.find((x: { _id: string }) => x._id === opened.id);
-        assert(row && !row.mine, "the lead sees it");
-        const closed = await lead.call("POST", `/tunnels/api/${opened.id}/close`, undefined, as);
-        assertEquals(closed.status, 200);
-        const doc = (await tunnelModel.findOne({ _id: new ObjectId(opened.id) }))!;
-        assertEquals([doc.status, doc.reason], ["closed", "Closed by their team lead"]);
-        // A plain member sees only their own.
-        const { json: mine } = await other.call("GET", "/tunnels/api", undefined, as);
-        assertEquals(mine.length, 0);
-      });
+      await t.step(
+        "the lead sees and closes their member's tunnel",
+        async () => {
+          const made = await mate.call("POST", "/tunnels/api/code", {
+            port: 5173,
+          }, as);
+          assertEquals(made.status, 200, JSON.stringify(made.json));
+          const opened = await openTunnel({
+            code: made.json.code,
+            port: 40050,
+          });
+          const { json: list } = await lead.call(
+            "GET",
+            "/tunnels/api",
+            undefined,
+            as,
+          );
+          const row = list.find((x: { _id: string }) => x._id === opened.id);
+          assert(row && !row.mine, "the lead sees it");
+          const closed = await lead.call(
+            "POST",
+            `/tunnels/api/${opened.id}/close`,
+            undefined,
+            as,
+          );
+          assertEquals(closed.status, 200);
+          const doc =
+            (await tunnelModel.findOne({ _id: new ObjectId(opened.id) }))!;
+          assertEquals([doc.status, doc.reason], [
+            "closed",
+            "Closed by their team lead",
+          ]);
+          // A plain member sees only their own.
+          const { json: mine } = await other.call(
+            "GET",
+            "/tunnels/api",
+            undefined,
+            as,
+          );
+          assertEquals(mine.length, 0);
+        },
+      );
     } finally {
       if (previous === undefined) delete config.TUNNEL_DOMAIN;
       else config.TUNNEL_DOMAIN = previous;
       await tunnelModel.deleteMany({ tenant });
       await tunnelCodeModel.deleteMany({ tenant });
       await memberAccessModel.deleteMany({ tenant });
-      await tenantMemberModel.deleteMany({ _id: { $in: [leadId, mateId, otherId] } });
+      await tenantMemberModel.deleteMany({
+        _id: { $in: [leadId, mateId, otherId] },
+      });
       for (const s of [other, mate, lead, owner]) await s.cleanup();
     }
   },
