@@ -199,6 +199,17 @@ export const queries = {
       ["alertRules"],
       async ({ signal }) => await ThunderSDK.alertRules.list({ signal })
     ),
+  uptime: () =>
+    query(
+      ["uptime"],
+      async ({ signal }) => await ThunderSDK.uptime.list({ signal })
+    ),
+  statusWidgets: () =>
+    query(
+      ["statusWidgets"],
+      async ({ signal }) =>
+        await ThunderSDK.statusWidgets.list({ query: {}, signal })
+    ),
   alertEvents: () =>
     query(
       ["alertEvents"],

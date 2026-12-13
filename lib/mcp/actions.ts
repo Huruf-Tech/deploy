@@ -5,6 +5,9 @@ import {
   $projectUpdate,
 } from "@/schemas/applications/project.ts";
 import { McpToolError } from "@/lib/mcp/call.ts";
+import { $alertRuleInput, $alertRulePatch } from "@/lib/monitoring/rules.ts";
+import { METRICS_BY_TARGET } from "@/schemas/monitoring/alert.ts";
+import { $statusWidgetInput } from "@/schemas/monitoring/statusWidget.ts";
 import {
   $workspace,
   routeShape,
@@ -233,11 +236,20 @@ export const MANAGE_TOOLS: TTool[] = [
     name: "create_project",
     title: "Create a project",
     description:
-      "Creates a project from a template, a GitHub repository, a Git URL, a Dockerfile, an image or a compose file, on chosen servers (see placement). Set `deployNow` to deploy at once.",
+      "Creates a project from a template, a GitHub repository, a Git URL, a Dockerfile, an image or a compose file, on chosen servers (see placement). Set `deployNow` to deploy at once. Answers with `internal`: the private addresses other projects use to reach it.",
     tier: "manage",
     input: { workspace: $workspace, ...routeShape($projectInput) },
-    run: (ctx, { workspace: _, ...body }) =>
-      ctx.api("POST", "/projects/api", { body }),
+    run: async (ctx, { workspace: _, ...body }) => {
+      const created = await ctx.api<{ _id: string }>("POST", "/projects/api", {
+        body,
+      });
+      // Where other projects reach it, so the next one can be wired to it.
+      const { internal } = await ctx.api<{ internal: unknown }>(
+        "GET",
+        `/projects/api/${created._id}`,
+      );
+      return { ...created, internal };
+    },
   },
   {
     name: "update_project",
@@ -427,6 +439,99 @@ export const MANAGE_TOOLS: TTool[] = [
       });
       if (ok !== true) return ok;
       await ctx.api("DELETE", `/domains/api/${id}`);
+      return { deleted: true };
+    },
+  },
+  {
+    name: "create_alert_rule",
+    title: "Create an alert rule",
+    description: `Creates an alert rule. A server rule watches ${
+      METRICS_BY_TARGET.server.join(", ")
+    }; a project rule ${
+      METRICS_BY_TARGET.project.join(", ")
+    }. Leave target.ref out to watch every server (or project), new ones included. cpu, memory and disk are percents (above fires), room is free MiB (below fires); threshold and forSec have defaults. Email channels go to workspace members only. Needs the plan's Alerts feature.`,
+    tier: "manage",
+    input: { workspace: $workspace, ...routeShape($alertRuleInput) },
+    run: (ctx, { workspace: _, ...body }) =>
+      ctx.api("POST", "/alertRules/api", { body }),
+  },
+  {
+    name: "update_alert_rule",
+    title: "Change an alert rule",
+    description:
+      "Changes an alert rule (see list_alert_rules); only the fields given change. `enabled: false` mutes it. Send channels to replace them all; a webhook's masked URL sent back unchanged keeps it.",
+    tier: "manage",
+    input: {
+      workspace: $workspace,
+      rule: $id("alert rule"),
+      ...routeShape($alertRulePatch),
+    },
+    run: async (ctx, { workspace: _, rule, ...body }) => {
+      await ctx.api("PATCH", `/alertRules/api/${rule}`, { body });
+      return { updated: true };
+    },
+  },
+  {
+    name: "delete_alert_rule",
+    title: "Delete an alert rule",
+    description:
+      "Deletes an alert rule; its open alerts close without a notice. Needs the user's confirmation: see `confirm`.",
+    tier: "manage",
+    destructive: true,
+    input: {
+      workspace: $workspace,
+      rule: $id("alert rule"),
+      confirm: $confirm,
+    },
+    run: async (ctx, args) => {
+      const id = String(args.rule);
+      const ok = await confirmed(ctx, id, args.confirm, async () => {
+        const rule = (await ctx.api<
+          { _id: string; name: string; metric: string }[]
+        >("GET", "/alertRules/api")).find((r) => r._id === id);
+        if (!rule) throw new McpToolError("No such alert rule", 404);
+        return { wouldDelete: { rule: rule.name, metric: rule.metric } };
+      });
+      if (ok !== true) return ok;
+      await ctx.api("DELETE", `/alertRules/api/${id}`);
+      return { deleted: true };
+    },
+  },
+  {
+    name: "create_status_widget",
+    title: "Create a status widget",
+    description:
+      "Makes a public status widget for a project, to show its uptime on a site (a status page, a footer, a dashboard). Pick what it shows, and set `style` (colors, font, radius, padding; `bg: transparent` with the matching light or dark theme) from the app's own design so it blends in. The answer has `embed`, an <iframe> to paste into the app's HTML, and `url`; the link also takes style overrides as query parameters (`?bg=transparent&fg=%23111827&font=Inter`). Anyone with the link sees what it shows, nothing more. Needs deploy rights on the project and the plan's Alerts.",
+    tier: "manage",
+    input: { workspace: $workspace, ...routeShape($statusWidgetInput) },
+    run: (ctx, { workspace: _, ...body }) =>
+      ctx.api("POST", "/statusWidgets/api", { body }),
+  },
+  {
+    name: "delete_status_widget",
+    title: "Delete a status widget",
+    description:
+      "Removes a status widget: its link stops working (within a minute) on every site that embeds it. Needs the user's confirmation: see `confirm`.",
+    tier: "manage",
+    destructive: true,
+    input: {
+      workspace: $workspace,
+      widget: $id("widget"),
+      confirm: $confirm,
+    },
+    run: async (ctx, args) => {
+      const id = String(args.widget);
+      const ok = await confirmed(ctx, id, args.confirm, async () => {
+        const widget = (await ctx.api<
+          { _id: string; projectName: string; url: string }[]
+        >("GET", "/statusWidgets/api")).find((w) => w._id === id);
+        if (!widget) throw new McpToolError("No such widget", 404);
+        return {
+          wouldDelete: { widget: widget.url, project: widget.projectName },
+        };
+      });
+      if (ok !== true) return ok;
+      await ctx.api("DELETE", `/statusWidgets/api/${id}`);
       return { deleted: true };
     },
   },

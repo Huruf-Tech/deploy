@@ -208,3 +208,111 @@ func TestFootprintsAndDailyPeaks(t *testing.T) {
 		t.Fatalf("host day (0.2 of 2 cores): %+v", report.Host.Day)
 	}
 }
+
+func TestHealthChecksSendOnlyChanges(t *testing.T) {
+	on := true
+	w := workload(nil)
+	stopped := workload(nil)
+	stopped.Name, stopped.Project = "idle", "p2"
+	stopped.Releases[0].Replicas = 0
+	spec := protocol.DesiredSpec{Workloads: []protocol.Workload{w, stopped}, HealthChecks: &on}
+	r := newRig(t, spec)
+	failing := false
+	r.m.List = func(context.Context) ([]reconcile.Container, error) {
+		return []reconcile.Container{{Name: "shop-0", Workload: "shop", Release: 1, Running: true}}, nil
+	}
+	r.m.Check = func(_ context.Context, c reconcile.Container, rel protocol.WorkloadRelease) error {
+		if c.Name != "shop-0" || rel.Release != 1 {
+			t.Errorf("checked %s of release %d", c.Name, rel.Release)
+		}
+		if failing {
+			return fmt.Errorf("GET / returned 502")
+		}
+		return nil
+	}
+	health := func() []protocol.WorkloadHealthEventData {
+		var out []protocol.WorkloadHealthEventData
+		for _, e := range r.events {
+			if h, ok := e.(protocol.WorkloadHealthEvent); ok {
+				out = append(out, h.Data)
+			}
+		}
+		r.events = nil
+		return out
+	}
+
+	r.tick(15 * time.Second)
+	if got := health(); len(got) != 1 || !got[0].Ok || got[0].Project != "p1" {
+		t.Fatalf("first state after a start = %+v, want shop up (a stopped workload isn't checked)", got)
+	}
+	r.tick(15 * time.Second)
+	if got := health(); len(got) != 0 {
+		t.Fatalf("no change sent %+v", got)
+	}
+	failing = true
+	r.tick(15 * time.Second)
+	if got := health(); len(got) != 0 {
+		t.Fatalf("one failure is a blip, sent %+v", got)
+	}
+	r.tick(15 * time.Second)
+	if got := health(); len(got) != 1 || got[0].Ok || got[0].Detail != "GET / returned 502" {
+		t.Fatalf("down after two = %+v", got)
+	}
+	failing = false
+	r.tick(15 * time.Second)
+	if got := health(); len(got) != 1 || !got[0].Ok {
+		t.Fatalf("back up at once = %+v", got)
+	}
+
+	// Without the plan's Alerts nothing is checked or sent.
+	spec.HealthChecks = nil
+	r.m.SetSpec(spec)
+	failing = true
+	r.tick(15 * time.Second)
+	r.tick(15 * time.Second)
+	if got := health(); len(got) != 0 {
+		t.Fatalf("checked without Alerts: %+v", got)
+	}
+}
+
+func TestUsageHourIsSentOncePerHour(t *testing.T) {
+	on := true
+	r := newRig(t, protocol.DesiredSpec{Workloads: []protocol.Workload{workload(nil)}, HealthChecks: &on})
+	r.m.Check = func(context.Context, reconcile.Container, protocol.WorkloadRelease) error { return nil }
+	r.m.Disk = func(context.Context) (map[string]int64, map[string]int64) {
+		return nil, map[string]int64{
+			"huruf-6b09a49a779472926c5b0de6-data":  3 << 30,
+			"huruf-6b09a49a779472926c5b0de6-cache": 1 << 30,
+			"huruf-edge-data":                      1 << 20,
+		}
+	}
+	r.cpu, r.mem = 0.5, 200<<20
+	usage := func() []protocol.UsageHourEventData {
+		var out []protocol.UsageHourEventData
+		for _, e := range r.events {
+			if u, ok := e.(protocol.UsageHourEvent); ok {
+				out = append(out, u.Data)
+			}
+		}
+		r.events = nil
+		return out
+	}
+	for range 4 {
+		r.tick(15 * time.Minute)
+	}
+	got := usage()
+	if len(got) != 1 {
+		t.Fatalf("usage events in the first hour = %d, want 1", len(got))
+	}
+	u := got[0]
+	if len(u.Workloads) != 1 || u.Workloads[0].Project != "p1" || u.Workloads[0].Cpu != 0.5 || u.Workloads[0].Mem != 200<<20 {
+		t.Fatalf("workloads = %+v", u.Workloads)
+	}
+	if len(u.Volumes) != 1 || u.Volumes["6b09a49a779472926c5b0de6"] != 4<<30 {
+		t.Fatalf("volumes = %+v, want the project's two volumes and not the edge's", u.Volumes)
+	}
+	r.tick(15 * time.Minute)
+	if got := usage(); len(got) != 0 {
+		t.Fatalf("sent again within the hour: %+v", got)
+	}
+}

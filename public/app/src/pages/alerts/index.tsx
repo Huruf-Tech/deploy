@@ -65,6 +65,7 @@ const DEFAULTS: Record<TMetric, [number, number]> = {
   room: [512, 600],
   agentOffline: [0, 20],
   deployFailed: [0, 0],
+  projectDown: [0, 60],
   containersBroken: [0, 600],
   cpCpu: [80, 300],
   cpMemory: [90, 300],
@@ -300,7 +301,11 @@ function RuleDialog({
               ? t(
                   "Memory left for more apps after headroom and what's reserved or used."
                 )
-              : kind === "project" && metric !== "deployFailed"
+              : metric === "projectDown"
+                ? t(
+                    "No replica passes its health check, or its domain doesn't answer. A project back within this grace period never alerts."
+                  )
+                : kind === "project" && metric !== "deployFailed"
                 ? t(
                     "Per replica, as a percent of its limit (else its reservation)."
                   )
@@ -454,7 +459,16 @@ export default function AlertRules() {
       id: "name",
       header: t("Rule"),
       sortValue: (rule) => rule.name,
-      cell: (rule) => <span className="font-medium">{rule.name}</span>,
+      cell: (rule) => (
+        <span className="font-medium">
+          {rule.name}
+          {rule.builtIn && (
+            <span className="ms-2 text-xs font-normal text-muted-foreground">
+              {t("Default")}
+            </span>
+          )}
+        </span>
+      ),
     },
     {
       id: "condition",

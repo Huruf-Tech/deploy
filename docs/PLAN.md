@@ -139,6 +139,7 @@ A free-to-use SaaS that deploys and operates apps on **the user's own machines**
 | D57 | **Audit log (Phase 24, §35, owner 2026-12-05):** reverses "no audit logs for now". One `auditEvents` collection, written by one post hook for every change and a short list of sensitive reads (reveals, exports, resolve, shells, log views), with who, workspace, way in (dashboard, API key, OAuth app, MCP app and tool), action, target, outcome, IP; never values or secrets. At most one insert per request, not awaited, nothing on the agent poll path; kept 90 days by default (`limits.auditLogDays`). The owner sees the whole workspace; everyone else (leads included) their own. Every plan, retention by plan, CSV export on every plan. MCP tool calls are recorded here. Planned; ships before Phase 23. |
 | D58 | **The container check (Phase 25, §36, 2026-12-06):** every agent tries to start a tiny container every 10 minutes and before builds, and recognizes Docker's "can't start anything" errors; the server then reads "Can't start containers", deploys to it are refused with the fix, and the owner is alerted. A partition is fixed by restarting it from its machine. Checks the outcome, not a likely cause (the 2026-12-06 failure escaped `healSysbox`). Planned; nothing starts before the owner says go. |
 | D59 | **MCP shell (§34.10, owner 2026-12-07):** assistants run commands on hosts and in containers once the person gives them their 2FA code for that server (10 minutes, that app only), under an `mcp.shell` scope never included by `*`. Every API key now needs that unlock for shells. Built 2026-12-07. |
+| D62 | **Monitoring by default, uptime and a public widget (§39, owner 2026-12-13):** every workspace whose plan includes **Alerts** gets default rules (servers above 90% CPU, memory or disk, agent offline; projects down or failing to deploy) that cover new servers and projects without new rules; without Alerts there are no default rules, health checks or uptime. Project health is measured by the agent (replicas every 30 s, events only on change) and by the control plane (each project's public URL every minute). An uptime page per workspace, and an embeddable widget per project whose contents the owner picks when making it (status, uptime, CPU, memory, storage…). The AI gets alert rule tools and each project's internal addresses. |
 | D61 | **Tunnels (§38, owner 2026-12-10):** members the owner allows publish a port of their own computer at `https://<name>.tunnel.huruftech.site`, over SSH first (nothing to install) and a `huruf` CLI later. Public by default, a password or members-only login optional; open until closed or disconnected (no time limit). SSH keys are registered per member; the gateway accepts only HTTP forwards. Planned. |
 | D60 | **Sysbox updates (§37, owner 2026-12-09):** machines update Sysbox one at a time, stopping their partitions for 2–3 minutes and rolling back if they don't come back. A weekly check installs patch releases on its own in each machine's window (default Sunday 03:00, workspace time zone); minor releases wait for the owner. First: 0.7.1 → 0.7.2, which fixes the partitions that stop starting containers (Sysbox #1046). Planned. |
 | D52 | **The agent's timer (§10.1, owner 2026-11-27):** scheduled jobs run on each agent, from its desired state, never in the control plane (still no cron there, D34). One goroutine checks every job once a minute and at most two run at once; a failing, hanging or panicking job is reported, never fatal. A job is either a **built-in action** that needs the agent's internals (the restart, through the reconciler) or **`exec`**, a host command the control plane writes, so new jobs need no agent release. Users never type host commands. |
@@ -661,7 +662,7 @@ The **control plane orchestrates rollouts across servers**. There is no backgrou
 
 - **Container logs:** Docker `local` driver with caps (default 10 MB × 5 per container). Streamed on demand (§3.6) with tail N, since, follow, and per-replica filters.
 - **Build logs:** files on the builder(s), last N per project, size-capped. Live during the build and readable afterwards while the file exists.
-- **Metrics:** host CPU, memory, disk and network, plus per-container CPU, memory and restarts. Kept on the agent (24 h at 1-minute resolution), streamed for charts. The poll summary carries only current free resources (for placement).
+- **Metrics:** host CPU, memory, disk and network, plus per-container CPU, memory and restarts. Kept on the agent (24 h at 1-minute resolution, the last 15 min at 5 s) and saved in its state directory (`metrics.json`, every 5 min and when it stops), so an update or a reboot keeps the charts' history; streamed for charts. The poll summary carries only current free resources (for placement).
 - **Alerts:**
   - Metric rules are delivered in the desired state and evaluated on the agent, which pushes `alert.fired` / `alert.resolved` events.
   - `agentOffline` comes from the piggybacked sweep (§3.4). `deployFailed` comes from the rollout state machine.
@@ -1756,6 +1757,23 @@ Each sub-phase is reviewed before the next; nothing starts before the owner says
   - Tests: `tunnels/gateway_test.go`; `tests/tunnels_test.ts`; and once with real OpenSSH against the gateway in containers (open, a visitor through it, a bad code refused, `root` denied, a command and `-L` refused, Ctrl+C reported with its traffic).
   - Owner to-dos: `deno task setup:prod` (the `tunnels` policy, indexes); open TCP 2200 in the control plane's security group; redeploy the Compose stack so `tunnels` starts. The certificate and both DNS records (`*.tunnel…`, and `tunnel…` for SSH) come by themselves with `APP_DOMAIN_CLOUDFLARE_TOKEN`.
 - **27c `huruf` CLI** (later): login, reconnecting tunnels.
+
+### Phase 28 — Monitoring, uptime and the widget (planned, D62, §39)
+Each sub-phase is reviewed before the next.
+- **28a MCP:** alert rule tools; internal addresses from the API. **Built 2026-12-13, pending review:**
+  - `list_alert_rules` (`mcp.read`); `create_alert_rule`, `update_alert_rule`, `delete_alert_rule` (`mcp.manage`, which also gets `projects.get`). Reused: the alert rule routes; `updateRule` now takes only the fields that change (the dashboard's full updates still work).
+  - `GET /projects/api/:id` returns `internal` (address, compose services, per server, how to wire another project), built with `internalName`, the helper the agents' spec uses too; the dashboard reads it instead of building names itself (a compose project's names were wrong there). `create_project` answers with it.
+  - Owner to-do: `deno task setup:prod` (the MCP scopes' new routes).
+- **28b Default monitoring and project health:** default rules, the agent's replica checks, public URL checks, project outages. **Built 2026-12-13, pending review:**
+  - Agent: the monitor's 15 s tick checks each workload's replicas with the deploy's own health check (`docker.Check`: health command, HTTP path, TCP, running) and sends `workload.health` on a change only (down on the second failure, every state once after a start); `usage.hour` from the hourly rollup it already kept (`capacity.json`), plus each project's volume sizes. Both only with the spec's `healthChecks` (the plan's Alerts). Needs an agent release.
+  - Control plane (`lib/monitoring/projectHealth.ts`): `projects.health` (each server's replicas, `down` while down), `projectOutages` (120 days), `projectDown` alerts through the existing outbox; public checks of each active domain once a minute on the piggyback scheduler (`uptimeChecks`, 30 per claim, not awaited by the poll; `reachProbe.fetch`, 401 counts as up), state on the domain (`uptime`); servers offline or back re-evaluate their projects. A server with no report yet counts as up.
+  - Default rules (`ensureDefaultRules`, `alertDefaults` remembers it): CPU, memory, disk above 90%, server offline, project down, deploy failed; every server and project; the owner's email; `builtIn`, outside the plan's rule limit; made when the workspace's spec is next built (and by `setup:prod`'s backfill), never again once deleted.
+  - Reused: alert outbox, rule defaults, the deploy health check, the monitor loop and its rollups, the piggyback scheduler, the reach probe.
+  - Known limit: a plan gaining Alerts later starts checks at the workspace's next spec change (a deploy, a rule change), as autoscale and schedules do.
+- **28c Uptime page and widget.** **Built 2026-12-13, pending review:**
+  - `GET /uptime/api` (and `/:id`): status, uptime over 24 h/7/30/90 days, 90 daily bars, incidents, response time, last hour's usage (cached 60 s; members see their projects). Monitoring → Uptime in the dashboard.
+  - Status widgets (`statusWidgets`): made by someone who may deploy the project, choosing what it shows and its look (colors, transparent background, font, radius, padding; the embed link's query overrides any of them); `/status/embed/<token>` is public (`status.embed`), plain HTML with no scripts, `frame-ancestors *`, cached 60 s; removing one stops its link within a minute.
+  - MCP: `get_uptime`, `list_status_widgets` (`mcp.read`); `create_status_widget`, `delete_status_widget` (`mcp.manage`), so an assistant adds a widget to the app it's building.
 
 ### Phase 14 — Backlog (after MVP)
 - Ability to upgrade already installed agent along with its deps — **done (pending review):**
@@ -3294,7 +3312,7 @@ The owner (2026-12-05): an MCP server so an AI assistant (Claude, ChatGPT, Curso
   - `create_alert_rule`.
   - `delete_project`.
 - **Deleting needs the person's yes, enforced by the server** (owner, 2026-12-05): a delete (`delete_project`, `remove_domain`, `delete_variable`) first answers with a preview (what goes with it) and a one-time confirmation token good for 5 minutes, and does nothing. Only a second call with that token deletes. So the assistant must show the preview and get an answer, whatever the client does with `destructiveHint` or elicitation.
-- **Alerts:** `list_alerts`.
+- **Alerts:** `list_alerts`, `list_alert_rules`; `create_alert_rule`, `update_alert_rule` (only the fields given), `delete_alert_rule` (confirmation) under `mcp.manage` (Phase 28a).
 - **Never through MCP:**
   - shells and exec, revealing or exporting secrets;
   - connecting clouds, launching or terminating machines;
@@ -3687,3 +3705,32 @@ The owner (2026-12-05): an MCP server so an AI assistant (Claude, ChatGPT, Curso
 - **27a Decided without a spike (2026-12-10):** frp's SSH gateway authenticates from a static `authorized_keys` file, so it can't take one-time codes or ask us per connection. Our own gateway instead: `tunnels/` (Go, `golang.org/x/crypto/ssh`, its own module so the agent keeps no dependencies), built into the control plane image and run as the `tunnels` Compose service. It accepts the codes (as the SSH user, with no other auth) and registered keys, one `tcpip-forward` per connection, and a session only to print the URL; everything else is refused. Each tunnel listens on a port of its own on the Compose network; Traefik routes `<name>.<TUNNEL_DOMAIN>` there.
 - **27b SSH tunnels:** the keys, the gateway in the control plane's Compose file, names and routes, protection, limits, the page, audit, attack mode. Owner to-dos: a wildcard DNS record and certificate for `*.tunnel.huruftech.site`, port 2200 open.
 - **27c CLI (later):** `huruf login` (browser), `huruf tunnel 3000` that reconnects by itself.
+
+---
+
+## 39. Monitoring by default, uptime and a public widget (D62, Phase 28)
+
+### 39.1 Today (2026-12-13)
+- The agent samples host and container usage every minute, keeps 24 h, evaluates metric rules itself and sends only `alert.fired` / `alert.resolved` (§13). The control plane does no monitoring work beyond the offline sweep.
+- Rules exist (servers: CPU, memory, disk, room, agent offline, containers broken; projects: CPU, memory, deploy failed) but none is created for anyone, and nothing records a project's downtime. Servers have outages (§26.11) for rentals.
+- MCP has `list_alerts` (events) only, and no project internal address: the dashboard builds them in the browser.
+
+### 39.2 Plan gating (owner)
+Everything here belongs to the plan's **Alerts** feature: default rules, health checks, project outages, the uptime page and widgets exist only for workspaces whose plan includes it. Losing the feature stops checks and delivery; records stay until they expire.
+
+### 39.3 28a MCP
+- `list_alert_rules`, `create_alert_rule`, `update_alert_rule`, `delete_alert_rule` (confirmation), through the alert rule routes, so plan limits and roles apply.
+- The project API returns `internal`: `<slug>.internal[:port]` (every replica, any server on the private network), per server `<slug>.<dnsName>.srv.internal[:port]`, compose services `<service>.<slug>.internal`, and whether the private network is on (off: reachable only from the same server). `create_project` returns them too.
+
+### 39.4 28b Default monitoring and project health
+- **Default rules** on gaining Alerts (and a one-time backfill): servers above 90% CPU (5 min), memory (5 min) and disk; agent offline; projects down and deploy failed. Targets are "every server" / "every project", so nothing is created per project. Delivered to the owner's email; editable and mutable; a deleted default isn't recreated.
+- **Replica checks on the agent:** every 30 s, as the deploy's health check (health path, else TCP, else running). Down after 2 failures in a row; an event only on change.
+- **Public URL checks** from the control plane: each project with a domain, once a minute, spread over the minute, piggybacked like other periodic work (no cron, D34), with one claim per check so several instances don't repeat it; a short timeout and a cap per instance per minute.
+- **Project outages:** from either source and from its server being offline; kept 120 days. `projectDown` alerts from them.
+
+### 39.5 28c Uptime page and widget
+- **Uptime page:** each project's status, uptime over 24 h, 7, 30 and 90 days, a 90-day strip, incidents with cause and duration. Computed on read, cached 60 s.
+- **Widget:** made per project by someone who may change it, choosing what it shows: status, uptime, CPU, memory, storage, response time, recent incidents, last deploy. An `<iframe>` snippet with a revocable token; a small server-rendered page (not the dashboard), cached 60 s, the only page other sites may frame. **Custom looks (owner, 2026-12-13):** colors, a transparent background, font, corner radius and padding, so it blends into the site; each can be overridden in the link's query. Values are hex colors, plain font lists and numbers only (nothing injectable). Fonts the visitor already has; none are downloaded.
+- **The assistant** creates and lists widgets (owner, 2026-12-13), so whatever app it's building can show its own uptime.
+- **Usage for widgets:** the agent sends hourly averages per project (CPU, memory, storage) with a poll once an hour; the control plane keeps 90 days.
+

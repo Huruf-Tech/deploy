@@ -11,6 +11,8 @@ export const $alertMetric = z.enum([
   "room",
   "agentOffline",
   "deployFailed",
+  // No replica answers, or its public address doesn't (PLAN §39.4).
+  "projectDown",
   // The container check (PLAN §36.3): the server can't start containers.
   "containersBroken",
   // The control plane itself (platform admins' rules).
@@ -27,7 +29,7 @@ export const AGENT_METRICS = ["cpu", "memory", "disk", "room"] as const;
 /** Which metrics each target kind supports. */
 export const METRICS_BY_TARGET = {
   server: ["cpu", "memory", "disk", "room", "agentOffline", "containersBroken"],
-  project: ["cpu", "memory", "deployFailed"],
+  project: ["cpu", "memory", "deployFailed", "projectDown"],
   controlPlane: [
     "cpCpu",
     "cpMemory",
@@ -68,6 +70,8 @@ export const $alertRule = z.object({
   forSec: z.number().int().min(0).max(86_400),
   channels: z.array($alertChannel).min(1).max(10),
   enabled: z.boolean(),
+  /** One of the workspace's default rules (PLAN §39.4); not counted in its plan's limit. */
+  builtIn: z.boolean().optional(),
   createdBy: $objectId.meta({ ref: "users" }),
   createdAt: z.date(),
   updatedAt: z.date(),

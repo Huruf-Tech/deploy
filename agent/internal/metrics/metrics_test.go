@@ -1,7 +1,10 @@
 package metrics
 
 import (
+	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/Huruf-Tech/huruf-deploy/agent/internal/protocol"
 )
@@ -64,3 +67,38 @@ func TestHistoryEndsWithTheRecentBuffer(t *testing.T) {
 }
 
 func sample(t int64) protocol.MetricsSample { return protocol.MetricsSample{T: t} }
+
+func TestHistorySurvivesARestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "metrics.json")
+	now := time.Now()
+	ago := func(d time.Duration) protocol.MetricsSample { return sample(now.Add(-d).UnixMilli()) }
+
+	before := Recorder{Path: path}
+	before.add(ago(25 * time.Hour)) // past the 24 h history
+	before.add(ago(2 * time.Hour))
+	before.addRecent(ago(20 * time.Minute)) // past the 15 min buffer
+	before.addRecent(ago(time.Minute))
+	if err := before.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	// The agent restarts (an update): the new process loads what was saved.
+	after := Recorder{Path: path}
+	after.load(now)
+	var got []int64
+	for _, s := range after.History() {
+		got = append(got, s.T)
+	}
+	want := []int64{ago(2 * time.Hour).T, ago(time.Minute).T}
+	if !slices.Equal(got, want) {
+		t.Fatalf("history after restart = %v, want %v", got, want)
+	}
+
+	// No file yet (a new server): nothing, no error.
+	var fresh Recorder
+	fresh.Path = filepath.Join(t.TempDir(), "none.json")
+	fresh.load(now)
+	if len(fresh.History()) != 0 {
+		t.Fatal("history from nowhere")
+	}
+}

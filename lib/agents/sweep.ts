@@ -1,3 +1,4 @@
+import { onServersChanged } from "@/lib/monitoring/projectHealth.ts";
 import type { ObjectId } from "mongodb";
 import { PiggybackScheduler } from "@/lib/core/piggybackScheduler.ts";
 import { serverLeaseModel } from "@/schemas/infrastructure/serverLease.ts";
@@ -36,6 +37,8 @@ export const sweepShard = async (shard: number) => {
   );
   // agentOffline alerts go to the outbox; each waits out its rule's grace.
   await onServersOffline(dead.map((d) => d._id), now);
+  // Their projects may be down now (PLAN §39.4).
+  await onServersChanged(dead.map((d) => d._id));
 };
 
 export const offlineSweep = new PiggybackScheduler(

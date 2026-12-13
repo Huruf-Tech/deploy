@@ -15,6 +15,7 @@ import {
   IconBuildingStore,
   IconCoin,
   IconHistory,
+  IconActivityHeartbeat,
   IconListSearch,
   IconBraces,
   IconBrandGithub,
@@ -60,6 +61,7 @@ import ControlPlane from "@/pages/admin/ControlPlane"
 import Network from "@/pages/network"
 import AlertRules from "@/pages/alerts"
 import AlertHistory from "@/pages/alerts/History"
+import Uptime from "@/pages/uptime"
 import AuditLog from "@/pages/audit"
 import Members from "@/pages/members"
 import Clouds from "@/pages/clouds"
@@ -381,6 +383,16 @@ export const routes: TRoutesOverride = {
     priority: 0,
     display: () => isOwnerNow() && ThunderSDK.isPermitted("alertRules", "list"),
     Component: AlertRules,
+  },
+  // Uptime and status widgets (PLAN §39.5): the plan's Alerts.
+  uptime: {
+    name: "Uptime",
+    path: "uptime",
+    group: "Monitoring",
+    icon: IconActivityHeartbeat,
+    priority: -1,
+    display: () => ThunderSDK.isPermitted("uptime", "list"),
+    Component: Uptime,
   },
   alertEvents: {
     name: "Alert history",

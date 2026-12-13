@@ -1,3 +1,5 @@
+import { hasFeature } from "@/lib/billing/features.ts";
+import { ensureDefaultRules } from "@/lib/monitoring/projectHealth.ts";
 import { ObjectId, type WithId } from "mongodb";
 import { createHashSync, SupportedHashAlg } from "@/core/utils/hash.ts";
 import { isDuplicateKeyError } from "@/database.ts";
@@ -7,7 +9,11 @@ import { sealTo } from "@/lib/agents/sealing.ts";
 import { PROJECT_NETWORK } from "@/lib/agents/commands.ts";
 import { builtinRegistry, meshSpecFor } from "@/lib/network/mesh.ts";
 import { ingressSpecFor } from "@/lib/domains/tunnels.ts";
-import { projectModel, workloadName } from "@/schemas/applications/project.ts";
+import {
+  internalName,
+  projectModel,
+  workloadName,
+} from "@/schemas/applications/project.ts";
 import {
   deploymentModel,
   releaseModel,
@@ -237,7 +243,6 @@ export async function computeSpec(
     const restarts = !!active && !!restart && !project.stopped &&
       (!restart.servers.length || has(restart.servers, server));
     for (const service of services) {
-      const single = services.length === 1;
       const name = workloadName(project.slug, services.length, service.name);
       if (restarts) {
         schedules.push({
@@ -251,14 +256,15 @@ export async function computeSpec(
         project: project._id.toHexString(),
         name,
         dnsNames: [
-          single
-            ? `${project.slug}.internal`
-            : `${service.name}.${project.slug}.internal`,
+          internalName(project.slug, services.length, service.name),
           ...(dnsName
             ? [
-              single
-                ? `${project.slug}.${dnsName}.srv.internal`
-                : `${service.name}.${project.slug}.${dnsName}.srv.internal`,
+              internalName(
+                project.slug,
+                services.length,
+                service.name,
+                dnsName,
+              ),
             ]
             : []),
         ],
@@ -358,6 +364,9 @@ export async function computeSpec(
     { projection: { image: 1, pushedImage: 1 }, limit: 5_000 },
   ).toArray();
 
+  // Health checks, usage and default rules come with the plan's Alerts (PLAN §39).
+  const alerting = !!serverDoc && await hasFeature(serverDoc.tenant, "alerts");
+  if (alerting) await ensureDefaultRules(serverDoc!.tenant);
   return {
     network: PROJECT_NETWORK,
     drainMs: await readNumberSetting("AGENT_DRAIN_MS", 3_000),
@@ -371,6 +380,7 @@ export async function computeSpec(
         ...new Set(workloads.map((w) => w.project)),
       ])
       : [],
+    ...(alerting ? { healthChecks: true } : {}),
     forwards: serverDoc ? await forwardsFor(serverDoc._id) : [],
     // Only when there are any: other servers' specs stay as they were.
     ...(schedules.length ? { schedules } : {}),

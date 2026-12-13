@@ -22,6 +22,33 @@ export async function recordOutage(
   });
 }
 
+/** Time down within [start, end) in ms; an outage still open runs until `end`. */
+export const downWithin = (
+  outages: { from: Date; to?: Date }[],
+  start: number,
+  end: number,
+) =>
+  outages.reduce(
+    (sum, o) =>
+      sum +
+      Math.max(
+        0,
+        Math.min(o.to?.getTime() ?? end, end) -
+          Math.max(o.from.getTime(), start),
+      ),
+    0,
+  );
+
+/** Percent of [start, end) that wasn't down, to 3 decimals; null for no time. */
+export const uptimeWithin = (
+  outages: { from: Date; to?: Date }[],
+  start: number,
+  end: number,
+) =>
+  end <= start ? null : Math.round(
+    100_000 * (1 - downWithin(outages, start, end) / (end - start)),
+  ) / 1_000;
+
 /**
  * Each server's uptime over the last `days` (PLAN §29), in percent: the
  * time it wasn't down, counted from when it was added if that's later. A
@@ -50,15 +77,11 @@ export async function uptimesOf(
     );
     const window = now.getTime() - start;
     if (window <= 0) continue;
-    let down = 0;
-    for (const o of outages) {
-      if (!o.server.equals(server._id)) continue;
-      down += Math.max(
-        0,
-        Math.min(o.to.getTime(), now.getTime()) -
-          Math.max(o.from.getTime(), start),
-      );
-    }
+    let down = downWithin(
+      outages.filter((o) => o.server.equals(server._id)),
+      start,
+      now.getTime(),
+    );
     const lease = leases.find((l) => l._id.equals(server._id));
     if (lease) {
       down += now.getTime() - Math.max(lease.aliveUntil.getTime(), start);

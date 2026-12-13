@@ -1,3 +1,9 @@
+import {
+  onServersChanged,
+  onUsageHour,
+  onWorkloadHealth,
+  uptimeChecks,
+} from "@/lib/monitoring/projectHealth.ts";
 import { recordOutage } from "@/lib/monitoring/uptime.ts";
 import { MongoBulkWriteError } from "mongodb";
 import { BoundedCache } from "@/lib/core/boundedCache.ts";
@@ -178,7 +184,10 @@ const poll = async (
   }
 
   // Back from offline: resolve its agentOffline alerts (rare, so off the idle path).
-  if (lease.offline) await onServerBack(identity.server);
+  if (lease.offline) {
+    await onServerBack(identity.server);
+    await onServersChanged([identity.server]);
+  }
   // Back after its lease ran out: a rented server was down since then (PLAN
   // §26.11). Not the sweep's flag, which can lag minutes in a small fleet.
   if (lease.aliveUntil && lease.aliveUntil < now) {
@@ -242,6 +251,8 @@ const poll = async (
     // due check, a claim every 15 minutes.
     sysboxChecks.tick(0),
   ]);
+  // Public checks (PLAN §39.4): not awaited, so a slow site never holds a poll.
+  void uptimeChecks.tick(0);
 
   // Nothing to deliver: wait for a wake (a command, a spec, terminal input).
   const reset = cursor > lease.commandSeq;
@@ -423,6 +434,8 @@ export const ingestEvents = async (
   > => e.type === "alert.fired" || e.type === "alert.resolved");
   const scaled = events.filter((e) => e.type === "autoscale.changed");
   const ran = events.filter((e) => e.type === "schedule.ran");
+  const health = events.filter((e) => e.type === "workload.health");
+  const usage = events.filter((e) => e.type === "usage.hour");
 
   const [applied, streams] = await Promise.all([
     results.length ? ingestCommandResults(identity, results) : 0,
@@ -437,11 +450,16 @@ export const ingestEvents = async (
   for (const alert of alerts) await onAgentAlert(identity.server, alert);
   for (const event of scaled) await onAutoscale(identity.server, event.data);
   for (const event of ran) await onScheduleRan(identity.server, event.data);
+  for (const event of health) {
+    await onWorkloadHealth(identity.server, event.data);
+  }
+  for (const event of usage) await onUsageHour(identity.server, event.data);
   // Event ingestion carries the alert outbox too (PLAN §3.4), never polls.
   deliverInBackground();
   return {
     applied: applied + streams.applied + statuses.length + mesh.length +
-      alerts.length + scaled.length + ran.length,
+      alerts.length + scaled.length + ran.length + health.length +
+      usage.length,
     close: streams.close,
   };
 };

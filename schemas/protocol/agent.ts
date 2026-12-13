@@ -644,6 +644,9 @@ export const $desiredSpec = z.object({
     "The private network (PLAN §8.2); absent means this server isn't in it",
   ),
   alerts: z.array($alertSpec).default([]),
+  healthChecks: z.boolean().optional().describe(
+    "Check every workload's replicas and report changes (workload.health), and each hour's usage (usage.hour): the plan's Alerts (PLAN §39)",
+  ),
   schedules: z.array($scheduleSpec).max(1_000).optional(),
   forwards: z.array($portForward).max(1_000).default([]).describe(
     "A machine's forwards into its partitions: public ports and each partition's mesh port",
@@ -819,6 +822,41 @@ export const $scheduleRanEvent = z.object({
   }),
 });
 
+/**
+ * A workload's replicas on this server became healthy (one passes its check)
+ * or not (none passes twice in a row) (PLAN §39.4). Only changes, plus every
+ * workload's state once after the agent starts.
+ */
+export const $workloadHealthEvent = z.object({
+  id: z.string().min(1).max(64),
+  type: z.literal("workload.health"),
+  data: z.object({
+    project: z.string(),
+    workload: z.string(),
+    ok: z.boolean(),
+    detail: z.string().max(500).optional().describe("Why it's down"),
+    at: z.number().int().describe("Unix ms"),
+  }),
+});
+
+/** An hour's usage on this server (PLAN §39.5), from the monitor's hourly rollup. */
+export const $usageHourEvent = z.object({
+  id: z.string().min(1).max(64),
+  type: z.literal("usage.hour"),
+  data: z.object({
+    hour: z.number().int().describe("Unix hour"),
+    workloads: z.array(z.object({
+      project: z.string(),
+      workload: z.string(),
+      cpu: z.number().describe("Cores per replica, the hour's p95"),
+      mem: z.number().int().describe("Bytes per replica, the hour's p95"),
+    })).max(1_000),
+    volumes: z.record(z.string(), z.number().int()).optional().describe(
+      "Bytes in each project's volumes, by project id",
+    ),
+  }),
+});
+
 export const $agentEvent = z.discriminatedUnion("type", [
   $commandResultEvent,
   $streamChunkEvent,
@@ -827,6 +865,8 @@ export const $agentEvent = z.discriminatedUnion("type", [
   $alertEvent,
   $autoscaleEvent,
   $scheduleRanEvent,
+  $workloadHealthEvent,
+  $usageHourEvent,
 ]);
 
 /** Usage rollup of one workload's replicas (PLAN §7.1); cores and bytes per replica. */

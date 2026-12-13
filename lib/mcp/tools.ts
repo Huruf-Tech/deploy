@@ -298,7 +298,7 @@ export const READ_TOOLS: TTool[] = [
     name: "get_project",
     title: "Get a project",
     description:
-      "One project in detail: its source, build, runtime settings, servers, replicas, volumes, domains and status. Secret values are never included.",
+      "One project in detail: its source, build, runtime settings, servers, replicas, volumes, domains, status, and `internal`: the private addresses other projects use to reach it (with how to wire them). Secret values are never included.",
     tier: "read",
     readOnly: true,
     input: { workspace: $workspace, project: $id("project") },
@@ -360,5 +360,46 @@ export const READ_TOOLS: TTool[] = [
           limit: 100,
         },
       }),
+  },
+  {
+    name: "get_uptime",
+    title: "Get uptime",
+    description:
+      "Uptime and health (the plan's Alerts): every project's status (up, down and why, stopped), uptime over 24 h, 7, 30 and 90 days, recent incidents and last hour's CPU, memory and storage; with `project`, that one in detail (the last 90 days, response time, last deploy).",
+    tier: "read",
+    readOnly: true,
+    input: { workspace: $workspace, project: $id("project").optional() },
+    run: async (ctx, { project }) => {
+      if (project) return await ctx.api("GET", `/uptime/api/${project}`);
+      // The day-by-day strip is long: the list leaves it out.
+      const { projects } = await ctx.api<{ projects: { days?: unknown }[] }>(
+        "GET",
+        "/uptime/api",
+      );
+      return projects.map(({ days: _, ...p }) => p);
+    },
+  },
+  {
+    name: "list_status_widgets",
+    title: "List status widgets",
+    description:
+      "The workspace's public status widgets (or one project's): what each shows, its page and the <iframe> to paste into a site.",
+    tier: "read",
+    readOnly: true,
+    input: { workspace: $workspace, project: $id("project").optional() },
+    run: (ctx, { project }) =>
+      ctx.api("GET", "/statusWidgets/api", {
+        query: project ? { project: String(project) } : {},
+      }),
+  },
+  {
+    name: "list_alert_rules",
+    title: "List alert rules",
+    description:
+      "The workspace's alert rules: what each watches (a server, a project, or all of them), its threshold, how long it must hold, where it notifies (webhook URLs masked) and whether it's on.",
+    tier: "read",
+    readOnly: true,
+    input: { workspace: $workspace },
+    run: (ctx) => ctx.api("GET", "/alertRules/api"),
   },
 ];

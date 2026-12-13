@@ -137,6 +137,7 @@ Flat by default: canvas → card (hairline border) → popover (border + soft sh
 | `CodeBlock` | Mono, copy button, wraps or scrolls. For DNS records, commands and logs. The code is a focusable, labelled region (its `label`, else "Code") so it scrolls from the keyboard. |
 | `CopyText` (`components/console/copy-text.tsx`) | A labelled outline "Copy" for live text: build logs, container logs, terminal output. Reads the text when clicked (`text: () => string`), so a long or streaming log is never held twice. Every log or terminal view has one beside its status line. |
 | `Timeline` | Deployment and event history: dot, label, time, details on expand. |
+| `UptimeBars` (`components/console/uptime-bars.tsx`) | The last 90 days, one bar a day: success, warning below 99.9%, danger below 99%, muted before the project existed. Each bar's title names its day and percent; the strip's label gives the lowest. |
 | `ConfirmDialog` (`components/confirm-dialog.tsx`) | Asks before a destructive action: title, what happens, the destructive button (disabled while it runs) and, with `reasonLabel`, an optional reason passed to `onConfirm`. Every destructive confirmation on our pages uses it. |
 
 Kit props worth knowing: `DataTable` takes `isSelected` (selected-row highlight), `onRowClick` and `limit` (first N rows after sorting, then "Show N more"; use it for long secondary lists); its wrapper clips to the radius so the header can't square the corners. **Groups and nesting** (2026-12-04): `groups` (`TRowGroup`: id, rows, `select`, `content`, `actions`, `selected`) are collapsible rows above the rest, closed at first; `subRows` nests a row's children under it, open at first; `expandAll` opens everything (while a filter is on). Both indent in `treeColumn` (`name` by default) with a chevron button (`aria-expanded`) and keep the table's sorting inside each level. A group row spans the columns between `select` and the sticky end column, and a click anywhere on it toggles it. `GroupCheckbox` (`components/selection-bar.tsx`) is a group's checkbox: checked, partial or empty from what's inside, selecting or clearing all of it. The sticky end cell tints for an open menu by `data-popup-open` (Base UI's trigger attribute), not `aria-expanded`, which expand buttons use too. `CodeBlock` takes `lang` (`shell`, `yaml`, `dockerfile`: every command and template file is highlighted, via `highlight.tsx`, theme tokens only) and `maxHeight` (the code scrolls, the copy button stays); `PageHeader` wraps a string title in the page's `h1`, while a custom title (an inline rename) renders its own.
@@ -276,6 +277,12 @@ Project groups are **folders on the Projects page**, not a nav item, and since 2
 - **thunder-core's account emails** (verification, email change, password reset, sign-in link, invite, account deletion) use our words from `COPY`. An invite names the workspace and the inviter.
 - **Our own notices** stay plain subject and text where they're sent (`Mailer.send({ to, subject, text })`). The layout adds the design, keeps the words, and makes links clickable. An email that brings its own `html` goes out as it is.
 - A rendering failure sends the unbranded email. A person always gets their link.
+
+## 9k. Uptime and status widgets (PLAN §39)
+
+- **Monitoring → Uptime:** a status badge (all up / N down), a strip (projects up, down now, average 30-day uptime), then one table: project (with why it's down), status, `UptimeBars`, 24 h / 30 / 90 days, response time, and a widget button. Status widgets are a panel below it (copy the embed code, open, remove).
+- **The widget dialog:** what it shows (checkboxes in display order), title, theme, and "Match your site" (transparent background, four colors, font, corners). After making it: the `<iframe>` as a `CodeBlock` and a live preview.
+- **The widget page itself** isn't the dashboard: plain HTML from `lib/monitoring/widget.ts`, system font, status colors only for the dot and bars, the site's own colors when given.
 
 ## 9c. Private network
 

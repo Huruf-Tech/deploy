@@ -162,6 +162,75 @@ Deno.test({
         },
       );
 
+      await t.step(
+        "internal addresses and alert rules",
+        async () => {
+          const got = await call(all, "get_project", {
+            project: String(project),
+          });
+          assertEquals(got.json.internal.address, "mcp-act.internal:80");
+          assertMatch(got.json.internal.howTo, /\$\{\{mcp-act\.KEY\}\}/);
+
+          const made = await call(all, "create_alert_rule", {
+            name: "Busy",
+            target: { kind: "project", ref: String(project) },
+            metric: "cpu",
+            threshold: 85,
+            channels: [{ type: "email", target: owner.email }],
+          });
+          assert(!made.error, made.text);
+          const rule = made.json._id;
+
+          // Only what's given changes: muted, the rest kept.
+          const muted = await call(all, "update_alert_rule", {
+            rule,
+            enabled: false,
+          });
+          assert(!muted.error, muted.text);
+          const [listed] = (await call(all, "list_alert_rules", {})).json;
+          assertEquals(
+            [listed.enabled, listed.threshold, listed.name, listed.channels],
+            [false, 85, "Busy", [{ type: "email", target: owner.email }]],
+          );
+
+          const first = await call(all, "delete_alert_rule", { rule });
+          assertEquals(first.json.wouldDelete.rule, "Busy");
+          assertEquals(
+            await db.collection("alertRules").countDocuments({ tenant }),
+            1,
+            "nothing deleted yet",
+          );
+          const done = await call(all, "delete_alert_rule", {
+            rule,
+            confirm: first.json.confirm,
+          });
+          assert(!done.error, done.text);
+          assertEquals(
+            await db.collection("alertRules").countDocuments({ tenant }),
+            0,
+          );
+        },
+      );
+
+      await t.step("a status widget for the app it's working on", async () => {
+        const made = await call(all, "create_status_widget", {
+          project: String(project),
+          shows: ["status", "uptime"],
+        });
+        assert(!made.error, made.text);
+        assertMatch(made.json.embed, /^<iframe src=".+\/status\/embed\//);
+        const [listed] = (await call(all, "list_status_widgets", {
+          project: String(project),
+        })).json;
+        assertEquals(listed.shows, ["status", "uptime"]);
+        const [up] = (await call(all, "get_uptime", {})).json;
+        assertEquals([up.name, up.status, up.days], [
+          "mcp-act",
+          "up",
+          undefined,
+        ]);
+      });
+
       await t.step("deleting needs the person's yes", async () => {
         const first = await call(all, "delete_variable", {
           project: String(project),
@@ -241,6 +310,8 @@ Deno.test({
       await Promise.all([
         db.collection("projects").deleteMany({ tenant }),
         db.collection("variables").deleteMany({ tenant }),
+        db.collection("alertRules").deleteMany({ tenant }),
+        db.collection("statusWidgets").deleteMany({ tenant }),
         db.collection("auditEvents").deleteMany({ tenant }),
         db.collection("apiKeys").deleteMany({ createdBy: owner.user }),
       ]);

@@ -1,4 +1,10 @@
 import { serverOutageModel } from "@/schemas/infrastructure/serverOutage.ts";
+import { statusWidgetModel } from "@/schemas/monitoring/statusWidget.ts";
+import {
+  projectOutageModel,
+  projectUsageModel,
+  uptimeJobSlotModel,
+} from "@/schemas/monitoring/uptime.ts";
 import { storageModel } from "@/schemas/infrastructure/storage.ts";
 import { cloudConnectionModel } from "@/schemas/infrastructure/cloud.ts";
 import { subscriptionModel } from "@/schemas/billing/subscription.ts";
@@ -507,6 +513,40 @@ export const syncDeployIndexes = async () => {
     }),
     // Uptime (PLAN §29): a server's outages over a window; kept 120 days.
     serverOutageModel.createIndex({ server: 1, to: -1 }, { name: "serverTo" }),
+    // Project uptime (PLAN §39.4): a workspace's last 90 days, and open ones.
+    projectOutageModel.createIndex({ tenant: 1, from: -1 }, {
+      name: "tenantFrom",
+    }),
+    projectOutageModel.createIndex({ project: 1, to: 1 }, {
+      name: "projectTo",
+    }),
+    projectOutageModel.createIndex({ expiresAt: 1 }, {
+      name: "ttl",
+      expireAfterSeconds: 0,
+    }),
+    projectUsageModel.createIndex({ project: 1, server: 1, hour: 1 }, {
+      name: "projectServerHour",
+      unique: true,
+    }),
+    projectUsageModel.createIndex({ tenant: 1, hour: -1 }, {
+      name: "tenantHour",
+    }),
+    projectUsageModel.createIndex({ expiresAt: 1 }, {
+      name: "ttl",
+      expireAfterSeconds: 0,
+    }),
+    // Status widgets (PLAN §39.5): looked up by token on every load.
+    statusWidgetModel.createIndex({ token: 1 }, {
+      name: "token",
+      unique: true,
+    }),
+    statusWidgetModel.createIndex({ tenant: 1, project: 1 }, {
+      name: "tenantProject",
+    }),
+    // Public checks due (PLAN §39.4).
+    domainModel.createIndex({ status: 1, uptimeAt: 1 }, {
+      name: "statusUptimeAt",
+    }),
     serverOutageModel.createIndex({ expiresAt: 1 }, {
       name: "ttl",
       expireAfterSeconds: 0,
@@ -669,6 +709,9 @@ export const syncDeployIndexes = async () => {
     $setOnInsert: { nextRunAt: new Date(0) },
   }, { upsert: true });
   await sysboxJobSlotModel.updateOne({ _id: 0 }, {
+    $setOnInsert: { nextRunAt: new Date(0) },
+  }, { upsert: true });
+  await uptimeJobSlotModel.updateOne({ _id: 0 }, {
     $setOnInsert: { nextRunAt: new Date(0) },
   }, { upsert: true });
 };

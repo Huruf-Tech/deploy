@@ -1455,6 +1455,133 @@
                   "type",
                   "data"
                 ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "workload.health"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "project": {
+                        "type": "string"
+                      },
+                      "workload": {
+                        "type": "string"
+                      },
+                      "ok": {
+                        "type": "boolean"
+                      },
+                      "detail": {
+                        "description": "Why it's down",
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      "at": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Unix ms"
+                      }
+                    },
+                    "required": [
+                      "project",
+                      "workload",
+                      "ok",
+                      "at"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "type",
+                  "data"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "usage.hour"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "hour": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Unix hour"
+                      },
+                      "workloads": {
+                        "maxItems": 1000,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "project": {
+                              "type": "string"
+                            },
+                            "workload": {
+                              "type": "string"
+                            },
+                            "cpu": {
+                              "type": "number",
+                              "description": "Cores per replica, the hour's p95"
+                            },
+                            "mem": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Bytes per replica, the hour's p95"
+                            }
+                          },
+                          "required": [
+                            "project",
+                            "workload",
+                            "cpu",
+                            "mem"
+                          ]
+                        }
+                      },
+                      "volumes": {
+                        "description": "Bytes in each project's volumes, by project id",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    },
+                    "required": [
+                      "hour",
+                      "workloads"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "type",
+                  "data"
+                ]
               }
             ]
           }
@@ -2063,6 +2190,10 @@
             "additionalProperties": false
           }
         },
+        "healthChecks": {
+          "description": "Check every workload's replicas and report changes (workload.health), and each hour's usage (usage.hour): the plan's Alerts (PLAN §39)",
+          "type": "boolean"
+        },
         "schedules": {
           "maxItems": 1000,
           "type": "array",
@@ -2511,6 +2642,135 @@
             "job",
             "startedAt",
             "status"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "data"
+      ]
+    },
+    "WorkloadHealthEvent": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "workload.health"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "workload": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "detail": {
+              "description": "Why it's down",
+              "type": "string",
+              "maxLength": 500
+            },
+            "at": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Unix ms"
+            }
+          },
+          "required": [
+            "project",
+            "workload",
+            "ok",
+            "at"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "data"
+      ]
+    },
+    "UsageHourEvent": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "const": "usage.hour"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "hour": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991,
+              "description": "Unix hour"
+            },
+            "workloads": {
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "workload": {
+                    "type": "string"
+                  },
+                  "cpu": {
+                    "type": "number",
+                    "description": "Cores per replica, the hour's p95"
+                  },
+                  "mem": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Bytes per replica, the hour's p95"
+                  }
+                },
+                "required": [
+                  "project",
+                  "workload",
+                  "cpu",
+                  "mem"
+                ]
+              }
+            },
+            "volumes": {
+              "description": "Bytes in each project's volumes, by project id",
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            }
+          },
+          "required": [
+            "hour",
+            "workloads"
           ]
         }
       },

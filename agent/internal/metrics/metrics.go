@@ -1,7 +1,8 @@
 // Package metrics samples the host for the metrics stream (PLAN §13): a
 // 24-hour history at 1-minute resolution plus the last 15 minutes at 5-second
-// resolution, kept in memory on the agent (never sent unless someone is
-// watching), and live samples on demand.
+// resolution, kept on the agent (never sent unless someone is watching) and
+// saved to its state directory, so a restart (an update, a reboot) keeps
+// them; and live samples on demand.
 package metrics
 
 import (
@@ -27,6 +28,10 @@ const (
 	recentEvery = 5 * time.Second
 	recentSize  = 15 * 60 / 5
 )
+
+// The history is saved this often (and when the agent stops), so a crash
+// loses at most this much of it. ~250 KB a write.
+const saveEvery = 5 * time.Minute
 
 // Sampler turns cumulative counters (/proc/stat, /proc/net/dev) into rates
 // between two calls. Each consumer owns one, so their intervals don't mix.
@@ -82,12 +87,23 @@ func (g *ring) list() []protocol.MetricsSample {
 // Recorder keeps the minute history and the recent 5-second buffer. Each has
 // its own sampler, so a minute's CPU is the minute's average.
 type Recorder struct {
+	// Path saves the history across restarts; in memory only when empty.
+	Path    string
 	mu      sync.Mutex
 	minutes ring
 	recent  ring
 }
 
+// saved is the history on disk.
+type saved struct {
+	Minutes []protocol.MetricsSample `json:"minutes"`
+	Recent  []protocol.MetricsSample `json:"recent"`
+}
+
+// Run loads the saved history, then samples. The caller saves once more
+// when the agent stops (Save), after Run's context ends.
 func (r *Recorder) Run(ctx context.Context) {
+	r.load(time.Now())
 	var perMinute, perTick Sampler
 	perMinute.Sample() // prime the counters
 	perTick.Sample()
@@ -95,6 +111,8 @@ func (r *Recorder) Run(ctx context.Context) {
 	defer minute.Stop()
 	tick := time.NewTicker(recentEvery)
 	defer tick.Stop()
+	save := time.NewTicker(saveEvery)
+	defer save.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -103,8 +121,58 @@ func (r *Recorder) Run(ctx context.Context) {
 			r.add(perMinute.Sample())
 		case <-tick.C:
 			r.addRecent(perTick.Sample())
+		case <-save.C:
+			_ = r.Save()
 		}
 	}
+}
+
+// load takes back what was saved, dropping samples too old for each buffer
+// (or from the future: a clock that jumped back).
+func (r *Recorder) load(now time.Time) {
+	if r.Path == "" {
+		return
+	}
+	raw, err := os.ReadFile(r.Path)
+	if err != nil {
+		return
+	}
+	var s saved
+	if json.Unmarshal(raw, &s) != nil {
+		return
+	}
+	at := now.UnixMilli()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, sample := range s.Minutes {
+		if sample.T > at-historySize*time.Minute.Milliseconds() && sample.T <= at {
+			r.minutes.add(sample, historySize)
+		}
+	}
+	for _, sample := range s.Recent {
+		if sample.T > at-recentSize*recentEvery.Milliseconds() && sample.T <= at {
+			r.recent.add(sample, recentSize)
+		}
+	}
+}
+
+// Save writes the history to Path, replacing the file in one step.
+func (r *Recorder) Save() error {
+	if r.Path == "" {
+		return nil
+	}
+	r.mu.Lock()
+	s := saved{Minutes: r.minutes.list(), Recent: r.recent.list()}
+	r.mu.Unlock()
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	tmp := r.Path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, r.Path)
 }
 
 func (r *Recorder) add(sample protocol.MetricsSample) {

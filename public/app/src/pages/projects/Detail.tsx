@@ -1224,11 +1224,15 @@ export default function ProjectDetail() {
           : project.source.type === "compose"
             ? t("Compose file")
             : t("One-click service")
-  const internal = `${project.slug}.internal${project.runtime.port ? `:${project.runtime.port}` : ""}`
+  // From the API, as the agents serve them; a compose project's per service.
+  const internal =
+    project.internal.address ??
+    (project.internal.services ?? []).map((s) => s.address).join(" · ")
   // With several servers, Reach it groups each one's own addresses
   // (PLAN §8.3, §14): its internal name (only where it runs now), its
   // public port and its replicas.
-  const port = project.runtime.port ? `:${project.runtime.port}` : ""
+  const serverInternal = (id: string) =>
+    project.internal.servers.find((x) => x.server === id)?.address
   const byServer =
     project.servers.length > 1
       ? project.servers.map((s) => {
@@ -1238,10 +1242,8 @@ export default function ProjectDetail() {
           return {
             _id: s._id,
             name: s.name,
-            ...(s.dnsName && project.placedOn.includes(s._id)
-              ? {
-                  internal: `${project.slug}.${s.dnsName}.srv.internal${port}`,
-                }
+            ...(serverInternal(s._id)
+              ? { internal: serverInternal(s._id) }
               : {}),
             ...(project.publicPort && s.publicIp
               ? { url: `http://${s.publicIp}:${project.publicPort}` }
@@ -1447,7 +1449,10 @@ export default function ProjectDetail() {
                   {
                     label: t("Internal"),
                     value: internal,
-                    copy: internal,
+                    copy:
+                      project.internal.address ??
+                      project.internal.services?.[0]?.address ??
+                      internal,
                   },
                   ...(domains ?? []).map((d) => ({
                     label: d.appDomain ? t("Test domain") : t("Domain"),

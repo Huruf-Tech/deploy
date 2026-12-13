@@ -33,6 +33,7 @@ import {
   $projectSource,
   $projectUpdate,
   $projectVolume,
+  internalName,
   projectModel,
   workloadName,
 } from "@/schemas/applications/project.ts";
@@ -53,6 +54,47 @@ import {
   serverIds,
   USE,
 } from "@/lib/access/access.ts";
+
+/**
+ * Where other projects reach this one (PLAN §8.2, §8.3): the names the agents
+ * serve (`internalName`, as in the spec), so an assistant can wire projects
+ * together without building them itself.
+ */
+function internalAddresses(
+  project: {
+    slug: string;
+    runtime: { port?: number | null };
+    placedOn: ObjectId[];
+  },
+  services: string[] | undefined,
+  servers: { _id: ObjectId; name: string; dnsName?: string }[],
+) {
+  // Before its first deploy a project is one service, the app.
+  const names = services?.length ? services : ["app"];
+  const single = names.length === 1;
+  const port = single && project.runtime.port ? `:${project.runtime.port}` : "";
+  const name = (service: string, dnsName?: string) =>
+    internalName(project.slug, names.length, service, dnsName) + port;
+  return {
+    ...(single ? { address: name(names[0]) } : {
+      services: names.map((service) => ({ service, address: name(service) })),
+    }),
+    servers: project.placedOn.flatMap((id) => {
+      const s = servers.find((d) => d._id.equals(id));
+      return s?.dnsName
+        ? [{
+          server: id.toHexString(),
+          name: s.name,
+          address: name(names[0], s.dnsName),
+        }]
+        : [];
+    }),
+    howTo:
+      `Another project in this workspace reaches it at its address, from any of the workspace's servers over the private network: put it in that project's variables (e.g. API_URL=http://${
+        name(names[0])
+      }), or reference one of this project's variables as \${{${project.slug}.KEY}}. networkWarnings (on the other project) says when its servers can't reach this one's.`,
+  };
+}
 
 /** Projects and their deployments (PLAN §9.3, §10, §15.6). */
 export default new Router("/api", function projects(router) {
@@ -325,6 +367,25 @@ export default new Router("/api", function projects(router) {
         name: z.string(),
         service: z.string(),
       })).describe("The active release's containers, for logs and shells"),
+      internal: z.object({
+        address: z.string().optional().describe(
+          "Every replica, on any server: what other projects use (one service)",
+        ),
+        services: z.array(z.object({
+          service: z.string(),
+          address: z.string(),
+        })).optional().describe(
+          "A compose project's services, each on the port it listens on",
+        ),
+        servers: z.array(z.object({
+          server: z.string(),
+          name: z.string(),
+          address: z.string(),
+        })).describe("One server's replicas only"),
+        howTo: z.string(),
+      }).describe(
+        "Private addresses: other projects in the workspace reach this one here",
+      ),
       createdAt: z.string(),
       updatedAt: z.string(),
     });
@@ -415,6 +476,7 @@ export default new Router("/api", function projects(router) {
             }
             : {}),
           containers,
+          internal: internalAddresses(project, release?.services, serverDocs),
         });
       },
     };

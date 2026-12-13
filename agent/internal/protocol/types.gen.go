@@ -499,6 +499,9 @@ type DesiredSpec struct {
 
 	Alerts []AlertSpec `json:"alerts"`
 
+	// Check every workload's replicas and report changes (workload.health), and each hour's usage (usage.hour): the plan's Alerts (PLAN §39)
+	HealthChecks *bool `json:"healthChecks,omitempty"`
+
 	Schedules []ScheduleSpec `json:"schedules,omitempty"`
 
 	// A machine's forwards into its partitions: public ports and each partition's mesh port
@@ -858,6 +861,60 @@ type ScheduleRanEventData struct {
 
 	// Why it failed or was skipped, or the end of a command's output
 	Message string `json:"message,omitempty"`
+}
+
+type WorkloadHealthEvent struct {
+	Id string `json:"id"`
+
+	// Always "workload.health"
+	Type string `json:"type"`
+
+	Data WorkloadHealthEventData `json:"data"`
+}
+
+type WorkloadHealthEventData struct {
+	Project string `json:"project"`
+
+	Workload string `json:"workload"`
+
+	Ok bool `json:"ok"`
+
+	// Why it's down
+	Detail string `json:"detail,omitempty"`
+
+	// Unix ms
+	At int64 `json:"at"`
+}
+
+type UsageHourEvent struct {
+	Id string `json:"id"`
+
+	// Always "usage.hour"
+	Type string `json:"type"`
+
+	Data UsageHourEventData `json:"data"`
+}
+
+type UsageHourEventData struct {
+	// Unix hour
+	Hour int64 `json:"hour"`
+
+	Workloads []UsageHourEventDataWorkloadsItem `json:"workloads"`
+
+	// Bytes in each project's volumes, by project id
+	Volumes map[string]int64 `json:"volumes,omitempty"`
+}
+
+type UsageHourEventDataWorkloadsItem struct {
+	Project string `json:"project"`
+
+	Workload string `json:"workload"`
+
+	// Cores per replica, the hour's p95
+	Cpu float64 `json:"cpu"`
+
+	// Bytes per replica, the hour's p95
+	Mem int64 `json:"mem"`
 }
 
 type CapacityReport struct {

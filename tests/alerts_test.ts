@@ -24,6 +24,11 @@ Deno.test({
     const session = await testSession("alerts");
     const { call, tenant, tenantId, user, email } = session;
     const d = mongodb.db();
+    // Rules are this test's own: its default ones were made (and removed).
+    await d.collection("alertDefaults").insertOne({
+      _id: tenantId,
+      at: new Date(),
+    });
 
     // Outbound channels are captured: email via Mailer's hook, webhooks via fetch.
     const mails: { to: string; subject?: string; text?: string }[] = [];
@@ -440,6 +445,8 @@ Deno.test({
       // deno-lint-ignore no-explicit-any
       (Deno as any).resolveDns = realResolve;
       Mailer.onSendMail = undefined;
+      // deno-lint-ignore no-explicit-any
+      await d.collection<any>("alertDefaults").deleteOne({ _id: tenantId });
       const serverIds = server ? [new ObjectId(server)] : [];
       await Promise.all([
         ...[

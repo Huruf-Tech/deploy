@@ -20,6 +20,8 @@ export const syncDeployAccessControl = async () => {
   await ACManager.resolvePolicy("public", ["domains.cloudflareCallback"]);
   // Payment gateway webhooks: verified by the gateway's signature inside (PLAN §25.6).
   await ACManager.resolvePolicy("public", ["payments.webhook"]);
+  // Status widgets (PLAN §39.5): anyone with a widget's token sees what it shows.
+  await ACManager.resolvePolicy("public", ["status.embed"]);
 
   const finance = await ACManager.resolvePolicy("finance", [
     // Everyone sees plan & usage; subscribe/cancel check for the owner.
@@ -60,6 +62,10 @@ export const syncDeployAccessControl = async () => {
     "networks",
     "alertRules",
     "alertEvents",
+    // Uptime and status widgets (PLAN §39.5): members see their projects';
+    // making a widget needs deploy rights on it (checked inside).
+    "uptime",
+    "statusWidgets",
     // The audit log (PLAN §35.7): the owner sees everyone's, others their own.
     "auditEvents",
     // Attack mode's state and 2FA confirmation; switching checks for the listed admins (PLAN §31).
@@ -96,6 +102,10 @@ export const syncDeployAccessControl = async () => {
       "projects.deployments",
       "projects.deployment",
       "alertEvents.list",
+      "alertRules.list",
+      "uptime.list",
+      "uptime.get",
+      "statusWidgets.list",
       "domains.list",
       "domains.get",
       "variables.list",
@@ -119,9 +129,11 @@ export const syncDeployAccessControl = async () => {
     ],
     [
       "mcp.manage",
-      "Create, change and delete projects, variables and domains",
+      "Create, change and delete projects, variables, domains, alert rules and status widgets",
       [
         "mcp",
+        // A new project answers with its internal addresses.
+        "projects.get",
         "projects.create",
         "projects.update",
         "projects.del",
@@ -132,6 +144,13 @@ export const syncDeployAccessControl = async () => {
         "domains.check",
         "domains.update",
         "domains.del",
+        "alertRules.list",
+        "alertRules.create",
+        "alertRules.update",
+        "alertRules.del",
+        "statusWidgets.list",
+        "statusWidgets.create",
+        "statusWidgets.del",
       ],
     ],
     // Commands on servers and in containers (§34.10): every server needs its

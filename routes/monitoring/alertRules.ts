@@ -5,6 +5,7 @@ import { $objectId } from "@/core/utils/createCRUD.ts";
 import { withTenant } from "@/plugins/Huruf-Tech/thunder-core/utils/withTenant.ts";
 import {
   $alertRuleInput,
+  $alertRulePatch,
   createRule,
   deleteRule,
   listRules,
@@ -52,10 +53,10 @@ export default new Router("/api", function alertRules(router) {
 
   router.patch("/:id", function update() {
     return {
-      shape: () => ({ params: $params, body: $alertRuleInput }),
+      shape: () => ({ params: $params, body: $alertRulePatch }),
       handler: async (req) => {
         const { id } = $params.parse(paramsAsJson(req));
-        const body = $alertRuleInput.parse(await bodyAsJson(req));
+        const body = $alertRulePatch.parse(await bodyAsJson(req));
         const { tenant } = await withTenant(req);
         await assertFeature(tenant._id, "alerts");
         await updateRule(tenant._id, id, body);

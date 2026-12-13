@@ -71,6 +71,15 @@ export const $domain = z.object({
    * can't be reversed; it's shown once and never stored.
    */
   basicAuth: z.object({ username: z.string(), sha1: z.string() }).optional(),
+  /** The public check (PLAN §39.4): when it's next due, and its latest result. */
+  uptimeAt: z.date().optional(),
+  uptime: z.object({
+    ok: z.boolean(),
+    failures: z.number().int().describe("Failed checks in a row"),
+    ms: z.number().optional(),
+    detail: z.string().optional(),
+    at: z.date(),
+  }).optional(),
   createdBy: $objectId.meta({ ref: "users" }),
   createdAt: z.date(),
   updatedAt: z.date(),

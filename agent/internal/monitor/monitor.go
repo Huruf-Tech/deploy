@@ -14,6 +14,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -47,6 +48,8 @@ type Monitor struct {
 	Emit     func(event any)
 	Interval func() time.Duration
 	Config   func() protocol.AgentConfigCapacity
+	// Check looks at one replica once (PLAN §39.4); nil: no health checks.
+	Check func(ctx context.Context, c reconcile.Container, rel protocol.WorkloadRelease) error
 	// File the rollups and firing alerts survive restarts in.
 	Path string
 	Log  *slog.Logger
@@ -62,6 +65,16 @@ type Monitor struct {
 	since    map[string]time.Time // rule → breaching since
 	scaledAt map[string]time.Time
 	last     protocol.MetricsSample
+	health   map[string]*health // workload → what was last sent
+	closed   map[string]bucket  // the hour just closed, for usage.hour
+	closedAt int64
+}
+
+// health is a workload's state as the control plane last heard it.
+type health struct {
+	ok    bool
+	sent  bool
+	fails int // checks in a row with no replica passing
 }
 
 // bucket rolls up one hour: per replica for workloads, the whole host otherwise.
@@ -186,10 +199,140 @@ func (m *Monitor) Tick(ctx context.Context) {
 
 	if spec != nil {
 		events = append(events, m.autoscale(ctx, now, *spec, byWorkload)...)
+		if checking(*spec) {
+			events = append(events, m.checks(ctx, now, *spec, containers)...)
+			if usage := m.usage(ctx, *spec); usage != nil {
+				events = append(events, *usage)
+			}
+		}
 	}
 	for _, e := range events {
 		m.Emit(e)
 	}
+}
+
+// checking: the plan includes Alerts (PLAN §39), so health and usage go out.
+func checking(spec protocol.DesiredSpec) bool {
+	return spec.HealthChecks != nil && *spec.HealthChecks
+}
+
+// checks looks at each workload's replicas (PLAN §39.4): up when one passes,
+// down when none passes twice in a row. Only changes are sent, and each
+// workload's state once after a start (the control plane keeps the state, so
+// a restart loses nothing). Runs on the monitor's tick, outside the lock.
+// ponytail: one replica at a time; check workloads in parallel if a server runs many.
+func (m *Monitor) checks(ctx context.Context, now time.Time, spec protocol.DesiredSpec, containers []reconcile.Container) []any {
+	if m.Check == nil {
+		return nil
+	}
+	if m.health == nil {
+		m.health = map[string]*health{}
+	}
+	var events []any
+	seen := map[string]bool{}
+	for _, w := range spec.Workloads {
+		var replicas int64
+		for _, rel := range w.Releases {
+			replicas += rel.Replicas
+		}
+		if replicas == 0 {
+			continue // stopped on purpose: not down
+		}
+		seen[w.Name] = true
+		ok, why := m.checkWorkload(ctx, w, containers)
+		h := m.health[w.Name]
+		if h == nil {
+			h = &health{}
+			m.health[w.Name] = h
+		}
+		if ok {
+			h.fails = 0
+		} else {
+			h.fails++
+		}
+		if !ok && h.fails < 2 {
+			continue // one failure is a blip
+		}
+		if h.sent && h.ok == ok {
+			continue
+		}
+		h.ok, h.sent = ok, true
+		data := protocol.WorkloadHealthEventData{Project: w.Project, Workload: w.Name, Ok: ok, At: now.UnixMilli()}
+		if !ok {
+			data.Detail = why
+		}
+		events = append(events, protocol.WorkloadHealthEvent{
+			Id:   fmt.Sprintf("wh-%.40s-%d", w.Name, now.UnixMilli()),
+			Type: "workload.health",
+			Data: data,
+		})
+	}
+	for name := range m.health {
+		if !seen[name] {
+			delete(m.health, name)
+		}
+	}
+	return events
+}
+
+// checkWorkload: whether any of its replicas passes, else the last reason.
+func (m *Monitor) checkWorkload(ctx context.Context, w protocol.Workload, containers []reconcile.Container) (bool, string) {
+	why := "no replica is running"
+	for _, c := range containers {
+		if c.Workload != w.Name {
+			continue
+		}
+		var rel *protocol.WorkloadRelease
+		for i := range w.Releases {
+			if w.Releases[i].Release == c.Release {
+				rel = &w.Releases[i]
+			}
+		}
+		if rel == nil {
+			continue
+		}
+		check, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := m.Check(check, c, *rel)
+		cancel()
+		if err == nil {
+			return true, ""
+		}
+		why = err.Error()
+	}
+	return false, why
+}
+
+// usage is the hour just closed (PLAN §39.5): each workload's p95 per
+// replica and the size of each project's volumes. Once per hour.
+func (m *Monitor) usage(ctx context.Context, spec protocol.DesiredSpec) *protocol.UsageHourEvent {
+	m.mu.Lock()
+	closed, hour := m.closed, m.closedAt
+	m.closed = nil
+	m.mu.Unlock()
+	if closed == nil {
+		return nil
+	}
+	data := protocol.UsageHourEventData{Hour: hour, Workloads: []protocol.UsageHourEventDataWorkloadsItem{}}
+	for _, w := range spec.Workloads {
+		if b, ok := closed[w.Name]; ok {
+			data.Workloads = append(data.Workloads, protocol.UsageHourEventDataWorkloadsItem{
+				Project: w.Project, Workload: w.Name, Cpu: b.CpuP95, Mem: b.MemP95,
+			})
+		}
+	}
+	if m.Disk != nil {
+		_, volumes := m.Disk(ctx)
+		for name, size := range volumes {
+			// Our volumes are huruf-<project>-<name>.
+			if id, ok := strings.CutPrefix(name, "huruf-"); ok && len(id) > 24 && id[24] == '-' {
+				if data.Volumes == nil {
+					data.Volumes = map[string]int64{}
+				}
+				data.Volumes[id[:24]] += size
+			}
+		}
+	}
+	return &protocol.UsageHourEvent{Id: fmt.Sprintf("uh-%d", hour), Type: "usage.hour", Data: data}
 }
 
 // record adds a sample to this hour, closing the previous hour first.
@@ -232,10 +375,12 @@ func (m *Monitor) closeHour() {
 	// ponytail: the day's CPU "p95" is its busiest hour's p95; keep minute samples if that's too coarse.
 	row.CpuP95 = max(row.CpuP95, hostBucket.CpuP95)
 	row.DiskPeak = max(row.DiskPeak, hostBucket.DiskPeak)
+	m.closed, m.closedAt = map[string]bucket{}, m.hour
 	for name, a := range m.accs {
 		b := a.bucket(m.hour)
 		m.data.Workloads[name] = keepLast(append(m.data.Workloads[name], b), weekHours)
 		row.Workloads[name] = max(row.Workloads[name], b.MemPeak)
+		m.closed[name] = b
 	}
 	// Workloads gone for a week are forgotten (PLAN §20.4).
 	for name, list := range m.data.Workloads {

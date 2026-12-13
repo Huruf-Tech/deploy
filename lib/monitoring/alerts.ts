@@ -156,7 +156,10 @@ export async function onAgentAlert(
   } else await resolveEvents({ key: keyOf(rule._id, subject) });
 }
 
-const rulesFor = (tenants: ObjectId[], metric: TAlertRule["metric"]) =>
+export const rulesFor = (
+  tenants: ObjectId[],
+  metric: TAlertRule["metric"],
+) =>
   alertRuleModel.find({ tenant: { $in: tenants }, enabled: true, metric }, {
     limit: 500,
   }).toArray();
@@ -367,6 +370,7 @@ const LABEL: Record<TAlertRule["metric"], string> = {
   room: "Memory room",
   agentOffline: "Server offline",
   deployFailed: "Deploy failed",
+  projectDown: "Project down",
   containersBroken: "Can't start containers",
   cpCpu: "Control plane CPU",
   cpMemory: "Control plane host memory",
@@ -412,6 +416,10 @@ export function noticeOf(
     }`
     : event.metric === "deployFailed"
     ? `A deploy of ${names.project ?? "a project"} failed${
+      event.detail ? `: ${event.detail}` : ""
+    }`
+    : event.metric === "projectDown"
+    ? `${names.project ?? "A project"} is down${
       event.detail ? `: ${event.detail}` : ""
     }`
     : `${LABEL[event.metric]} ${subject}: ${value}`;

@@ -51,6 +51,11 @@ export const $alertRuleInput = z.object({
 
 export type TAlertRuleInput = z.output<typeof $alertRuleInput>;
 
+/** A change: only the fields given; the rest stay as they are. */
+export const $alertRulePatch = $alertRuleInput.omit({ enabled: true }).partial()
+  .extend({ enabled: z.boolean().optional() });
+export type TAlertRulePatch = z.output<typeof $alertRulePatch>;
+
 const DEFAULTS: Record<TAlertRule["metric"], [number, number]> = {
   cpu: [90, 300],
   memory: [90, 300],
@@ -58,6 +63,8 @@ const DEFAULTS: Record<TAlertRule["metric"], [number, number]> = {
   room: [512, 600],
   agentOffline: [0, 20],
   deployFailed: [0, 0],
+  // The agent already waits two failed checks; a minute more for blips.
+  projectDown: [0, 60],
   // One check's grace: a partition restarted at once (§36.4) never alerts.
   containersBroken: [0, 600],
   // Control plane: % of one core, % of host memory, p95 ms, % of requests,
@@ -229,7 +236,10 @@ export async function createRule(
     MAX_RULES,
     (await entitlements.resolve(tenant)).limits.alertRules,
   );
-  if (await alertRuleModel.countDocuments({ tenant }) >= allowed) {
+  if (
+    await alertRuleModel.countDocuments({ tenant, builtIn: { $ne: true } }) >=
+      allowed
+  ) {
     throw Response.badRequest(`Your plan allows ${allowed} alert rules`);
   }
   await validate(tenant, input);
@@ -251,16 +261,30 @@ export async function createRule(
 export async function updateRule(
   tenant: ObjectId,
   id: ObjectId,
-  input: TAlertRuleInput,
+  patch: TAlertRulePatch,
 ) {
   const rule = await alertRuleModel.findOne({ _id: id, tenant });
   if (!rule) throw Response.notFound("Unknown alert rule");
+  const metric = patch.metric ?? rule.metric;
+  // Another metric starts from its own defaults unless they're given.
+  const same = metric === rule.metric;
+  const input: TAlertRuleInput = {
+    name: patch.name ?? rule.name,
+    target: patch.target ?? rule.target,
+    metric,
+    threshold: patch.threshold ?? (same ? rule.threshold : undefined),
+    forSec: patch.forSec ?? (same ? rule.forSec : undefined),
+    channels: patch.channels ?? view(rule).channels,
+    enabled: patch.enabled ?? rule.enabled,
+  };
   await validate(tenant, input);
   const next = await fields(input);
   await alertRuleModel.updateOne({ _id: id, tenant }, {
     $set: {
       ...next,
-      channels: await sealChannels(tenant, id, input.channels, rule.channels),
+      channels: patch.channels
+        ? await sealChannels(tenant, id, patch.channels, rule.channels)
+        : rule.channels,
       updatedAt: new Date(),
     },
   });

@@ -46,6 +46,8 @@ const MESSAGES: Array<[string, z.ZodType, "input" | "output"]> = [
   ["AlertEvent", protocol.$alertEvent, "input"],
   ["AutoscaleEvent", protocol.$autoscaleEvent, "input"],
   ["ScheduleRanEvent", protocol.$scheduleRanEvent, "input"],
+  ["WorkloadHealthEvent", protocol.$workloadHealthEvent, "input"],
+  ["UsageHourEvent", protocol.$usageHourEvent, "input"],
   ["CapacityReport", protocol.$capacityReport, "input"],
   ["AgentUpdatePayload", protocol.$agentUpdatePayload, "output"],
   ["RegistryDeletePayload", protocol.$registryDeletePayload, "output"],

@@ -102,7 +102,7 @@ func main() {
 
 	log.Info("huruf-deploy-agent starting", "version", version, "url", *url, "fingerprint", id.Fingerprint())
 
-	history := &metrics.Recorder{}
+	history := &metrics.Recorder{Path: filepath.Join(*stateDir, "metrics.json")}
 	go history.Run(ctx)
 	builder := &build.Builder{Dir: filepath.Join(*stateDir, "builds"), Log: log}
 	go builder.WatchDisk(ctx)
@@ -158,6 +158,7 @@ func main() {
 		Emit:     func(event any) { a.Enqueue(event); a.Wake() },
 		Interval: a.MonitorInterval,
 		Config:   a.CapacityConfig,
+		Check:    dockerRuntime.Check,
 		Path:     filepath.Join(*stateDir, "capacity.json"),
 		Log:      log,
 		Now:      time.Now,
@@ -248,7 +249,12 @@ func main() {
 			a.Wake()
 		}
 	}
-	if err := a.Run(ctx); err != nil {
+	err = a.Run(ctx)
+	// The charts' history outlives the restart (an update, a reboot).
+	if saveErr := history.Save(); saveErr != nil {
+		log.Warn("saving the metrics history failed", "error", saveErr)
+	}
+	if err != nil {
 		log.Error("agent stopped", "error", err)
 		os.Exit(1)
 	}

@@ -149,6 +149,25 @@ export const $project = z.object({
     status: z.enum(["ok", "failed", "skipped"]),
     message: z.string().optional(),
   })).optional(),
+  /**
+   * Health (PLAN §39.4), written only when it changes: each server's
+   * replicas as its agent last reported them, and, while it's down, since
+   * when and why (its open outage).
+   */
+  health: z.object({
+    replicas: z.array(z.object({
+      server: $objectId.meta({ ref: "servers" }),
+      workload: z.string(),
+      ok: z.boolean(),
+      at: z.date(),
+      detail: z.string().optional(),
+    })).optional(),
+    down: z.object({
+      since: z.date(),
+      cause: z.enum(["replicas", "offline", "public"]),
+      detail: z.string().optional(),
+    }).optional(),
+  }).optional(),
   /** Reaches projects on other servers: warn when the mesh can't connect them (PLAN §8.2). */
   needsPrivateNetwork: z.boolean().default(false),
   distribution: z.enum(["auto", "perServer", "registry"]).default("auto"),
@@ -271,4 +290,19 @@ export const workloadName = (
   services: number,
   service: string,
 ) => services === 1 ? slug : `${slug}-${service}`;
+
+/**
+ * A service's private name (PLAN §8.2, §8.3): `<slug>.internal` (a compose
+ * service: `<service>.<slug>.internal`) reaches every replica; with a server's
+ * `dnsName`, `….<dnsName>.srv.internal` only that server's.
+ */
+export const internalName = (
+  slug: string,
+  services: number,
+  service: string,
+  dnsName?: string,
+) => {
+  const base = services === 1 ? slug : `${service}.${slug}`;
+  return dnsName ? `${base}.${dnsName}.srv.internal` : `${base}.internal`;
+};
 export type TProjectUpdate = z.output<typeof $projectUpdate>;

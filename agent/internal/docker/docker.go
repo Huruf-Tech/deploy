@@ -315,6 +315,19 @@ func (d *Docker) WaitHealthy(ctx context.Context, c reconcile.Container, rel pro
 	}
 }
 
+// Check looks at one replica once (PLAN §39.4): the deploy's health check
+// (above) without waiting for it.
+func (d *Docker) Check(ctx context.Context, c reconcile.Container, rel protocol.WorkloadRelease) error {
+	list, err := d.inspect(ctx, c.ID)
+	if err != nil || len(list) == 0 {
+		return errors.New("container is gone")
+	}
+	if !list[0].State.Running {
+		return fmt.Errorf("stopped (exit code %d)", list[0].State.ExitCode)
+	}
+	return probe(ctx, list[0], c.IP, rel)
+}
+
 func probe(ctx context.Context, i inspected, ip string, rel protocol.WorkloadRelease) error {
 	hc := rel.Healthcheck
 	switch {
