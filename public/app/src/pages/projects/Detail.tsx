@@ -1225,14 +1225,15 @@ export default function ProjectDetail() {
             ? t("Compose file")
             : t("One-click service")
   // From the API, as the agents serve them; a compose project's per service.
+  // A copy cached before the API sent `internal` has none until it refetches.
   const internal =
-    project.internal.address ??
-    (project.internal.services ?? []).map((s) => s.address).join(" · ")
+    project.internal?.address ??
+    (project.internal?.services ?? []).map((s) => s.address).join(" · ")
   // With several servers, Reach it groups each one's own addresses
   // (PLAN §8.3, §14): its internal name (only where it runs now), its
   // public port and its replicas.
   const serverInternal = (id: string) =>
-    project.internal.servers.find((x) => x.server === id)?.address
+    project.internal?.servers.find((x) => x.server === id)?.address
   const byServer =
     project.servers.length > 1
       ? project.servers.map((s) => {
@@ -1450,8 +1451,8 @@ export default function ProjectDetail() {
                     label: t("Internal"),
                     value: internal,
                     copy:
-                      project.internal.address ??
-                      project.internal.services?.[0]?.address ??
+                      project.internal?.address ??
+                      project.internal?.services?.[0]?.address ??
                       internal,
                   },
                   ...(domains ?? []).map((d) => ({
