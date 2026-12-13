@@ -11,6 +11,7 @@ import {
 } from "@tabler/icons-react"
 
 import { Page } from "@/components/page"
+import { getLocalPath } from "@/core/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { PageHeader } from "@/components/console/page-header"
@@ -73,7 +74,7 @@ export default function Uptime() {
       cell: (p) => (
         <div className="min-w-0">
           <Link
-            to={`/projects/${p._id}`}
+            to={getLocalPath(`applications/projects/${p._id}`)}
             className="font-medium hover:underline"
           >
             {p.name}
@@ -227,7 +228,7 @@ export default function Uptime() {
   if (error) {
     const plan = /plan/i.test(errorMessage(error) ?? "")
     return (
-      <Page>
+      <Page className="flex flex-col gap-4 py-5">
         <PageHeader title={t("Uptime")} />
         <EmptyState
           icon={IconActivityHeartbeat}
@@ -249,7 +250,7 @@ export default function Uptime() {
   }
 
   return (
-    <Page>
+    <Page className="flex flex-col gap-4 py-5">
       <PageHeader
         title={t("Uptime")}
         status={

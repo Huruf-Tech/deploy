@@ -2973,5 +2973,6 @@
   "Secondary text": "Secondary text",
   "Lines": "Lines",
   "Font": "Font",
-  "Corners (px)": "Corners (px)"
+  "Corners (px)": "Corners (px)",
+  "Since {{time}}, when its agent started; then live every 2 seconds": "Since {{time}}, when its agent started; then live every 2 seconds"
 }

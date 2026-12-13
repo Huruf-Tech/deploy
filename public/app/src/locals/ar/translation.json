@@ -2973,5 +2973,6 @@
   "Secondary text": "النص الثانوي",
   "Lines": "الخطوط الفاصلة",
   "Font": "الخط",
-  "Corners (px)": "الزوايا (بكسل)"
+  "Corners (px)": "الزوايا (بكسل)",
+  "Since {{time}}, when its agent started; then live every 2 seconds": "منذ {{time}}، حين بدأ وكيله؛ ثم مباشرة كل ثانيتين"
 }

@@ -29,7 +29,7 @@ import { TimeSeries } from "@/components/charts/presets"
 import { usePolling } from "@/hooks/use-polling"
 import { useStream, type TStreamChunk } from "@/hooks/use-stream"
 import { errorMessage } from "@/lib/utils"
-import { bytes } from "@/lib/format"
+import { bytes, dateTime } from "@/lib/format"
 import { toast } from "sonner"
 import { LogsSheet } from "./LogsSheet"
 
@@ -198,9 +198,17 @@ function LiveMetrics({
       <Panel
         title={t("CPU and memory")}
         description={
-          range === "15m"
-            ? t("The last 15 minutes, then live every 2 seconds")
-            : t("The last 24 hours, then live every 2 seconds")
+          // History starts when the agent last started (a new agent, a reboot):
+          // say so, or both ranges look the same and the toggle seems broken.
+          samples[0] &&
+          samples[0].t >
+            (latest?.t ?? 0) - (range === "15m" ? 15 * 60_000 : 24 * 3_600_000)
+            ? t("Since {{time}}, when its agent started; then live every 2 seconds", {
+                time: dateTime(samples[0].t, { timeStyle: "short" }),
+              })
+            : range === "15m"
+              ? t("The last 15 minutes, then live every 2 seconds")
+              : t("The last 24 hours, then live every 2 seconds")
         }
         actions={
           <ToggleGroup
