@@ -43,6 +43,9 @@ import { alertRulesModule } from "./modules/alertRules.js";
 import { auditAdminModule } from "./modules/auditAdmin.js";
 import { auditEventsModule } from "./modules/auditEvents.js";
 import { controlPlaneModule } from "./modules/controlPlane.js";
+import { statusModule } from "./modules/status.js";
+import { statusWidgetsModule } from "./modules/statusWidgets.js";
+import { uptimeModule } from "./modules/uptime.js";
 import { accessModule } from "./modules/access.js";
 import { securityModule } from "./modules/security.js";
 import { tunnelsModule } from "./modules/tunnels.js";
@@ -178,6 +181,9 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "auditAdmin",
         "auditEvents",
         "controlPlane",
+        "status",
+        "statusWidgets",
+        "uptime",
         "access",
         "security",
         "tunnels",
@@ -423,6 +429,24 @@ Object.defineProperty(ThunderSDK, "controlPlane", {
     configurable: true,
     writable: true,
     value: controlPlaneModule(_a)
+});
+Object.defineProperty(ThunderSDK, "status", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: statusModule(_a)
+});
+Object.defineProperty(ThunderSDK, "statusWidgets", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: statusWidgetsModule(_a)
+});
+Object.defineProperty(ThunderSDK, "uptime", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: uptimeModule(_a)
 });
 Object.defineProperty(ThunderSDK, "access", {
     enumerable: true,

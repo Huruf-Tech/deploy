@@ -12,11 +12,12 @@ export type list$return = {
         /** Every server (or project) when absent */
         ref?: string | undefined;
     };
-    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "containersBroken" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
+    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "projectDown" | "containersBroken" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
     /** Percent for cpu/memory/disk (above fires); MiB of room (below fires); control plane: see METRICS_BY_TARGET */
     threshold: number;
     forSec: number;
     enabled: boolean;
+    builtIn?: boolean | undefined;
     createdBy: string;
     createdAt: Date;
     updatedAt: Date;
@@ -32,7 +33,7 @@ export type create$body = {
         kind: "server" | "project" | "controlPlane";
         ref?: string | undefined;
     };
-    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "containersBroken" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
+    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "projectDown" | "containersBroken" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
     /** Percent for cpu/memory/disk, MiB for room; a default when omitted */
     threshold?: number | undefined;
     forSec?: number | undefined;
@@ -50,21 +51,20 @@ export type update$params = {
     id?: string;
 };
 export type update$body = {
-    name: string;
-    target: {
+    name?: string | undefined;
+    target?: {
         kind: "server" | "project" | "controlPlane";
         ref?: string | undefined;
-    };
-    metric: "cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "containersBroken" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security";
-    /** Percent for cpu/memory/disk, MiB for room; a default when omitted */
-    threshold?: number | undefined;
-    forSec?: number | undefined;
-    channels: {
+    } | undefined;
+    metric?: ("cpu" | "memory" | "disk" | "room" | "agentOffline" | "deployFailed" | "projectDown" | "containersBroken" | "cpCpu" | "cpMemory" | "cpPollLatency" | "cpErrorRate" | "cpPollsMissing" | "security") | undefined;
+    threshold?: (number | undefined) | undefined;
+    forSec?: (number | undefined) | undefined;
+    channels?: {
         type: "email" | "webhook" | "slack";
         /** Email address or webhook URL; send a channel's masked URL back to keep it */
         target: string;
-    }[];
-    enabled?: boolean;
+    }[] | undefined;
+    enabled?: boolean | undefined;
 };
 export type del$params = {
     id?: string;

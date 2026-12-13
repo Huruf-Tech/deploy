@@ -292,6 +292,23 @@ export type get$return = {
         name: string;
         service: string;
     }[];
+    /** Private addresses: other projects in the workspace reach this one here */
+    internal: {
+        /** Every replica, on any server: what other projects use (one service) */
+        address?: string | undefined;
+        /** A compose project's services, each on the port it listens on */
+        services?: {
+            service: string;
+            address: string;
+        }[] | undefined;
+        /** One server's replicas only */
+        servers: {
+            server: string;
+            name: string;
+            address: string;
+        }[];
+        howTo: string;
+    };
     createdAt: string;
     updatedAt: string;
 };

@@ -45,6 +45,9 @@ import { alertRulesModule } from "./modules/alertRules.js";
 import { auditAdminModule } from "./modules/auditAdmin.js";
 import { auditEventsModule } from "./modules/auditEvents.js";
 import { controlPlaneModule } from "./modules/controlPlane.js";
+import { statusModule } from "./modules/status.js";
+import { statusWidgetsModule } from "./modules/statusWidgets.js";
+import { uptimeModule } from "./modules/uptime.js";
 import { accessModule } from "./modules/access.js";
 import { securityModule } from "./modules/security.js";
 import { tunnelsModule } from "./modules/tunnels.js";
@@ -110,6 +113,9 @@ export class ThunderSDK extends BaseSDK {
         "auditAdmin",
         "auditEvents",
         "controlPlane",
+        "status",
+        "statusWidgets",
+        "uptime",
         "access",
         "security",
         "tunnels",
@@ -171,6 +177,9 @@ export class ThunderSDK extends BaseSDK {
     static auditAdmin: ReturnType<typeof auditAdminModule> = auditAdminModule(this);
     static auditEvents: ReturnType<typeof auditEventsModule> = auditEventsModule(this);
     static controlPlane: ReturnType<typeof controlPlaneModule> = controlPlaneModule(this);
+    static status: ReturnType<typeof statusModule> = statusModule(this);
+    static statusWidgets: ReturnType<typeof statusWidgetsModule> = statusWidgetsModule(this);
+    static uptime: ReturnType<typeof uptimeModule> = uptimeModule(this);
     static access: ReturnType<typeof accessModule> = accessModule(this);
     static security: ReturnType<typeof securityModule> = securityModule(this);
     static tunnels: ReturnType<typeof tunnelsModule> = tunnelsModule(this);

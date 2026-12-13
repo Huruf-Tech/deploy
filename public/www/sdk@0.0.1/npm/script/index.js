@@ -46,6 +46,9 @@ const alertRules_js_1 = require("./modules/alertRules.js");
 const auditAdmin_js_1 = require("./modules/auditAdmin.js");
 const auditEvents_js_1 = require("./modules/auditEvents.js");
 const controlPlane_js_1 = require("./modules/controlPlane.js");
+const status_js_1 = require("./modules/status.js");
+const statusWidgets_js_1 = require("./modules/statusWidgets.js");
+const uptime_js_1 = require("./modules/uptime.js");
 const access_js_1 = require("./modules/access.js");
 const security_js_1 = require("./modules/security.js");
 const tunnels_js_1 = require("./modules/tunnels.js");
@@ -182,6 +185,9 @@ Object.defineProperty(ThunderSDK, "_moduleNames", {
         "auditAdmin",
         "auditEvents",
         "controlPlane",
+        "status",
+        "statusWidgets",
+        "uptime",
         "access",
         "security",
         "tunnels",
@@ -427,6 +433,24 @@ Object.defineProperty(ThunderSDK, "controlPlane", {
     configurable: true,
     writable: true,
     value: (0, controlPlane_js_1.controlPlaneModule)(_a)
+});
+Object.defineProperty(ThunderSDK, "status", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: (0, status_js_1.statusModule)(_a)
+});
+Object.defineProperty(ThunderSDK, "statusWidgets", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: (0, statusWidgets_js_1.statusWidgetsModule)(_a)
+});
+Object.defineProperty(ThunderSDK, "uptime", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: (0, uptime_js_1.uptimeModule)(_a)
 });
 Object.defineProperty(ThunderSDK, "access", {
     enumerable: true,

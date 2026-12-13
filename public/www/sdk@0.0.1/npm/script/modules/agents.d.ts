@@ -276,6 +276,37 @@ export type events$body = {
             /** Why it failed or was skipped, or the end of a command's output */
             message?: string | undefined;
         };
+    } | {
+        id: string;
+        type: "workload.health";
+        data: {
+            project: string;
+            workload: string;
+            ok: boolean;
+            /** Why it's down */
+            detail?: string | undefined;
+            /** Unix ms */
+            at: number;
+        };
+    } | {
+        id: string;
+        type: "usage.hour";
+        data: {
+            /** Unix hour */
+            hour: number;
+            workloads: {
+                project: string;
+                workload: string;
+                /** Cores per replica, the hour's p95 */
+                cpu: number;
+                /** Bytes per replica, the hour's p95 */
+                mem: number;
+            }[];
+            /** Bytes in each project's volumes, by project id */
+            volumes?: {
+                [K in string]: number;
+            } | undefined;
+        };
     })[];
 };
 export type events$return = {
