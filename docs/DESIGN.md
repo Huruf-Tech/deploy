@@ -362,6 +362,7 @@ Each of these shipped, was caught after the redesign, and was fixed. Check new U
 - **Deep links say where they go:** links into the auth app carry the exact tab (`/account?tab=personal` for email verification).
 - **Charts:** monotone curves (no overshoot), time-spaced ticks with 24-hour times for short ranges, a blank first tick, enough left margin for unit labels, at most ~240 points, and series hues far apart.
 - **Live data needs history on open.** A chart that starts empty every visit hides what just happened: the agent keeps the last 15 minutes at 5-second resolution (beside the 24-hour minute history), and the server chart opens on that window with a 15 min / 24 h toggle.
+- **A stream message must fit one chunk when chunks are parsed one by one** (2026-12-13). The metrics history went out as one JSON array; past 32 KB (about 15 minutes of an agent's uptime) the chunker cut it mid-JSON, the chart dropped it and started flat every time. The agent now sends it in batches of 100 samples. Streams read whole (the capacity report) join their chunks first.
 - **Contrast:** muted text on muted surfaces needs the darker `--muted-foreground` (52%); verify with axe, don't eyeball.
 
 ### How we check

@@ -171,12 +171,24 @@ func (m *Manager) followBuild(ctx context.Context, deployment string, out *chunk
 	}
 }
 
+// A sample is ~170 bytes of JSON, so 100 make ~17 KB: each batch fits one
+// chunk (maxChunk) and parses on its own.
+const historyBatch = 100
+
+// sendHistory sends the recorded history in batches, one JSON array per
+// chunk. As one array, a history past a chunk (about 15 minutes of an
+// agent's uptime) was cut mid-JSON and the dashboard dropped it, so charts
+// started flat.
+func sendHistory(out *chunker, history []protocol.MetricsSample) {
+	for start := 0; start < len(history); start += historyBatch {
+		out.json(history[start:min(start+historyBatch, len(history))])
+	}
+}
+
 // metrics sends the recorded history once, then a live sample every 2 s.
 func (m *Manager) metrics(ctx context.Context, out *chunker) error {
 	if m.History != nil {
-		if history := m.History.History(); len(history) > 0 {
-			out.json(history)
-		}
+		sendHistory(out, m.History.History())
 	}
 	var sampler metrics.Sampler
 	sampler.Sample()

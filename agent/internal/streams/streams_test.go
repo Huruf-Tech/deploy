@@ -1,6 +1,7 @@
 package streams
 
 import (
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
@@ -83,3 +84,35 @@ var errExit = &exitError{}
 type exitError struct{}
 
 func (*exitError) Error() string { return "exited with code 1" }
+
+func TestHistoryArrivesInChunksThatEachParse(t *testing.T) {
+	var out collector
+	c := newChunker("s1", 1<<30, flushEvery, false, out.emit)
+	// A full day at 1-minute steps plus 15 minutes at 5 s, with large values.
+	var history []protocol.MetricsSample
+	for i := range 24*60 + 180 {
+		history = append(history, protocol.MetricsSample{
+			T: 1_796_000_000_000 + int64(i)*60_000, Cpu: 0.123456789,
+			MemUsed: 3_900_000_000, MemTotal: 4_096_430_080,
+			DiskUsed: 39_000_000_000, DiskTotal: 40_480_000_000,
+			NetRx: 123456.789, NetTx: 987654.321,
+		})
+	}
+	sendHistory(c, history)
+	c.finish(nil)
+
+	got := 0
+	for i, e := range out.events {
+		if e.Data.Data == "" {
+			continue // the done marker
+		}
+		var batch []protocol.MetricsSample
+		if err := json.Unmarshal([]byte(e.Data.Data), &batch); err != nil {
+			t.Fatalf("chunk %d isn't JSON on its own (%d bytes): %v", i, len(e.Data.Data), err)
+		}
+		got += len(batch)
+	}
+	if got != len(history) {
+		t.Fatalf("samples arrived = %d, want %d", got, len(history))
+	}
+}
