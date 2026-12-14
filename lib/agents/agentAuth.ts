@@ -2,7 +2,6 @@ import type { ObjectId } from "mongodb";
 import type z from "zod";
 import { Response } from "@/core/http/response.ts";
 import { BoundedCache } from "@/lib/core/boundedCache.ts";
-import { safetyLimit } from "@/lib/limits/safety.ts";
 import {
   canonicalRequest,
   fingerprintOf,
@@ -31,6 +30,37 @@ const identities = new BoundedCache<string, TAgentIdentity>({
 export const forgetAgent = (fingerprint: string) =>
   identities.delete(fingerprint);
 
+/**
+ * The largest body an agent sends: 64 events, a stream chunk's data at most
+ * 64 KB (the protocol's limits), JSON-escaped. Fixed, not a setting: a lower
+ * value refuses a real batch, which the agent then sends again forever while
+ * its every later event waits (builds hang, streams stay empty).
+ * Agents from 0.1.31 keep their batches under 192 KB.
+ */
+export const MAX_AGENT_BODY = 4_608 * 1024;
+
+/** The body as text, refused past MAX_AGENT_BODY before it's all read. */
+async function readCapped(req: Request) {
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_AGENT_BODY) {
+    throw Response.badRequest("Body too large");
+  }
+  if (!req.body) return "";
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of req.body) {
+    size += part.byteLength;
+    if (size > MAX_AGENT_BODY) throw Response.badRequest("Body too large");
+    parts.push(part);
+  }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    body.set(part, at);
+    at += part.byteLength;
+  }
+  return new TextDecoder().decode(body);
+}
+
 const readSignedRequest = async (req: Request) => {
   const fingerprint = req.headers.get(AGENT_HEADERS.key);
   const timestamp = req.headers.get(AGENT_HEADERS.timestamp);
@@ -44,9 +74,7 @@ const readSignedRequest = async (req: Request) => {
     throw Response.unauthorized("Agent clock skew is over 60 s");
   }
 
-  const body = await req.text();
-  const maxBytes = (await safetyLimit("SAFETY_EVENT_BATCH_MAX_KB")) * 1024;
-  if (body.length > maxBytes) throw Response.badRequest("Body too large");
+  const body = await readCapped(req);
 
   const url = new URL(req.url);
   const data = await canonicalRequest(

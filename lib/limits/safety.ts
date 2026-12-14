@@ -7,13 +7,6 @@ export const SAFETY_LIMITS = {
   SAFETY_HELLO_PER_IP_PER_MIN: 10,
   SAFETY_SSH_BOOTSTRAPS_PER_TENANT_PER_HOUR: 10,
   SAFETY_MIN_POLL_INTERVAL_MS: 100,
-  /**
-   * An agent's event batch: up to 64 events, a chunk's data up to 64 KB. A
-   * refused batch is sent again forever and holds back the agent's every
-   * later event (builds hang, streams stay empty), so this fits the largest
-   * one. Agents from 0.1.31 keep their batches under 192 KB themselves.
-   */
-  SAFETY_EVENT_BATCH_MAX_KB: 4_608,
   SAFETY_STREAM_BYTES_PER_SEC: 64 * 1024,
   SAFETY_PENDING_COMMANDS_PER_SERVER: 100,
   SAFETY_API_REQUESTS_PER_USER_PER_MIN: 600,

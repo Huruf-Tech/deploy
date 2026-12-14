@@ -4,6 +4,7 @@ import { PiggybackScheduler } from "@/lib/core/piggybackScheduler.ts";
 import { serverLeaseModel } from "@/schemas/infrastructure/serverLease.ts";
 import { sweepShardModel } from "@/schemas/infrastructure/agentCommand.ts";
 import { onServersOffline } from "@/lib/monitoring/alerts.ts";
+import { expireStale } from "@/lib/deploy/deployments.ts";
 
 export const SHARD_COUNT = 64;
 const SWEEP_LIMIT = 200;
@@ -13,6 +14,11 @@ export const shardOf = (server: ObjectId) =>
 
 /** Flags expired leases in one shard as offline. Bounded: at most 200 per run. */
 export const sweepShard = async (shard: number) => {
+  // Deadlines too, or a hung build stays "building" until someone opens it.
+  // ponytail: on shard 0 (every 5 s), 20 a run; its own slot if that's short.
+  if (shard === 0) {
+    await expireStale().catch((e) => console.warn("[deploy] deadlines:", e));
+  }
   const now = new Date();
   const expired = {
     shard,

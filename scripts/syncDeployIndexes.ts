@@ -488,6 +488,11 @@ export const syncDeployIndexes = async () => {
       { servers: 1, status: 1 },
       { name: "serverRollouts" },
     ),
+    // The sweep's deadline check: only running deployments have one.
+    deploymentModel.createIndex(
+      { deadlineAt: 1 },
+      { name: "deadline", sparse: true },
+    ),
     deploymentModel.createIndex(
       { "builds.server": 1, "builds.seq": 1 },
       { name: "builds", partialFilterExpression: { status: "building" } },

@@ -973,11 +973,14 @@ export async function fail(
   }
 }
 
-/** Builds and rollouts past their deadline fail (a server went offline, a build hung). */
-export async function expireStale(project: ObjectId) {
+/**
+ * Builds and rollouts past their deadline fail (a server went offline, a
+ * build hung): one project's on reads, every project's from the sweep.
+ */
+export async function expireStale(project?: ObjectId) {
   const stale = await deploymentModel.find(
     {
-      project,
+      ...(project ? { project } : {}),
       status: { $in: [...ACTIVE] },
       deadlineAt: { $lt: now() },
     },
