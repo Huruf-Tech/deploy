@@ -1,9 +1,13 @@
 import { ObjectId } from "mongodb";
 import { cache } from "@/core/utils/cache.ts";
 import { uptimeWithin } from "@/lib/monitoring/uptime.ts";
-import { deploymentModel } from "@/schemas/applications/deployment.ts";
+import {
+  deploymentModel,
+  releaseModel,
+} from "@/schemas/applications/deployment.ts";
 import { domainModel } from "@/schemas/applications/domain.ts";
 import { projectModel } from "@/schemas/applications/project.ts";
+import { serverModel } from "@/schemas/infrastructure/server.ts";
 import {
   projectOutageModel,
   projectUsageModel,
@@ -31,41 +35,62 @@ async function report(
     tenant,
     ...(only ? { _id: { $in: only } } : {}),
   }, {
-    projection: { name: 1, slug: 1, createdAt: 1, stopped: 1, health: 1 },
+    projection: {
+      name: 1,
+      slug: 1,
+      createdAt: 1,
+      stopped: 1,
+      health: 1,
+      servers: 1,
+      activeRelease: 1,
+      "runtime.cpuLimit": 1,
+      "runtime.memLimitMb": 1,
+    },
     sort: { name: 1 },
     limit: 500,
   }).toArray();
   const ids = projects.map((p) => p._id);
-  const [outages, domains, usage, deploys] = await Promise.all([
-    projectOutageModel.find({
-      project: { $in: ids },
-      $or: [{ to: { $exists: false } }, {
-        to: { $gt: new Date(at - 90 * DAY_MS) },
-      }],
-    }, {
-      projection: { project: 1, from: 1, to: 1, cause: 1, detail: 1 },
-      sort: { from: -1 },
-      limit: 5_000,
-    }).toArray(),
-    domainModel.find({ project: { $in: ids }, status: "active" }, {
-      projection: { project: 1, hostname: 1, uptime: 1 },
-      sort: { createdAt: 1 },
-    }).toArray(),
-    projectUsageModel.find({
-      project: { $in: ids },
-      hour: { $gte: new Date(at - 25 * HOUR_MS) },
-    }, {
-      projection: { project: 1, hour: 1, cpu: 1, mem: 1, disk: 1 },
-      sort: { hour: 1 },
-    }).toArray(),
-    detail
-      ? deploymentModel.find({ project: { $in: ids } }, {
-        projection: { project: 1, status: 1, createdAt: 1, finishedAt: 1 },
-        sort: { createdAt: -1 },
-        limit: 50,
-      }).toArray()
-      : [],
-  ]);
+  const [outages, domains, usage, deploys, servers, releases] = await Promise
+    .all([
+      projectOutageModel.find({
+        project: { $in: ids },
+        $or: [{ to: { $exists: false } }, {
+          to: { $gt: new Date(at - 90 * DAY_MS) },
+        }],
+      }, {
+        projection: { project: 1, from: 1, to: 1, cause: 1, detail: 1 },
+        sort: { from: -1 },
+        limit: 5_000,
+      }).toArray(),
+      domainModel.find({ project: { $in: ids }, status: "active" }, {
+        projection: { project: 1, hostname: 1, uptime: 1 },
+        sort: { createdAt: 1 },
+      }).toArray(),
+      projectUsageModel.find({
+        project: { $in: ids },
+        hour: { $gte: new Date(at - 25 * HOUR_MS) },
+      }, {
+        projection: { project: 1, hour: 1, cpu: 1, mem: 1, disk: 1 },
+        sort: { hour: 1 },
+      }).toArray(),
+      detail
+        ? deploymentModel.find({ project: { $in: ids } }, {
+          projection: { project: 1, status: 1, createdAt: 1, finishedAt: 1 },
+          sort: { createdAt: -1 },
+          limit: 50,
+        }).toArray()
+        : [],
+      serverModel.find({ _id: { $in: projects.flatMap((p) => p.servers) } }, {
+        projection: {
+          "inventory.cpuCores": 1,
+          "inventory.memory": 1,
+          "inventory.disk": 1,
+        },
+      }).toArray(),
+      releaseModel.find({
+        _id: { $in: projects.flatMap((p) => p.activeRelease ?? []) },
+      }, { projection: { services: 1 } }).toArray(),
+    ]);
   const today = Math.floor(at / DAY_MS) * DAY_MS;
 
   return projects.map((p) => {
@@ -87,6 +112,26 @@ async function report(
       hour: new Date(hour),
       ...h,
     }));
+    // What usage is measured against: the project's capacity, its limit
+    // times its services (every service container gets it; usage is one
+    // replica of each, summed). Unbounded: its largest server. Volumes have
+    // no bound: its servers' disks.
+    const services = releases.find((r) => r._id.equals(p.activeRelease!))
+      ?.services.length || 1;
+    const hosts = servers.filter((s) =>
+      p.servers.some((id) => id.equals(s._id))
+    );
+    const largest = (k: "cpuCores" | "memory") =>
+      Math.max(0, ...hosts.map((s) => s.inventory[k]));
+    const limits = {
+      cpu: p.runtime?.cpuLimit
+        ? p.runtime.cpuLimit * services
+        : largest("cpuCores"),
+      mem: p.runtime?.memLimitMb
+        ? p.runtime.memLimitMb * 2 ** 20 * services
+        : largest("memory"),
+      disk: hosts.reduce((sum, s) => sum + s.inventory.disk, 0),
+    };
     const last = deploys.find((d) => d.project.equals(p._id));
     return {
       _id: p._id,
@@ -127,6 +172,7 @@ async function report(
       checkedUrl: site ? site.hostname : undefined,
       usage: series.at(-1),
       usage24h: series,
+      limits,
       lastDeploy: last
         ? { status: last.status, at: last.finishedAt ?? last.createdAt }
         : undefined,

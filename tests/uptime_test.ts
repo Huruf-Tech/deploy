@@ -15,6 +15,8 @@ Deno.test({
     const { call, tenantId, user } = session;
     const d = mongodb.db();
     const project = new ObjectId();
+    const server = new ObjectId();
+    const release = new ObjectId();
     const now = Date.now();
     const HOUR = 3_600_000;
 
@@ -32,8 +34,9 @@ Deno.test({
           dockerfilePath: "",
           composePath: "",
         },
-        runtime: { port: 80 },
-        servers: [],
+        runtime: { port: 80, memLimitMb: 160 },
+        activeRelease: release,
+        servers: [server],
         placedOn: [],
         replicasPerServer: 1,
         volumes: [],
@@ -42,6 +45,19 @@ Deno.test({
         createdBy: user,
         createdAt: new Date(now - 10 * 24 * HOUR),
         updatedAt: new Date(),
+      });
+      await d.collection("servers").insertOne({
+        _id: server,
+        tenant: tenantId,
+        name: "uptime-test",
+        inventory: { cpuCores: 2, memory: 4 * 2 ** 30, disk: 40 * 2 ** 30 },
+      });
+      // Two services, each limited to 160 MB: 320 MB in all.
+      await d.collection("releases").insertOne({
+        _id: release,
+        tenant: tenantId,
+        project,
+        services: ["web", "worker"],
       });
       // Down for an hour, 2 days ago.
       await d.collection("projectOutages").insertOne({
@@ -76,6 +92,7 @@ Deno.test({
         assertEquals(p.days[0].uptime, null, "before it existed");
         assertEquals(p.incidents[0].cause, "replicas");
         assertEquals(p.usage.cpu, 0.5);
+        assertEquals(p.limits.cpu, 2, "no CPU limit: its server's cores");
       });
 
       let token = "";
@@ -104,8 +121,12 @@ Deno.test({
         const html = String(page.json ?? "");
         assertMatch(html, /Storefront/);
         assertMatch(html, /Operational/);
-        assertMatch(html, /300 MB/);
-        assertMatch(html, /2\.0 GB/);
+        // Against its limit, else its server; red from 90%.
+        assertMatch(
+          html,
+          /class="hot bad">300 MB <span class="muted">\/ 320 MB/,
+        );
+        assertMatch(html, /2 GB <span class="muted">\/ 40 GB/);
         assert(!html.includes("Recent incidents"), "not picked");
         assert(!html.includes("<script"), "no scripts");
       });
@@ -176,7 +197,14 @@ Deno.test({
       });
     } finally {
       await Promise.all(
-        ["projects", "projectOutages", "projectUsage", "statusWidgets"].map((
+        [
+          "projects",
+          "projectOutages",
+          "projectUsage",
+          "statusWidgets",
+          "servers",
+          "releases",
+        ].map((
           name,
         ) => d.collection(name).deleteMany({ tenant: tenantId })),
       );

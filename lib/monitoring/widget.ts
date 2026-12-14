@@ -20,7 +20,7 @@ const percent = (value: number | null) =>
 
 const bytes = (n: number) =>
   n >= 2 ** 30
-    ? `${(n / 2 ** 30).toFixed(1)} GB`
+    ? `${+(n / 2 ** 30).toFixed(1)} GB`
     : n >= 2 ** 20
     ? `${Math.round(n / 2 ** 20)} MB`
     : `${Math.round(n / 1024)} KB`;
@@ -128,25 +128,40 @@ export function renderWidget(
     );
   }
   const usage = data.usage;
+  /** "used / total", amber from 80% and red from 90% of the total. */
+  const of = (
+    used: number,
+    total: number,
+    show: (n: number) => string,
+    unit = "",
+  ) => {
+    const share = total ? used / total : 0;
+    const cls = share >= 0.9 ? "hot bad" : share >= 0.8 ? "hot warn" : "";
+    return `<span class="${cls}">${show(used)}${
+      total ? ` <span class="muted">/ ${show(total)}</span>` : ""
+    }${unit}</span>`;
+  };
   if (has("cpu") && usage) {
     rows.push(
       `<div class="row"><span class="muted">CPU</span>${
         spark(data.usage24h.map((u) => u.cpu))
-      }<span>${usage.cpu.toFixed(2)} cores</span></div>`,
+      }${
+        of(usage.cpu, data.limits.cpu, (n) => `${+n.toFixed(2)}`, " vCPU")
+      }</div>`,
     );
   }
   if (has("memory") && usage) {
     rows.push(
       `<div class="row"><span class="muted">Memory</span>${
         spark(data.usage24h.map((u) => u.mem))
-      }<span>${bytes(usage.mem)}</span></div>`,
+      }${of(usage.mem, data.limits.mem, bytes)}</div>`,
     );
   }
   if (has("storage") && usage) {
     rows.push(
-      `<div class="row"><span class="muted">Storage</span><span>${
-        bytes(usage.disk)
-      }</span></div>`,
+      `<div class="row"><span class="muted">Storage</span>${
+        of(usage.disk, data.limits.disk, bytes)
+      }</div>`,
     );
   }
   if (has("lastDeploy") && data.lastDeploy) {
@@ -206,7 +221,7 @@ h1{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-s
 .pill{display:inline-flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap}
 .pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dot)}
 .ok{--dot:var(--ok)}.warn{--dot:var(--warn)}.bad{--dot:var(--bad)}.none{--dot:var(--none)}
-.muted{color:var(--muted)}.small{font-size:12px}
+.muted{color:var(--muted)}.small{font-size:12px}.hot{color:var(--dot);font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
 .grid div{display:flex;flex-direction:column}.grid strong{font-size:15px;font-variant-numeric:tabular-nums}
 .bars{display:flex;gap:2px;height:28px}
