@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -299,5 +300,29 @@ func TestShutdownWaitsForRunningCommands(t *testing.T) {
 	defer mu.Unlock()
 	if !strings.Contains(strings.Join(results, ""), `"finished":true`) {
 		t.Fatalf("the command's result wasn't sent: %v", results)
+	}
+}
+
+// A metrics history's chunks (~350 KB at once) go in batches the control
+// plane accepts: one refused batch would hold back every later event.
+func TestBatchesStayUnderTheControlPlaneLimit(t *testing.T) {
+	var events []any
+	for i := range 40 {
+		events = append(events, protocol.StreamChunkEvent{
+			Id: fmt.Sprintf("s-x-%d", i+1), Type: "stream.chunk",
+			Data: protocol.StreamChunkEventData{Session: "x", Seq: int64(i + 1), Data: strings.Repeat(`{"t":1},`, 4<<10)},
+		})
+	}
+	sent := 0
+	for sent < len(events) {
+		batch := nextBatch(events[sent:])
+		raw, _ := json.Marshal(protocol.EventsRequest{Events: batch})
+		if len(raw) > 256<<10 {
+			t.Fatalf("a batch of %d bytes is over the 256 KB limit", len(raw))
+		}
+		sent += len(batch)
+	}
+	if one := nextBatch([]any{"small"}); len(one) != 1 {
+		t.Fatalf("a single event is always sent, got %d", len(one))
 	}
 }

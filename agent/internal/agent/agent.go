@@ -31,7 +31,12 @@ const (
 	// Bounded event queue (PLAN §20.4); events are batched up to 64 per request.
 	maxPendingEvents = 10_000
 	eventBatch       = 64
-	sendEvery        = 500 * time.Millisecond
+	// A batch also stays under this many bytes: the control plane refuses a
+	// body past its SAFETY_EVENT_BATCH_MAX_KB (256 KB by default), and a
+	// refused batch is sent again forever, holding back every later event.
+	// A server's metrics history alone is ~350 KB of chunks at once.
+	eventBatchBytes = 192 << 10
+	sendEvery       = 500 * time.Millisecond
 	// On shutdown (an update, systemd stopping the agent), running commands
 	// get this long to finish, then they're canceled: a long build or move
 	// fails and is reported, and what they undo on failure (a partition send
@@ -541,7 +546,7 @@ func (a *Agent) sendLoop(ctx context.Context) {
 func (a *Agent) flushEvents(ctx context.Context) error {
 	for {
 		a.mu.Lock()
-		batch := append([]any(nil), a.events[:min(eventBatch, len(a.events))]...)
+		batch := nextBatch(a.events)
 		a.mu.Unlock()
 		if len(batch) == 0 {
 			return nil
@@ -562,6 +567,20 @@ func (a *Agent) flushEvents(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+// nextBatch: the oldest events, up to eventBatch of them and eventBatchBytes
+// (always at least one: a single event is far smaller).
+func nextBatch(events []any) []any {
+	size := 0
+	for i, event := range events[:min(eventBatch, len(events))] {
+		raw, _ := json.Marshal(event)
+		size += len(raw) + 1
+		if i > 0 && size > eventBatchBytes {
+			return append([]any(nil), events[:i]...)
+		}
+	}
+	return append([]any(nil), events[:min(eventBatch, len(events))]...)
 }
 
 func (a *Agent) setStatus(status, message string, attrs ...any) {

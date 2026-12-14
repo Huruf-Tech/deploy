@@ -1934,7 +1934,7 @@ There are three kinds of limit. All are enforced **server-side in the domain ser
 | `SAFETY_PENDING_SERVERS_PER_TENANT` | 5 | Pairing abuse (§4.2) |
 | `SAFETY_HELLO_PER_IP_PER_MIN` / `SAFETY_SSH_BOOTSTRAPS_PER_TENANT_PER_HOUR` | 10 / 10 | Registration and SSH abuse |
 | `SAFETY_MIN_POLL_INTERVAL_MS` | 100 | Agents polling faster than allowed get `429` + `nextPollMs` |
-| `SAFETY_EVENT_BATCH_MAX_KB` / `SAFETY_STREAM_BYTES_PER_SEC` | 256 / 64 KB | Event and stream flooding |
+| `SAFETY_EVENT_BATCH_MAX_KB` / `SAFETY_STREAM_BYTES_PER_SEC` | 4,608 / 64 KB | Event and stream flooding. The batch limit fits the largest batch an agent sends (64 events, 64 KB chunks): a refused batch is retried forever and blocks the agent's later events; agents keep batches under 192 KB |
 | `SAFETY_PENDING_COMMANDS_PER_SERVER` | 100 | Command flooding |
 | `SAFETY_API_REQUESTS_PER_USER_PER_MIN` | 600 | General API abuse |
 | `SAFETY_TERMINAL_IDLE_MIN` / `SAFETY_TERMINAL_MAX_HOURS` | 15 / 4 | Forgotten terminals |
