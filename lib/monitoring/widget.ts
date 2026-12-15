@@ -67,18 +67,20 @@ function spark(values: number[]) {
 
 /** How tall the iframe should be for what it shows. */
 export function widgetHeight(shows: TStatusWidget["shows"]) {
+  // Measured: padding, header and footer 88; the rows' divider 17 once.
   const rows: Record<TStatusWidget["shows"][number], number> = {
     status: 0,
-    uptime: 56,
-    bars: 52,
+    uptime: 54,
+    bars: 56,
     responseTime: 30,
     cpu: 30,
     memory: 30,
     storage: 30,
     lastDeploy: 30,
-    incidents: 96,
+    incidents: 120,
   };
-  return 76 + shows.reduce((sum, s) => sum + rows[s], 0);
+  const divider = shows.some((s) => rows[s] === 30) ? 17 : 0;
+  return 88 + divider + shows.reduce((sum, s) => sum + rows[s], 0);
 }
 
 export function renderWidget(
@@ -109,14 +111,20 @@ export function renderWidget(
     }</div>`);
   }
   if (has("bars")) {
+    // One SVG, not 90 flex boxes: boxes snap to whole pixels and come out
+    // 2 or 3 px wide; scaled rects keep the same width.
     parts.push(
-      `<div class="bars" role="img" aria-label="Uptime over the last 90 days">${
-        data.days.map((d) =>
-          `<i class="${tone(d.uptime)}" title="${d.day}: ${
+      `<svg class="bars" viewBox="0 0 ${
+        data.days.length * 5 - 2
+      } 28" preserveAspectRatio="none" role="img" aria-label="Uptime over the last 90 days">${
+        data.days.map((d, i) =>
+          `<rect class="${tone(d.uptime)}" x="${
+            i * 5
+          }" width="3" height="28"><title>${d.day}: ${
             percent(d.uptime)
-          }"></i>`
+          }</title></rect>`
         ).join("")
-      }</div><div class="row muted small"><span>90 days ago</span><span>Today</span></div>`,
+      }</svg><div class="row muted small"><span>90 days ago</span><span>Today</span></div>`,
     );
   }
   const rows: string[] = [];
@@ -213,9 +221,10 @@ export function renderWidget(
 <title>${title} status</title>
 <style>
 :root{color-scheme:${scheme};--bg:light-dark(#fff,#111113);--fg:light-dark(#18181b,#f4f4f5);--muted:light-dark(#71717a,#a1a1aa);--line:light-dark(#e4e4e7,#27272a);--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--none:light-dark(#e4e4e7,#3f3f46);--font:system-ui,-apple-system,"Segoe UI",sans-serif;--radius:2px;--pad:14px;${custom}}
-html{background:var(--bg)}
+html{background:var(--bg);height:100%;scrollbar-width:none}
+::-webkit-scrollbar{display:none}
 *{box-sizing:border-box;margin:0}
-body{font:13px/1.45 var(--font);background:var(--bg);color:var(--fg);padding:var(--pad) calc(var(--pad) + 2px)}
+body{font:13px/1.45 var(--font);background:var(--bg);color:var(--fg);padding:var(--pad) calc(var(--pad) + 2px);min-height:100%;display:flex;flex-direction:column}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 h1{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pill{display:inline-flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap}
@@ -224,13 +233,14 @@ h1{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-s
 .muted{color:var(--muted)}.small{font-size:12px}.hot{color:var(--dot);font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
 .grid div{display:flex;flex-direction:column}.grid strong{font-size:15px;font-variant-numeric:tabular-nums}
-.bars{display:flex;gap:2px;height:28px}
-.bars i{flex:1;border-radius:var(--radius);background:var(--dot)}
+.bars{display:block;width:100%;height:28px}
+.bars rect{fill:var(--dot);rx:var(--radius)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 0;font-variant-numeric:tabular-nums}
+.row>span{white-space:nowrap}.row>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .rows,.incidents{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
 .rows .row+.row{border-top:1px solid var(--line)}
 .spark{flex:1;height:18px;max-width:140px}.spark polyline{fill:none;stroke:var(--muted);stroke-width:1.5;vector-effect:non-scaling-stroke}
-footer{margin-top:10px;font-size:11px}
+footer{margin-top:auto;padding-top:10px;font-size:11px}
 </style>
 </head>
 <body>
