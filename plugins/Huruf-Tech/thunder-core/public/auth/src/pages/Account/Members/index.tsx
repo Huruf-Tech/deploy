@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useConfirm } from "@/contexts/Confirm";
-import { useMyPolicies } from "@/hooks/useMyPolicies";
+import { useAssignableRoles } from "@/hooks/useAssignableRoles";
 import { usePaginatedList } from "@/hooks/usePaginatedList";
 import { authClient } from "@/lib/auth";
 import { tenantScope } from "@/lib/sdk";
@@ -71,7 +71,7 @@ function MemberList({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const { data: session } = authClient.useSession();
-  const { myPolicies } = useMyPolicies(tenantId);
+  const { rolesByMember, mutate: mutateRoles } = useAssignableRoles(tenantId);
   const [updating, setUpdating] = React.useState<string | null>(null);
 
   const {
@@ -91,8 +91,6 @@ function MemberList({ tenantId }: { tenantId: string }) {
       }),
   );
 
-  const roles = myPolicies?.subRoles ?? [];
-
   const changeRole = async (id: string, role: string) => {
     setUpdating(id);
     try {
@@ -102,7 +100,9 @@ function MemberList({ tenantId }: { tenantId: string }) {
         ...tenantScope(tenantId),
       });
       toast.success(t("Role updated"));
-      await mutate();
+      // Both: re-roling somebody changes what their own invitees may be set
+      // to, so the map is stale as well as the list.
+      await Promise.all([mutate(), mutateRoles()]);
     } catch (error) {
       console.error(error);
     } finally {
@@ -122,7 +122,8 @@ function MemberList({ tenantId }: { tenantId: string }) {
           ...tenantScope(tenantId),
         });
         toast.success(t("Member removed"));
-        await mutate();
+        // Removal cascades through everybody they invited, so whole rows go.
+        await Promise.all([mutate(), mutateRoles()]);
       },
     });
 
@@ -149,17 +150,33 @@ function MemberList({ tenantId }: { tenantId: string }) {
         <>
           {members.map((member) => {
             const isSelf = member.user === session?.user.id;
-            const email = member.email ?? t("Unknown");
-            // Only the person who added a member may change or remove them.
-            const canManage =
-              !member.isOwner &&
-              !isSelf &&
-              member.createdBy === session?.user.id;
+
+            // Workspaces created before the owner's own membership carried an
+            // email have none on that row. It is only ever visible to its own
+            // user — the list is scoped so nobody else sees it — so the
+            // session is a safe stand-in, and it saves a backfill.
+            const memberEmail =
+              member.email ?? (isSelf ? session?.user.email : undefined);
+            const email = memberEmail ?? t("Unknown");
+
+            // The list is already scoped to what the caller may manage — the
+            // owner gets the whole workspace, everybody else only the people
+            // they invited — so there is nothing left to decide here but the
+            // two rows nobody may touch. It used to also require
+            // `createdBy === me`, which outlived the rule that made the owner
+            // able to manage the whole workspace: an owner saw a sub-member a
+            // lead had invited and could neither re-role nor remove them,
+            // though the API would have allowed both.
+            const canManage = !member.isOwner && !isSelf;
+
+            // Which roles are legal for THIS member — decided by whoever
+            // invited them, not by the viewer.
+            const assignable = rolesByMember[member._id] ?? [];
 
             return (
               <SettingsRow
                 key={member._id}
-                media={<UserAvatar size={36} email={member.email} />}
+                media={<UserAvatar size={36} email={memberEmail} />}
                 title={
                   <span className="flex flex-wrap items-center gap-2">
                     {email}
@@ -179,7 +196,7 @@ function MemberList({ tenantId }: { tenantId: string }) {
                 action={
                   <>
                     {!member.isOwner &&
-                      (canManage && roles.length > 0 ? (
+                      (canManage && assignable.length > 0 ? (
                         <Select
                           value={member.role ?? null}
                           onValueChange={(role) =>
@@ -188,7 +205,7 @@ function MemberList({ tenantId }: { tenantId: string }) {
                             changeRole(member._id, role)
                           }
                           disabled={updating === member._id}
-                          items={roles.map((role) => ({
+                          items={assignable.map((role) => ({
                             label: role,
                             value: role,
                           }))}
@@ -199,10 +216,14 @@ function MemberList({ tenantId }: { tenantId: string }) {
                             aria-label={t("Role")}
                           >
                             {updating === member._id && <Spinner />}
-                            <SelectValue placeholder={t("Role")} />
+                            {/* Their current role, even on the rare row whose
+                                role is not one of its own options. */}
+                            <SelectValue
+                              placeholder={member.role ?? t("Role")}
+                            />
                           </SelectTrigger>
                           <SelectContent>
-                            {roles.map((role) => (
+                            {assignable.map((role) => (
                               <SelectItem
                                 key={role}
                                 value={role}

@@ -10,7 +10,7 @@ import { withAuthSession } from "../utils/withAuthSession.ts";
 import { mongodb } from "@/database.ts";
 import { tenantInviteModel } from "../schemas/tenantInvite.ts";
 import { withTenant } from "../utils/withTenant.ts";
-import { withAuthGuard } from "../utils/withAuthGuard.ts";
+import { subRolesOf } from "../utils/withAuthGuard.ts";
 import { withCachedOnRequest } from "../utils/withCachedOnRequest.ts";
 import { Tenant } from "@/lib/tenant.ts";
 import { Response } from "@/core/http/response.ts";
@@ -38,6 +38,81 @@ export default new Router("/api", function tenantMembers(router) {
       () => tenantMemberModel.findOne({ _id }, { session }),
     );
 
+  /**
+   * Who a caller may see and manage: the owner, the whole workspace;
+   * everybody else, only the members they invited themselves — for
+   * `patch`/`delete` because a lead has no business re-roling a peer, and for
+   * `get`/`count` because the member list carries every joined user's email
+   * address.
+   *
+   * Shared by the CRUD and by `/roles` so the two cannot drift apart.
+   */
+  const visibleMembers = async (req: Request) => {
+    const { tenant, member, user } = await withTenant(req);
+
+    if (member.isOwner && user._id.equals(tenant.createdBy)) {
+      return { tenant: tenant._id };
+    }
+
+    return { tenant: tenant._id, createdBy: user._id };
+  };
+
+  /**
+   * The roles each visible member may be set to, keyed by member id.
+   *
+   * Registered before `createCRUD`, whose `{/:id}` would otherwise swallow
+   * `/roles` — the same reason its own `/count` goes first.
+   *
+   * A member's assignable set is decided by **their own inviter**, not by the
+   * caller (see `beforeUpdate`), so it differs from row to row and no client
+   * can work it out from `accessControlPolicies.myPolicies`, which only ever
+   * knows the caller's own. Driving a members table from this is what stops it
+   * offering a role the `PATCH` will refuse, or hiding one it would accept.
+   */
+  router.get("/roles", function roles() {
+    const $return = z.object({
+      results: z.record(z.string(), z.array(z.string())),
+    });
+
+    return {
+      shape: () => ({
+        return: $return,
+      }),
+      handler: async (req: Request) => {
+        const { tenant, owner } = await withTenant(req);
+
+        const visible = await tenantMemberModel.find(
+          await visibleMembers(req),
+          { projection: { createdBy: 1, isOwner: 1 } },
+        ).toArray();
+
+        const inviters = await tenantMemberModel.find({
+          tenant: tenant._id,
+          user: { $in: visible.map((row) => row.createdBy) },
+        }, { projection: { user: 1, role: 1 } }).toArray();
+
+        const roleByUser = new Map(
+          inviters.map((row) => [row.user.toString(), row.role]),
+        );
+
+        const results: Record<string, string[]> = {};
+
+        for (const row of visible) {
+          // The owner's membership carries no role and never goes through the
+          // cascade, so there is nothing to set on it — `beforeUpdate` refuses
+          // it too.
+          results[row._id.toString()] = row.isOwner ? [] : await subRolesOf(
+            roleByUser.get(row.createdBy.toString()) ?? owner.role,
+          );
+        }
+
+        return Response.json(
+          { results } satisfies z.infer<typeof $return>,
+        );
+      },
+    };
+  });
+
   createCRUD({
     router,
     schema: tenantMemberSchema,
@@ -57,15 +132,61 @@ export default new Router("/api", function tenantMembers(router) {
       // inviter's and their own member role. Without this gate the free-form
       // `role` lets a tenant owner set their own (and their invitees') member
       // role to `admin`, whose policy is `root ["*"]`, escalating to full
-      // access. Same check `tenantInvites` already applies on create: a role
-      // may only be set to one the caller is allowed to delegate.
-      async beforeUpdate({ data }, req) {
+      // access.
+      //
+      // What it is checked against is **this member's inviter's** delegatable
+      // set, not the caller's. The two are the same for everybody except an
+      // owner editing somebody further down the tree, and there the caller's
+      // set was simply the wrong question — in both directions:
+      //
+      //   - the owner was refused a role the member's own lead could hand out
+      //     perfectly well, so an owner could not re-role a sub-member at all;
+      //   - and the owner *could* save a role from their own set that the
+      //     member's lead cannot delegate, which `withAuthGuard` then refuses
+      //     on every request, leaving a member denied everything with nothing
+      //     to show why.
+      async beforeUpdate({ _id, data, session }, req) {
         if (data.role === undefined) return;
 
-        const { subRoles } = await withAuthGuard(req);
+        const { tenant, owner } = await withTenant(req);
 
-        if (!subRoles.includes(data.role)) {
-          throw Response.badRequest("Invalid sub-role selected");
+        const member = await tenantMemberModel.findOne({
+          _id,
+          tenant: tenant._id,
+        }, { session });
+
+        // Not this tenant's row. The update carries the isolation filter, so
+        // it matches nothing and `createCRUD` reports that.
+        if (!member) return;
+
+        // The owner's membership carries no role by design: `withTenant`
+        // short circuits the cascade for them, so nothing would ever read it.
+        // Refusing keeps this in step with what `/roles` offers for that row,
+        // which is nothing.
+        if (member.isOwner) {
+          throw Response.badRequest(
+            "The owner's membership has no role to set.",
+          );
+        }
+
+        const parent = await tenantMemberModel.findOne({
+          tenant: tenant._id,
+          user: member.createdBy,
+        }, { session });
+
+        // Exactly how `withAuthGuard` resolves it: the inviter's member role,
+        // falling back to the owner's global role for somebody the owner
+        // invited (the owner's own membership carries no role).
+        const allowed = await subRolesOf(parent?.role ?? owner.role);
+
+        if (!allowed.includes(data.role)) {
+          throw Response.badRequest(
+            allowed.length
+              ? `Invalid sub-role selected. Whoever invited this member may only delegate: ${
+                allowed.join(", ")
+              }.`
+              : "Invalid sub-role selected. Whoever invited this member cannot delegate any role.",
+          );
         }
       },
       async beforeDel({ _id, session }, req) {
@@ -97,19 +218,7 @@ export default new Router("/api", function tenantMembers(router) {
         });
       },
     },
-    isolationFields: async (req) => {
-      const { tenant, member, user } = await withTenant(req);
-
-      // The owner manages the whole workspace. Everybody else is scoped to the
-      // members they invited themselves — for `patch`/`delete` because a lead
-      // has no business re-roling a peer, and for `get`/`count` because the
-      // member list carries every joined user's email address.
-      if (member.isOwner && user._id.equals(tenant.createdBy)) {
-        return { tenant: tenant._id };
-      }
-
-      return { tenant: tenant._id, createdBy: user._id };
-    },
+    isolationFields: visibleMembers,
   });
 
   router.post("/", function create() {

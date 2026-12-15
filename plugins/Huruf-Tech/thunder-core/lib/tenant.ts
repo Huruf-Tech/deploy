@@ -130,6 +130,11 @@ export class Tenant {
         tenantMemberSchema.strictParse({
           tenant: tenantId,
           user: opts.user._id,
+          // Denormalised the same way an accepted invite denormalises the
+          // invitee's, so a members list can name everybody without joining
+          // `users`. Without it the owner's own row was the only one with
+          // nobody's name on it.
+          email: opts.user.email,
           isOwner: true,
           createdBy: opts.user._id,
         }),

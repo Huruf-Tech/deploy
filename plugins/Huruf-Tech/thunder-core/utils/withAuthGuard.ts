@@ -74,6 +74,23 @@ const getACS = cache(async () => {
   };
 }, 30000);
 
+/**
+ * The roles a given role is allowed to delegate.
+ *
+ * Reads the same cached snapshot `withAuthGuard` resolves against, so a check
+ * written against this cannot disagree with what the guard decides on the next
+ * request — which is the whole point of having it: a role saved on a
+ * membership that the guard will not accept leaves a member who is denied
+ * everything, silently.
+ */
+export const subRolesOf = async (role?: string) => {
+  if (!role) return [];
+
+  const { acs } = await getACS();
+
+  return acs.find((ac) => ac.role === role)?.subRoles ?? [];
+};
+
 const _withAuthGuard: TWithAuthGuard = async (req) => {
   let role = "guest";
   let childRole: string | undefined;

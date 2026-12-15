@@ -34,8 +34,11 @@ export type TCapability =
   | "multiSession"
   | (string & {});
 
-async function getJSON<T>(path: string): Promise<T> {
-  const res = await fetch(new URL(path, apiOrigin), { method: "GET" });
+async function getJSON<T>(
+  path: string,
+  init?: Pick<RequestInit, "headers" | "credentials">,
+): Promise<T> {
+  const res = await fetch(new URL(path, apiOrigin), { method: "GET", ...init });
 
   if (!res.ok) {
     throw new Error(
@@ -79,6 +82,29 @@ export const getOAuthClient = (query: {
 
   return getJSON<TOAuthClientInfo>(`/oauth/client?${search}`);
 };
+
+/**
+ * The roles each member of a workspace may be set to, keyed by member id.
+ *
+ * Per row, not per viewer: which roles are legal for a member is decided by
+ * whoever invited *them*, so the caller's own `subRoles` is the right list
+ * only for the people the caller invited themselves. The server answers this
+ * from the same snapshot its `PATCH` validates against, so the dropdown can
+ * never offer a role the save would refuse.
+ *
+ * `credentials` and the tenant header by hand because this is not in the
+ * published SDK yet.
+ */
+export const getAssignableRoles = async (tenantId: string) =>
+  (
+    await getJSON<{ results: Record<string, string[]> }>(
+      "/tenantMembers/api/roles",
+      {
+        headers: { "X-TENANT-ID": tenantId },
+        credentials: "include",
+      },
+    )
+  ).results;
 
 export const getAppBranding = () => getJSON<TAppBranding>("/auth/branding/");
 

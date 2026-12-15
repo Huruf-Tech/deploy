@@ -865,6 +865,67 @@ Two things this changed, both worth knowing before you build a members screen:
   `patch` were pinned to `createdBy: me` for everyone, so an owner could not remove
   somebody a lead had invited — nobody could, once the lead was gone.
 
+#### Which roles a member may be set to
+
+`PATCH /tenantMembers/api/:id` checks `role` against what **the member's own inviter** may
+delegate — not against what the caller may. Those are the same set for everybody except an
+owner editing somebody further down the tree, and there the caller's set is simply the
+wrong question:
+
+```
+owner ── invites ──▶ lead ── invites ──▶ sub
+  may delegate:        may delegate:
+  [lead]               [member, operator]
+```
+
+The owner editing `sub` may set `member` or `operator`, and **not** `lead` — even though
+`lead` is the only role the owner can hand out directly. The reason is that
+`withAuthGuard` resolves `sub`'s effective role from the **lead's** role on every request
+and refuses outright when the two disagree. Validating against the caller got this wrong
+in both directions: an owner was refused a role the lead could hand out perfectly well, so
+an owner could not re-role a sub-member at all; and an owner could save a role from their
+own set that the lead cannot delegate, leaving a member who is denied everything on every
+request with nothing on screen to say why.
+
+`subRolesOf(role)` (exported from `utils/withAuthGuard.ts`) is the lookup, reading the same
+30-second access-control snapshot the guard resolves against — so a check written against
+it cannot disagree with what the guard decides next.
+
+`tenantInvites` keeps checking the **caller's** set on create, which is correct there: the
+caller is the inviter, so the two are the same set by construction.
+
+#### `GET /tenantMembers/api/roles` — what each row may be set to
+
+Because the assignable set is **per row**, no client can work it out on its own:
+`accessControlPolicies.myPolicies` only ever knows the *caller's* `subRoles`, which is the
+right list for members the caller invited and the wrong one for anything deeper. So the
+API answers it directly, for every member the caller can see, in one call:
+
+```jsonc
+// GET /tenantMembers/api/roles   (X-TENANT-ID: …)
+{
+  "results": {
+    "<leadMemberId>": ["lead", "member"],     // the owner invited them
+    "<subMemberId>":  ["member", "operator"], // a lead invited them
+    "<ownerMemberId>": []                     // nothing to set
+  }
+}
+```
+
+- Scoped exactly like the member list — the owner gets the workspace, everybody else gets
+  the people they invited — through the same `visibleMembers` filter, so the two cannot
+  drift.
+- The owner's own membership answers `[]`. It carries no role by design (`withTenant`
+  short circuits the cascade for the owner, so nothing ever reads it), and `beforeUpdate`
+  refuses a role on it for the same reason.
+- Both this and the `PATCH` validator read one snapshot through `subRolesOf`, so a table
+  built from this can never offer a role the update then refuses.
+
+> Build a members screen from this, not from `myPolicies`. And check the remove button
+> separately: it is gated only by `visibleMembers`, so an owner may remove anybody in the
+> workspace — a screen still gating it on `createdBy === me`, from before the owner rule
+> above, will hide a control the API would allow.
+
 #### Removal cascades
 
 **Removing a member removes everybody below them**: the people they invited, the people
