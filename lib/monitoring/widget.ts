@@ -241,6 +241,7 @@ h1{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-s
 .rows .row+.row{border-top:1px solid var(--line)}
 .spark{flex:1;height:18px;max-width:140px}.spark polyline{fill:none;stroke:var(--muted);stroke-width:1.5;vector-effect:non-scaling-stroke}
 footer{margin-top:auto;padding-top:10px;font-size:11px}
+.incidents{margin-top:auto}.incidents+footer{margin-top:0}body>:has(+.incidents){margin-bottom:10px}
 </style>
 </head>
 <body>
