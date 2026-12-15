@@ -1,6 +1,7 @@
 import React from "react"
 import { Link, useLocation, useNavigate } from "react-router"
 import { useTranslation } from "react-i18next"
+import { ThunderSDK } from "thunder-sdk"
 import {
   IconAlertCircle,
   IconArrowsExchange,
@@ -13,6 +14,7 @@ import {
   IconSelector,
   IconSun,
   IconUserCircle,
+  IconUsers,
   IconWorld,
 } from "@tabler/icons-react"
 
@@ -403,6 +405,16 @@ function UserMenu() {
                 }}
               >
                 <IconUserCircle /> {t("Account")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  // As on the workspace list: the account app's members tab.
+                  window.location.href = getAuthUrl(
+                    `/?tab=members&tenant=${ThunderSDK.plugins.essentials.getTenant()}`
+                  ).toString()
+                }}
+              >
+                <IconUsers /> {t("Members")}
               </DropdownMenuItem>
               <DropdownMenuItem render={<Link to="/select-tenant/#list" />}>
                 <IconArrowsExchange /> {t("Change tenant")}
