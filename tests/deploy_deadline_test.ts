@@ -2,7 +2,7 @@ import { assertEquals, assertMatch } from "@std/assert";
 import { ObjectId } from "mongodb";
 import "@/serve.base.ts";
 import { mongodb } from "@/database.ts";
-import { sweepShard } from "@/lib/agents/sweep.ts";
+import { settling, sweepShard } from "@/lib/agents/sweep.ts";
 import { testSession } from "./_session.ts";
 
 // A hung build fails at its deadline from the sweep, not only when someone
@@ -64,5 +64,16 @@ Deno.test({
       await d.collection("projects").deleteMany({ tenant: tenantId });
       await session.cleanup();
     }
+  },
+});
+
+// Right after a deploy, agents are still backing off: no "Server offline".
+Deno.test({
+  name: "sweep: a fresh control plane waits out the agents' backoff",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    assertEquals(await settling(), true, "just started");
+    assertEquals(await settling(Date.now() + 10 * 60_000), false, "settled");
   },
 });

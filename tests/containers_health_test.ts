@@ -84,8 +84,8 @@ Deno.test({
           });
           assert(event, "an episode opens");
           assert(
-            event.delivery.nextAttemptAt.getTime() > Date.now() + 500_000,
-            "its notice waits out the grace",
+            event.delivery.nextAttemptAt.getTime() > Date.now() + 640_000,
+            "its notice waits past the next check (10 min + 30 s)",
           );
           // The same result again changes nothing.
           await onContainersHealth(server, {

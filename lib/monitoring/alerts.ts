@@ -245,8 +245,11 @@ export async function onContainersHealth(
     await resolveEvents({ server, metric: "containersBroken" });
   } else {
     for (const rule of rules) {
+      // The next check is 10 min away and takes up to 30 s: a minute's slack
+      // so one slow check (Server 2, 2026-12-16) stays a blip.
+      const graceSec = rule.forSec && rule.forSec + 60;
       await openEvent(rule, { server }, {
-        firedAt: new Date(Date.now() + rule.forSec * 1000),
+        firedAt: new Date(Date.now() + graceSec * 1000),
         detail: health.error,
       });
     }

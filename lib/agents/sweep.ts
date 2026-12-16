@@ -5,6 +5,7 @@ import { serverLeaseModel } from "@/schemas/infrastructure/serverLease.ts";
 import { sweepShardModel } from "@/schemas/infrastructure/agentCommand.ts";
 import { onServersOffline } from "@/lib/monitoring/alerts.ts";
 import { expireStale } from "@/lib/deploy/deployments.ts";
+import { getAgentConfig } from "@/lib/agents/config.ts";
 
 export const SHARD_COUNT = 64;
 const SWEEP_LIMIT = 200;
@@ -47,8 +48,23 @@ export const sweepShard = async (shard: number) => {
   await onServersChanged(dead.map((d) => d._id));
 };
 
+const startedAt = Date.now();
+
+/**
+ * Agents back off up to `maxBackoffMs` while the control plane is down, so
+ * right after a deploy every lease looks expired (2026-12-15: "Server
+ * offline", resolved a minute later). A fresh instance gives them that long.
+ * ponytail: per instance; an outage without a restart still alerts.
+ */
+export const settling = async (now = Date.now()) => {
+  const { config, leaseMs } = await getAgentConfig();
+  return now - startedAt < config.maxBackoffMs + leaseMs;
+};
+
 export const offlineSweep = new PiggybackScheduler(
   sweepShardModel,
   { slotCount: SHARD_COUNT, intervalMs: 5_000 },
-  sweepShard,
+  async function sweep(shard: number) {
+    if (!await settling()) await sweepShard(shard);
+  },
 );
