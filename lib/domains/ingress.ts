@@ -79,6 +79,25 @@ async function platformConfig() {
       },
       "to-https": { redirectScheme: { scheme: "https", permanent: true } },
       "huruf-retry": { retry: { attempts: 2 } },
+      // Apps rarely compress themselves: shintro.com's home page went out as
+      // 572 KB of HTML, 70 KB gzipped (2026-12-16). Text only: images are
+      // compressed already, and an event stream must not be buffered.
+      "huruf-compress": {
+        compress: {
+          includedContentTypes: [
+            "text/html",
+            "text/css",
+            "text/plain",
+            "text/xml",
+            "text/javascript",
+            "application/javascript",
+            "application/json",
+            "application/xml",
+            "application/manifest+json",
+            "image/svg+xml",
+          ],
+        },
+      },
     },
   };
 }
@@ -274,7 +293,12 @@ async function buildConfig() {
       ...(isWildcard(domain.hostname) ? { priority: 1 } : {}),
       entryPoints: ["websecure"],
       service,
-      middlewares: [...(login ? [login] : []), `p-${project}`, "huruf-retry"],
+      middlewares: [
+        ...(login ? [login] : []),
+        `p-${project}`,
+        "huruf-compress",
+        "huruf-retry",
+      ],
       tls: {},
     };
   }

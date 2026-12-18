@@ -126,7 +126,7 @@ Deno.test({
           rule: `Host(\`${hostname}\`)`,
           entryPoints: ["websecure"],
           service: `p-${project}`,
-          middlewares: [`p-${project}`, "huruf-retry"],
+          middlewares: [`p-${project}`, "huruf-compress", "huruf-retry"],
           tls: {},
         });
         assertEquals(services[`p-${project}`].weighted.services, [
@@ -175,6 +175,7 @@ Deno.test({
         assertEquals(http.routers[`d-${domain}`].middlewares, [
           `a-${domain}`,
           `p-${project}`,
+          "huruf-compress",
           "huruf-retry",
         ]);
         assertEquals(http.middlewares[`a-${domain}`].basicAuth, {
