@@ -383,7 +383,7 @@ export const READ_TOOLS: TTool[] = [
     name: "list_status_widgets",
     title: "List status widgets",
     description:
-      "The workspace's public status widgets (or one project's): what each shows, its page and the <iframe> to paste into a site.",
+      "The workspace's public status widgets (or one project's): what each shows, its page, the <iframe> to paste into a site, and `json`, the same data for an app that draws its own UI.",
     tier: "read",
     readOnly: true,
     input: { workspace: $workspace, project: $id("project").optional() },

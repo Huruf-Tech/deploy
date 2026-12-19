@@ -189,15 +189,20 @@ export default function Uptime() {
       id: "link",
       header: t("Link"),
       cell: (w) => (
-        <a
-          href={w.url}
-          target="_blank"
-          rel="noreferrer"
-          dir="ltr"
-          className="block max-w-72 truncate font-mono text-xs hover:underline"
-        >
-          {w.url}
-        </a>
+        <div className="flex flex-col gap-0.5">
+          {[w.url, w.json].map((url) => (
+            <a
+              key={url}
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              dir="ltr"
+              className="block max-w-72 truncate font-mono text-xs hover:underline"
+            >
+              {url}
+            </a>
+          ))}
+        </div>
       ),
     },
     {

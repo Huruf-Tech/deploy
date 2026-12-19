@@ -39,6 +39,8 @@ export type list$return = {
     } | undefined;
     /** The widget's page */
     url: string;
+    /** The same data as JSON, for a site that draws its own UI (CORS open, 60 s cache) */
+    json: string;
     /** The <iframe> to paste into a site */
     embed: string;
     createdAt: string;
@@ -105,6 +107,8 @@ export type create$return = {
     } | undefined;
     /** The widget's page */
     url: string;
+    /** The same data as JSON, for a site that draws its own UI (CORS open, 60 s cache) */
+    json: string;
     /** The <iframe> to paste into a site */
     embed: string;
     createdAt: string;
@@ -170,6 +174,8 @@ export type update$return = {
     } | undefined;
     /** The widget's page */
     url: string;
+    /** The same data as JSON, for a site that draws its own UI (CORS open, 60 s cache) */
+    json: string;
     /** The <iframe> to paste into a site */
     embed: string;
     createdAt: string;

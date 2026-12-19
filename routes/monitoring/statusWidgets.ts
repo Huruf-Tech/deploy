@@ -27,8 +27,8 @@ import {
 
 const MAX_PER_PROJECT = 10;
 
-const urlOf = (token: string) =>
-  `${Env.getSync("BASE_URL").replace(/\/+$/, "")}/status/embed/${token}`;
+const urlOf = (token: string, kind: "embed" | "json" = "embed") =>
+  `${Env.getSync("BASE_URL").replace(/\/+$/, "")}/status/${kind}/${token}`;
 
 const view = (
   w: TStatusWidget & { _id: ObjectId },
@@ -44,6 +44,7 @@ const view = (
     theme: w.theme,
     style: w.style,
     url,
+    json: urlOf(w.token, "json"),
     embed: embedSnippet(url, w.title || projectName, widgetHeight(w.shows)),
     createdAt: w.createdAt,
   };
@@ -60,6 +61,9 @@ export default new Router("/api", function statusWidgets(router) {
     theme: z.enum(["auto", "light", "dark"]),
     style: $widgetStyle.optional(),
     url: z.string().describe("The widget's page"),
+    json: z.string().describe(
+      "The same data as JSON, for a site that draws its own UI (CORS open, 60 s cache)",
+    ),
     embed: z.string().describe("The <iframe> to paste into a site"),
     createdAt: z.string(),
   });

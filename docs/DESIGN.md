@@ -281,7 +281,7 @@ Project groups are **folders on the Projects page**, not a nav item, and since 2
 ## 9k. Uptime and status widgets (PLAN §39)
 
 - **Monitoring → Uptime:** a status badge (all up / N down), a strip (projects up, down now, average 30-day uptime), then one table: project (with why it's down), status, `UptimeBars`, 24 h / 30 / 90 days, response time, and a widget button. Status widgets are a panel below it (copy the embed code, open, remove).
-- **The widget dialog:** what it shows (checkboxes in display order), title, theme, and "Match your site" (transparent background, four colors, font, corners). After making it: the `<iframe>` as a `CodeBlock` and a live preview.
+- **The widget dialog:** what it shows (checkboxes in display order), title, theme, and "Match your site" (transparent background, four colors, font, corners). After making it: the `<iframe>` as a `CodeBlock`, the JSON link as a second one (for a site's own UI), and a live preview. The widgets table lists both links.
 - **The widget page itself** isn't the dashboard: plain HTML from `lib/monitoring/widget.ts`, system font, status colors only for the dot and bars, the site's own colors when given.
 
 ## 9c. Private network

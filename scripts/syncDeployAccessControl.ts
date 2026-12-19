@@ -20,8 +20,8 @@ export const syncDeployAccessControl = async () => {
   await ACManager.resolvePolicy("public", ["domains.cloudflareCallback"]);
   // Payment gateway webhooks: verified by the gateway's signature inside (PLAN §25.6).
   await ACManager.resolvePolicy("public", ["payments.webhook"]);
-  // Status widgets (PLAN §39.5): anyone with a widget's token sees what it shows.
-  await ACManager.resolvePolicy("public", ["status.embed"]);
+  // Status widgets (PLAN §39.5): anyone with a widget's token sees what it shows, as a page or JSON.
+  await ACManager.resolvePolicy("public", ["status.embed", "status.json"]);
 
   const finance = await ACManager.resolvePolicy("finance", [
     // Everyone sees plan & usage; subscribe/cancel check for the owner.

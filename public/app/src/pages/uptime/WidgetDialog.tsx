@@ -132,6 +132,15 @@ export function WidgetDialog({
               <FieldLabel>{t("Paste this into your site")}</FieldLabel>
               <CodeBlock code={made.embed} wrap label={t("Embed code")} />
             </Field>
+            <Field>
+              <FieldLabel>{t("Or fetch the data as JSON")}</FieldLabel>
+              <CodeBlock code={made.json} wrap label={t("JSON link")} />
+              <FieldDescription>
+                {t(
+                  "For a site that draws its own UI: the same picks, refreshed every minute, readable from any site."
+                )}
+              </FieldDescription>
+            </Field>
             <iframe
               src={made.url}
               title={t("Preview")}

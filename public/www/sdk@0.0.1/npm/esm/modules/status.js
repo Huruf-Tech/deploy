@@ -23,7 +23,28 @@ export const statusModule = (sdk) => {
                 return res;
             }, data);
         },
+        json(data) {
+            return sdk.resolveAxiosResponse(async () => {
+                sdk.checkPermission("status", "json");
+                const method = "get";
+                const toPath = compile("status/json/:token");
+                const requestPayload = {
+                    method,
+                    url: toPath(sdk.resolvePathParams(data?.params)),
+                    params: data?.query,
+                    data: data?.body,
+                    signal: data?.signal,
+                    ...(data?.axiosConfig
+                        ? sdk.resolveAxiosConfig(data.axiosConfig)
+                        : undefined),
+                };
+                sdk.log("Sending Request:", requestPayload);
+                const res = await sdk._axios.request(requestPayload);
+                return res;
+            }, data);
+        },
     };
     methods.embed.__scope = "status";
+    methods.json.__scope = "status";
     return methods;
 };

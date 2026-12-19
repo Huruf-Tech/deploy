@@ -254,6 +254,61 @@ ${parts.join("\n")}
 </html>`;
 }
 
+/**
+ * The widget's data as JSON, for a site that draws its own UI: the same
+ * picks as the page, so a key is there only when the widget shows it (its
+ * value is null when there's no data yet). Uptimes are percentages, null
+ * before the project existed; sizes are bytes; times ISO.
+ */
+export function widgetJson(
+  widget: Pick<TStatusWidget, "title" | "shows">,
+  data: TProjectUptime,
+  now = new Date(),
+) {
+  const has = (s: TStatusWidget["shows"][number]) => widget.shows.includes(s);
+  const { usage, limits } = data;
+  const series = (key: "cpu" | "mem") =>
+    data.usage24h.map((u) => ({ hour: u.hour, value: u[key] }));
+  return {
+    name: widget.title || data.name,
+    ...(has("status") ? { status: data.status } : {}),
+    ...(has("uptime") ? { uptime: data.uptime } : {}),
+    ...(has("bars") ? { days: data.days } : {}),
+    ...(has("responseTime") ? { responseMs: data.responseMs ?? null } : {}),
+    ...(has("cpu")
+      ? {
+        cpu: usage
+          ? { used: usage.cpu, total: limits.cpu, last24h: series("cpu") }
+          : null,
+      }
+      : {}),
+    ...(has("memory")
+      ? {
+        memory: usage
+          ? { used: usage.mem, total: limits.mem, last24h: series("mem") }
+          : null,
+      }
+      : {}),
+    ...(has("storage")
+      ? { storage: usage ? { used: usage.disk, total: limits.disk } : null }
+      : {}),
+    ...(has("lastDeploy") ? { lastDeploy: data.lastDeploy ?? null } : {}),
+    // Never `detail`: it can carry internal errors.
+    ...(has("incidents")
+      ? {
+        incidents: data.incidents.map((i) => ({
+          cause: i.cause,
+          label: CAUSE[i.cause],
+          from: i.from,
+          to: i.to ?? null,
+          durationMs: i.ms,
+        })),
+      }
+      : {}),
+    updatedAt: now,
+  };
+}
+
 /** What the iframe snippet looks like. */
 export function embedSnippet(url: string, title: string, height: number) {
   return `<iframe src="${esc(url)}" title="${

@@ -131,6 +131,42 @@ Deno.test({
         assert(!html.includes("<script"), "no scripts");
       });
 
+      await t.step("the same picks as JSON, for a site's own UI", async () => {
+        const guest = { cookie: "", "x-tenant-id": "" };
+        const res = await call(
+          "GET",
+          `/status/json/${token}`,
+          undefined,
+          guest,
+        );
+        assertEquals(res.status, 200);
+        assert(res.headers.get("access-control-allow-origin"), "CORS open");
+        const data = res.json;
+        assertEquals(
+          Object.keys(data).sort(),
+          [
+            "days",
+            "memory",
+            "name",
+            "status",
+            "storage",
+            "updatedAt",
+            "uptime",
+          ],
+        );
+        assertEquals(data.status, "up");
+        assertEquals(data.days.length, 90);
+        assertEquals(data.memory.total, 320 * 2 ** 20);
+        assertEquals(data.storage.total, 40 * 2 ** 30);
+        const missing = await call(
+          "GET",
+          "/status/json/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          undefined,
+          guest,
+        );
+        assertEquals(missing.status, 404);
+      });
+
       await t.step("styled to match the site that embeds it", async () => {
         const made = await call("POST", "/statusWidgets/api", {
           project: String(project),

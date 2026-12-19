@@ -1772,7 +1772,7 @@ Each sub-phase is reviewed before the next.
   - Known limit: a plan gaining Alerts later starts checks at the workspace's next spec change (a deploy, a rule change), as autoscale and schedules do.
 - **28c Uptime page and widget.** **Built 2026-12-13, pending review:**
   - `GET /uptime/api` (and `/:id`): status, uptime over 24 h/7/30/90 days, 90 daily bars, incidents, response time, last hour's usage (cached 60 s; members see their projects). Monitoring → Uptime in the dashboard.
-  - Status widgets (`statusWidgets`): made by someone who may deploy the project, choosing what it shows and its look (colors, transparent background, font, radius, padding; the embed link's query overrides any of them); `/status/embed/<token>` is public (`status.embed`), plain HTML with no scripts, `frame-ancestors *`, cached 60 s; removing one stops its link within a minute.
+  - Status widgets (`statusWidgets`): made by someone who may deploy the project, choosing what it shows and its look (colors, transparent background, font, radius, padding; the embed link's query overrides any of them); `/status/embed/<token>` is public (`status.embed`), plain HTML with no scripts, `frame-ancestors *`, cached 60 s; `/status/json/<token>` (`status.json`) gives the same picks as JSON for a site with its own UI (a key only for what the widget shows, never an incident's detail; any origin; cached 60 s); removing one stops both links within a minute.
   - MCP: `get_uptime`, `list_status_widgets` (`mcp.read`); `create_status_widget`, `delete_status_widget` (`mcp.manage`), so an assistant adds a widget to the app it's building.
 
 ### Phase 14 — Backlog (after MVP)
