@@ -250,7 +250,13 @@ export const $projectInput = z.object({
 export const $projectUpdate = z.object({
   name: $project.shape.name,
   group: $objectId.nullable(),
-  runtime: $projectRuntime.partial(),
+  /** No defaults: zod 4 fills them in even under `.partial()`, so a patch of
+   * one field reset the others (a health timeout fell back to 120 s). */
+  runtime: $projectRuntime.extend({
+    cpuReserve: $projectRuntime.shape.cpuReserve.unwrap(),
+    memReserveMb: $projectRuntime.shape.memReserveMb.unwrap(),
+    healthTimeoutSec: $projectRuntime.shape.healthTimeoutSec.unwrap(),
+  }).partial(),
   servers: $project.shape.servers,
   replicasPerServer: z.number().int().min(0).max(20),
   autoscale: $projectAutoscale.nullable(),
